@@ -513,9 +513,13 @@ class SupervisionProject(models.Model):
             rec.all_init_done = (current == 'done')
 
     def _compute_init_counts(self):
-        """安全計算各初始化功能的記錄數量（模組未安裝時回傳 0）"""
+        """安全計算各初始化功能的記錄數量（模組未安裝、或看的人沒有那個模型的讀取權時回傳 0）
+
+        2026-11-26：後台唯讀的角色帳號（老闆、主管的電腦帳號）沒有人員機具設定、編號前綴設定的讀取權，
+        原本一打開工程表單就 AccessError——這幾個數字只是「初始設定」區塊的提示，讀不到就當 0。
+        """
         def safe_count(model_name, domain):
-            if model_name in self.env:
+            if model_name in self.env and self.env[model_name].has_access('read'):
                 return self.env[model_name].search_count(domain)
             return 0
 

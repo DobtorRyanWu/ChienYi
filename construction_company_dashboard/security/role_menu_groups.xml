@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 後台角色帳號（老闆、主管的電腦帳號）＝和代操作員同一套選單（2026-11-26 使用者決定，分段開；A1）。
+         這幾個選單自己限定「工程後台使用者」群組，角色帳號不帶、也不准帶那個群組（那是寫入權），
+         所以把角色群組加到選單上。只加不拿掉（(4, id)）：別的帳號看到的選單不變；原模組升級時也只會補回它自己列的群組。
+         角色帳號實際看得到哪些選單另由允許清單決定（models/ir_ui_menu.py ROLE_MENU_XMLIDS），
+         讀得到哪些資料由 models/rule_scope.py 決定——這裡只是讓選單不被群組擋掉。
+         本模組自己的「外部標案」選單直接寫在 views/external_tender_views.xml 的 groups。 -->
+    <record id="construction_progress.menu_progress_schedule_line" model="ir.ui.menu">
+        <field name="groups_id" eval="[(4, ref('construction_company_dashboard.group_role_manager'))]"/>
+    </record>
+    <record id="construction_daily_log.menu_contract_material" model="ir.ui.menu">
+        <field name="groups_id" eval="[(4, ref('construction_company_dashboard.group_role_manager'))]"/>
+    </record>
+</odoo>

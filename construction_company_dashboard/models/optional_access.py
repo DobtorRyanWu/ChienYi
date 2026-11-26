@@ -38,6 +38,12 @@ OPTIONAL_READ_ACCESS = (
     # 行事曆事項（construction_office；淞源 C7）：同公文
     ('construction.calendar.event', 'access_cm_calendar_event', MANAGER_GROUP_XMLID),
     ('construction.calendar.event', 'access_role_calendar_event', ROLE_MANAGER_GROUP_XMLID),
+    # A1（2026-11-26）：角色帳號後台開現場資料——人機項目主檔（construction_equipment）、送審管制（construction_review）。
+    # 只給角色帳號；讀得到哪些由 rule_scope.ROLE_PROJECT_LEVEL 決定
+    ('daily.log.man.machine', 'access_role_daily_log_man_machine', ROLE_MANAGER_GROUP_XMLID),
+    ('supervision.review.application', 'access_role_review_application', ROLE_MANAGER_GROUP_XMLID),
+    # 人員機具設定（construction_equipment）：人機紀錄的顯示名稱要讀它的名稱；範圍見 rule_scope.ROLE_REFERENCE_BY_ALLOWED_COMPANY
+    ('personnel.type', 'access_role_personnel_type', ROLE_MANAGER_GROUP_XMLID),
 )
 
 

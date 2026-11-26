@@ -97,7 +97,7 @@
               name="外部標案"
               parent="construction_supervision_base.menu_project_overview"
               action="action_external_tender"
-              groups="construction_supervision_base.group_supervisor_admin,construction_supervision_base.group_operator"
+              groups="construction_supervision_base.group_supervisor_admin,construction_supervision_base.group_operator,construction_company_dashboard.group_role_manager"
               sequence="96"/>
 
     <!-- 工程表單「工程位置」頁：在地圖上定位（施工中之後經緯度欄位是唯讀的，從這裡到標案地圖上點） -->

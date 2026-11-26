@@ -45,8 +45,10 @@ MODULE = 'construction_company_dashboard'
 ROLE_BOSS = f'{MODULE}.group_role_boss'
 ROLE_MANAGER = f'{MODULE}.group_role_manager'
 ROLE_SUPERVISION = f'{MODULE}.group_role_supervision'
-# 自訂模組實作、回一個動作（無副作用）的方法：方法閘門要擋（同 test_method_gate_http.CUSTOM_METHOD）
-CUSTOM_METHOD = ('project.project', 'action_view_photos')
+# 自訂模組實作、會寫入的方法（建標準資料夾）：方法閘門要擋。A1（2026-11-26）以前這裡用的是 action_view_photos，
+# 它現在是放行給「範圍合格的角色帳號」的跳清單按鈕（NAV_METHOD）；設定不合格的角色帳號兩支都要被擋
+CUSTOM_METHOD = ('project.project', 'action_create_standard_folders')
+NAV_METHOD = ('project.project', 'action_view_photos')
 # 角色帳號才讀得到的新分類（測試獨立寫一份）：模型 → 到工程的欄位路徑
 EXPECT_ROLE_PROJECT_LEVEL = {
     'contract.change.order.line': 'change_order_id.project_id',
@@ -54,10 +56,26 @@ EXPECT_ROLE_PROJECT_LEVEL = {
     'general.progress.report.line': 'report_id.project_id',
     'general.realtime.profit': 'project_id',
     'general.realtime.profit.cost': 'profit_id.project_id',
+    # A1（2026-11-26）：後台開現場資料——掛在工程底下、沒有營造廠歸屬的（送審管制、人機項目主檔是選裝模組）
+    'construction.contract.material': 'project_id',
+    'supervision.review.application': 'project_id',
+    'supervision.project.member': 'project_id',
+    'supervision.test.frequency.condition': 'standard_id.project_id',
+    'daily.log.man.machine': 'project_id',
 }
+# 人機項目主檔的累計是全工程各營造廠加總、又帶單價：多營造廠共用的工程不給營造方看（A1）
 EXPECT_SINGLE_CONTRACTOR_ONLY = {'general.realtime.profit', 'general.realtime.profit.cost',
-                                 'profit.loss.entry', 'cost.analysis', 'cost.analysis.line'}
-EXPECT_ROLE_ONLY = set(EXPECT_ROLE_PROJECT_LEVEL) | {'profit.loss.entry', 'cost.analysis', 'cost.analysis.line'}
+                                 'profit.loss.entry', 'cost.analysis', 'cost.analysis.line', 'daily.log.man.machine'}
+# A1 的另外三類（測試獨立寫一份）：跟著營造廠層級父單的明細；公司層級、只給老闆的；全域參考資料
+EXPECT_ROLE_CONTRACTOR_LINES = ('supervision.test.record.value',)
+EXPECT_ROLE_BOSS_COMPANY = ('construction.external.tender',)
+EXPECT_ROLE_REFERENCE = ('supervision.photo.category', 'supervision.photo.tag')
+# 有公司欄位的名稱清單：看得到沒有公司的、與公司在自己允許公司內的（人員機具設定，選裝）
+EXPECT_ROLE_REFERENCE_BY_COMPANY = ('personnel.type',)
+EXPECT_ROLE_ONLY_USER_ACL = {'construction.external.tender', 'supervision.project.member'}
+EXPECT_ROLE_ONLY = (set(EXPECT_ROLE_PROJECT_LEVEL) | {'profit.loss.entry', 'cost.analysis', 'cost.analysis.line'}
+                    | set(EXPECT_ROLE_CONTRACTOR_LINES) | set(EXPECT_ROLE_BOSS_COMPANY) | set(EXPECT_ROLE_REFERENCE)
+                    | set(EXPECT_ROLE_REFERENCE_BY_COMPANY))
 ROLE_WHITELIST = WHITELIST | EXPECT_ROLE_ONLY
 # 角色帳號的選單（測試獨立寫一份；成本分析是選裝模組）
 EXPECT_ROLE_MENUS = (
@@ -74,6 +92,42 @@ EXPECT_ROLE_MENUS = (
     'construction_general.menu_general_progress_report',
     'construction_office.menu_official_doc',                    # 公文（選裝；淞源 C10）
     'construction_office.menu_calendar_event',                  # 行事曆（選裝；淞源 C7）
+    # A1（2026-11-26）：和代操作員同一套選單的第一段「現場資料」
+    'construction_daily_log.menu_daily_log_my',
+    'construction_daily_log.menu_daily_log_all',
+    'construction_daily_log.menu_weekly_schedule',
+    'construction_daily_log.menu_contract_material',
+    'construction_quality.menu_general_self_inspection',
+    'construction_quality.menu_reservation_self_inspection',
+    'construction_general.menu_general_defect_improvement_contractor',
+    'construction_general.menu_general_defect_improvement_supervision',
+    'construction_general.menu_general_defect_improvement_overdue',
+    'construction_quality.menu_reservation_defect_improvement_contractor',
+    'construction_quality.menu_reservation_defect_improvement_supervision',
+    'construction_quality.menu_reservation_defect_improvement_overdue',
+    'construction_test.menu_test_record',
+    'construction_test.menu_test_task_statistics',
+    'construction_test.menu_test_warning',
+    'construction_notification_slip.menu_notification_slip_list',
+    'construction_notification_slip.menu_notification_slip_in_progress',
+    'construction_photo.menu_supervision_photo',
+    'construction_supervision_base.menu_supervision_attachment_all',
+    'construction_supervision_base.menu_supervision_folder',
+    'construction_supervision_base.menu_supervision_project',
+    'construction_review.menu_review_application_all',          # 選裝
+    'construction_review.menu_plan_control',                    # 選裝
+    'construction_equipment.menu_daily_log_man_machine',        # 選裝
+    'construction_equipment.menu_daily_log_man_machine_personnel',
+    'construction_equipment.menu_daily_log_man_machine_equipment',
+    'construction_company_dashboard.menu_external_tender',
+    'construction_contract_change.menu_contract_change_order_applied',
+)
+# A1 之後仍然不開的四個「只會寫入」的入口（上傳檔案、批次上傳照片、從價格庫匯入工項、開參觀帳號；後三個是選裝或可能沒裝）
+EXPECT_WRITE_ONLY_MENUS = (
+    'construction_supervision_base.menu_supervision_folder_upload',
+    'construction_photo.menu_photo_batch_upload',
+    'construction_price_library.menu_price_library_import',
+    'construction_office.menu_visit_account_wizard',
 )
 # 自主檢查樣板與明細（fix2-R：角色帳號兩方都照工程條件，主管含成員＋狀態）
 EXPECT_TEMPLATE_MODELS = ('self.inspection.type', 'self.inspection.type.item')
@@ -196,6 +250,58 @@ class RoleMatrixCase(DashScopeCase):
                 'name': f'ROLE 樣板 {project.code}', 'project_id': project.id})
             note(template, project)
             note(env['self.inspection.type.item'].create({'type_id': template.id, 'name': 'ROLE 樣板項目'}), project)
+        # ── A1（2026-11-26）：後台開現場資料新開的模型 ─────────────────────────
+        # 記在另一張 a1_meta（格式同 meta）：TestCompanyIsolation 會把 meta 裡的紀錄整批拿去當它的夾具
+        # （挑 id 最小的那筆改掛工程），混進去會撞到唯一鍵（同一人已是另一個工程的成員）。矩陣測試兩張一起比
+        cls.a1_meta = {}
+
+        def note_a1(record, project, contractor=None):
+            cls.a1_meta.setdefault(record._name, {})[record.id] = (project, contractor)
+
+        # 工程底下、沒有營造廠歸屬的：每個一般式工程各一筆（送審管制、人機項目主檔是選裝模組）
+        cls.has_review = 'supervision.review.application' in env
+        cls.has_man_machine = 'daily.log.man.machine' in env
+        personnel_type = None
+        if cls.has_man_machine:
+            # 人員機具設定：S1 的（人機紀錄用這一筆）、B 的、S2 的、沒有公司的各一筆。meta 的第二格放所屬公司
+            for company in (cls.co_s, cls.co_b, cls.co_s2, env['res.company']):
+                ptype = env['personnel.type'].create({
+                    'name': f'ROLE 技術工 {company.name or "（沒有公司）"}', 'company_id': company.id or False})
+                note_a1(ptype, env['project.project'], company)
+                personnel_type = personnel_type or ptype
+        for project in cls.general_projects:
+            note_a1(env['construction.contract.material'].create({
+                'project_id': project.id, 'name': 'ROLE 契約材料'}), project)
+            standard = env['supervision.test.standard'].create({
+                'name': f'ROLE 抗壓 {project.code}', 'material': '預拌混凝土', 'project_id': project.id})
+            note_a1(env['supervision.test.frequency.condition'].create({
+                'standard_id': standard.id, 'condition_type': 'exempt_below', 'threshold_qty': 1.0}), project)
+            if cls.has_review:
+                note_a1(env['supervision.review.application'].create({
+                    'name': f'ROLE 送審 {project.code}', 'project_id': project.id}), project)
+            if cls.has_man_machine:
+                note_a1(env['daily.log.man.machine'].create({
+                    'project_id': project.id, 'personnel_type_id': personnel_type.id}), project)
+        for member in env['supervision.project.member'].search([('project_id', 'in', cls.all_projects.ids)]):
+            note_a1(member, member.project_id)
+        # 檢試驗數據：跟著檢試驗紀錄（營造廠層級）——P 上 A、B 各一筆，PA 一筆 A，PB 一筆 B
+        for (model, _company), records in cls.docs.items():
+            if model == 'supervision.test.record':
+                for record in records:
+                    note_a1(env['supervision.test.record.value'].create({
+                        'record_id': record.id, 'item_name': 'ROLE 試驗數據'}),
+                        record.project_id, record.contractor_company_id)
+        # 外部標案（公司層級、不掛工程；只有老闆看得到自己公司的）：A、B、S1、S2 各一筆。meta 的第二格放所屬公司
+        cls.tenders = {}
+        for company in (cls.co_a, cls.co_b, cls.co_s, cls.co_s2):
+            cls.tenders[company] = env['construction.external.tender'].create({
+                'name': f'ROLE 外部標案 {company.name}', 'company_id': company.id})
+            note_a1(cls.tenders[company], env['project.project'], company)
+        # 照片分類、標籤（全域參考資料）
+        cls.photo_category = env['supervision.photo.category'].create({'name': 'ROLE 照片分類', 'code': 'ROLEA1'})
+        cls.photo_tag = env['supervision.photo.tag'].create({'name': 'ROLE 照片標籤 A1'})
+        note_a1(cls.photo_category, env['project.project'])
+        note_a1(cls.photo_tag, env['project.project'])
         # 營造廠層級單據與明細：從 DashScopeCase 的夾具讀回 (工程, 歸屬)
         for (model, _company), records in cls.docs.items():
             for record in records:
@@ -249,11 +355,19 @@ class RoleMatrixCase(DashScopeCase):
             return not project or project in self.expect_projects[user]   # 全域樣板誰都看得到
         if model in ('cost.analysis', 'cost.analysis.line') and not project:
             return user == self.sb   # 沒有工程的成本分析只給監造老闆（夾具都是 S1 的）
+        if model in EXPECT_ROLE_REFERENCE:
+            return True              # A1：全域參考資料，角色帳號都讀得到
+        if model in EXPECT_ROLE_REFERENCE_BY_COMPANY:
+            # A1：沒有公司的、或公司在自己允許公司內的（營造方角色帳號的允許公司＝A＋S1＋S2；監造方＝S1）。第二格是所屬公司
+            return not contractor or contractor in user.company_ids
+        if model in EXPECT_ROLE_BOSS_COMPANY:
+            # A1：公司層級、只給老闆，而且只看自己公司的（營造方＝範圍公司 A；監造方＝監造公司 S1）。第二格是所屬公司
+            return user in (self.cb | self.sb) and contractor == (self.co_a if is_contractor else self.co_s)
         if project not in self.expect_projects[user]:
             return False
         if not is_contractor:
             return True
-        if model in EXPECT_CONTRACTOR_LEVEL or model in EXPECT_LINES:
+        if model in EXPECT_CONTRACTOR_LEVEL or model in EXPECT_LINES or model in EXPECT_ROLE_CONTRACTOR_LINES:
             return contractor == self.co_a
         if model in EXPECT_SINGLE_CONTRACTOR_ONLY:
             if model == 'profit.loss.entry' and contractor != self.co_a:
@@ -261,12 +375,19 @@ class RoleMatrixCase(DashScopeCase):
             return self._single_contractor(project)
         return True
 
+    def _matrix_meta(self):
+        """矩陣測試要比的全部夾具：meta（S1 起的）＋a1_meta（A1 新開的模型）。"""
+        merged = {model: dict(rows) for model, rows in self.meta.items()}
+        for model, rows in self.a1_meta.items():
+            merged.setdefault(model, {}).update(rows)
+        return merged
+
     def _expected_ids(self, user, model):
-        return {rid for rid, (project, contractor) in self.meta.get(model, {}).items()
+        return {rid for rid, (project, contractor) in self._matrix_meta().get(model, {}).items()
                 if self._expect_visible(user, model, project, contractor)}
 
     def _fixture_ids(self, model):
-        return set(self.meta.get(model, {}))
+        return set(self._matrix_meta().get(model, {}))
 
     def _seen_ids(self, user, model):
         return self._visible_ids(user, model, [('id', 'in', list(self._fixture_ids(model)))])
@@ -300,8 +421,9 @@ class TestRoleAccounts(RoleMatrixCase):
 
     # ── 1. 權限矩陣 ───────────────────────────────────────────────────
     def test_matrix_exact_ids_both_directions(self):
-        models = sorted(self.meta)
+        models = sorted(self._matrix_meta())
         self.assertGreaterEqual(len(models), 20, '夾具應涵蓋 20 種以上模型（否則矩陣恆真）')
+        self.assertGreaterEqual(len(set(self.a1_meta) - set(self.meta)), 6, 'A1 新開的模型要在矩陣裡')
         checked = 0
         for user in self.roles:
             for model in models:
@@ -445,6 +567,8 @@ class TestRoleAccounts(RoleMatrixCase):
             nonzero, errors = self._other_counts(user, EXPECT_FRAMEWORK)
             self.assertEqual((nonzero, errors), (SELF_ONLY_COUNTS, {}), f'{name}：框架以外只剩本人')
             self.assertTrue(gate_verdict(self.env(user=user), *CUSTOM_METHOD), f'{name}：方法閘門要生效')
+            self.assertTrue(gate_verdict(self.env(user=user), *NAV_METHOD),
+                            f'{name}：設定不合格的角色帳號連跳清單的按鈕也叫不到')
             domain = self.env['project.project'].with_user(user)._get_portal_projects_domain(user.partner_id)
             self.assertEqual(self.env['project.project'].sudo().search_count(domain), 0, f'{name}：前台工程清單是空的')
         self.assertEqual(cases['no_totp'][0].with_user(cases['no_totp'][0])._dash_totp_missing(), True)
@@ -522,8 +646,16 @@ class TestRoleAccounts(RoleMatrixCase):
             'construction_supervision_base.menu_supervision_task', f'{MODULE}.menu_company_dashboard']
         if self.has_cost_analysis:
             must_see_xmlids.append('construction_cost_analysis.menu_cost_analysis')   # 選裝模組；ACL 由程式建
+        # A1（2026-11-26）：工程案件、現場資料的選單要看得到；進度明細、契約材料清單、外部標案原本被選單自己的群組擋住
+        must_see_xmlids += [
+            'construction_supervision_base.menu_supervision_project', 'construction_daily_log.menu_daily_log_all',
+            'construction_photo.menu_supervision_photo', 'construction_supervision_base.menu_supervision_attachment_all',
+            'construction_progress.menu_progress_schedule_line', 'construction_daily_log.menu_contract_material',
+            f'{MODULE}.menu_external_tender']
         must_see = [self.env.ref(x).id for x in must_see_xmlids]
-        must_not_see = self.env.ref('construction_supervision_base.menu_supervision_project').id
+        must_not_see = [menu.id for menu in (self.env.ref(x, raise_if_not_found=False) for x in EXPECT_WRITE_ONLY_MENUS)
+                        if menu]
+        self.assertTrue(must_not_see, '前提：至少有一個只會寫入的入口選單存在')
         for user in self.roles:
             env = self.env(user=user)
             self.assertFalse(env.su)
@@ -533,7 +665,7 @@ class TestRoleAccounts(RoleMatrixCase):
             self.assertGreater(len(core), len(visible), '前提：核心可見比白名單多')
             for menu_id in must_see:
                 self.assertIn(menu_id, visible, f'{user.login}：選單 {menu_id} 要看得到（ACL 沒給就會漏）')
-            self.assertNotIn(must_not_see, visible, f'{user.login}：工程案件選單不在白名單')
+            self.assertFalse(set(must_not_see) & visible, f'{user.login}：只會寫入的入口（上傳、匯入、開帳號）不開')
 
     # ── 8. 後台畫面冒煙 ───────────────────────────────────────────────
     def _spec_from_arch(self, model, node):
@@ -585,7 +717,11 @@ class TestRoleAccounts(RoleMatrixCase):
             for action in actions:
                 label = f'{user.login} × {action.name}（{action.res_model}）'
                 Model = env[action.res_model]
-                views = Model.get_views([(False, 'list'), (False, 'form'), (False, 'search')],
+                # 用動作自己指定的清單與表單（A1：工程案件的動作綁了專用表單，上面有幾個數量欄位會以本人身分數設定模型；
+                # 拿預設表單來讀，測不到畫面真的會讀的欄位）
+                bound = {mode: view_id for view_id, mode in action.views}
+                views = Model.get_views([(bound.get('list', False), 'list'), (bound.get('form', False), 'form'),
+                                         (False, 'search')],
                                         {'toolbar': True, 'load_filters': True, 'action_id': action.id})
                 list_spec = self._spec_from_arch(Model, etree.fromstring(views['views']['list']['arch']))
                 form_spec = self._spec_from_arch(Model, etree.fromstring(views['views']['form']['arch']))
@@ -691,13 +827,19 @@ class TestRoleAccounts(RoleMatrixCase):
                        | set(rule_scope.PROJECT_LEVEL) | set(rule_scope.INSPECTION_TEMPLATE_LEVEL)
                        | set(rule_scope.ROLE_PROJECT_LEVEL) | set(rule_scope.ROLE_ESTIMATE_CHILD)
                        | set(rule_scope.ROLE_COST_ANALYSIS) | set(rule_scope.ROLE_SUPERVISION_ONLY_PROJECT_LEVEL)
+                       | set(rule_scope.ROLE_CONTRACTOR_LEVEL_LINES) | set(rule_scope.ROLE_BOSS_COMPANY_LEVEL)
+                       | set(rule_scope.ROLE_REFERENCE_READ) | set(rule_scope.ROLE_REFERENCE_BY_ALLOWED_COMPANY)
                        | set(rule_scope.NARROW_BY_COMPANY) | set(rule_scope.COMPANY_OWNED_LEVEL)
                        | {rule_scope.NARROW_USERS, rule_scope.NARROW_PARTNERS} | set(rule_scope.FRAMEWORK_READ)
                        # S2 fix2-W：意見回饋（construction_helpdesk 有裝才有 ACL）
                        | {rule_scope.ROLE_FEEDBACK_OWN} | set(rule_scope.ROLE_FEEDBACK_REFERENCE))
         self.assertEqual(readable - categorized, set(), '有讀取 ACL 卻沒有範圍分類的模型')
         role_models = {m for m in EXPECT_ROLE_ONLY if m in self.env}
-        self.assertEqual(role_models - readable, set(), '角色帳號的新分類缺讀取 ACL')
+        # 外部標案、工程成員的讀取 ACL 是「內部使用者」群組本來就有的（角色群組隱含它），不必另給角色群組
+        self.assertEqual(role_models - readable - EXPECT_ROLE_ONLY_USER_ACL, set(), '角色帳號的新分類缺讀取 ACL')
+        for model in EXPECT_ROLE_ONLY_USER_ACL:
+            for user in self.roles:
+                self.assertTrue(self.env[model].with_user(user).has_access('read'), f'{user.login} × {model}')
         self.assertFalse(acls.filtered(lambda a: a.perm_write or a.perm_create or a.perm_unlink))
 
 

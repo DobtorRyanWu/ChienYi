@@ -18,6 +18,10 @@
   讀取：工程條件 _dash_project_condition（營造方＝營造廠含範圍公司；監造方＝工程公司在監造公司內；主管再 AND
   參與成員、工程本身另排除未開始／終止；老闆不加狀態條件）；另外多看四類（ROLE_PROJECT_LEVEL、ROLE_ESTIMATE_CHILD、
   ROLE_COST_ANALYSIS）；多營造廠共用的工程，即時損益、損益支出、成本分析不給營造方看。寫建刪照舊全拒。
+  2026-11-26 起後台分段開到和代操作員同一套選單（A1＝現場資料）：新開的模型一律放「角色帳號專屬」的分類
+  （ROLE_PROJECT_LEVEL、ROLE_CONTRACTOR_LEVEL_LINES、ROLE_BOSS_COMPANY_LEVEL、ROLE_REFERENCE_READ、
+  ROLE_REFERENCE_BY_ALLOWED_COMPANY），
+  不放進前台營造帳號、營造廠主管共用的分類——那兩種帳號的範圍不變。
 * 判定一律用 env.user（sudo 也不跳過；sudo 本來就不走規則，核心各檢查點在 env.su 時不呼叫本方法的結果）。
 * 暫存模型（wizard）：只讀得到自己建的；建、寫、刪只放帳號自助白名單 SELF_SERVICE_TRANSIENT（合約 §0b-24）。
   11-06 抗辯實打：精靈的 related／compute 欄位以 sudo 計算（核心預設），呼叫端把範圍外 id 填進精靈就讀得到
@@ -270,6 +274,38 @@ ROLE_PROJECT_LEVEL = {
     'general.progress.report.line': 'report_id.project_id',
     'general.realtime.profit': 'project_id',
     'general.realtime.profit.cost': 'profit_id.project_id',
+    # A1（2026-11-26，使用者決定：老闆、主管的電腦帳號後台開到和代操作員同一套選單，全部唯讀）。
+    # 現場資料裡掛在工程底下、沒有營造廠歸屬的（欄位逐一讀模型確認：construction_daily_log/models/contract_material.py
+    # project_id；construction_review/models/review_application.py project_id；construction_supervision_base 的工程成員
+    # project_id；construction_test 的檢驗頻率條件 standard_id → 檢試驗項目的 project_id；construction_equipment 的
+    # 人機項目主檔 project_id）。同一工程的各營造廠看到同一批（與契約工項、通報單相同）；例外見 ROLE_SINGLE_CONTRACTOR_ONLY
+    'construction.contract.material': 'project_id',
+    'supervision.review.application': 'project_id',
+    'supervision.project.member': 'project_id',
+    'supervision.test.frequency.condition': 'standard_id.project_id',
+    'daily.log.man.machine': 'project_id',
+}
+# 營造廠層級單據的明細裡只開給角色帳號的（A1）：模型 → (父單欄位, 父單模型)。跟著父單走（條件同 CONTRACTOR_LEVEL_LINES：
+# 營造方＝父單歸屬是範圍公司，監造方＝父單所屬工程在範圍內）。不放進 CONTRACTOR_LEVEL_LINES：那一張同時管前台營造帳號與
+# 只用電腦的營造廠主管，放進去它們會跟著讀得到。
+ROLE_CONTRACTOR_LEVEL_LINES = {
+    'supervision.test.record.value': ('record_id', 'supervision.test.record'),
+}
+# 公司層級、不掛工程的參考資料，只開給角色帳號的老闆（A1）：模型 → 公司欄位。
+# 營造方只看範圍公司的——允許公司裡有所承攬工程的監造公司，照一般公司規則會連監造公司的一起讀到；監造方只看監造公司的。
+# 主管不給：與 COMPANY_OWNED_LEVEL「沒掛工程的公司共通資料主管看不到」同一個原則。
+ROLE_BOSS_COMPANY_LEVEL = {
+    'construction.external.tender': 'company_id',
+}
+# 沒有公司、沒有業務內容的全域參考資料（名稱、代碼、顏色、順序），只開給角色帳號（A1）：照核心值讀。
+# 照片畫面的分類與標籤（清單的標籤、篩選、照片地圖都以本人身分讀它們）；照片數是以看的人的權限現算的。
+ROLE_REFERENCE_READ = frozenset({'supervision.photo.category', 'supervision.photo.tag'})
+# 有公司欄位、但只是名稱清單的參考資料，只開給角色帳號（A1）：模型 → 公司欄位。看得到「沒有公司的」與「公司在自己允許公司內的」。
+# 人員機具設定（construction_equipment，選裝）：人機紀錄的顯示名稱以本人身分讀它的名稱，讀不到整張表單開不起來
+# （真瀏覽器實測）。營造方看得到的人機紀錄掛在監造公司的工程上、用的是監造公司建的名稱，所以這裡照允許公司
+# （含所承攬工程的監造公司），不是只看範圍公司；裡面只有名稱、代碼、類別、說明，沒有單價（單價在人機項目主檔上）。
+ROLE_REFERENCE_BY_ALLOWED_COMPANY = {
+    'personnel.type': 'company_id',
 }
 # 「其他」類裡只開給監造方角色帳號、而且只讀的（S2，2026-11-11）：舊的前台監造老闆／主管在手機看得到水位監測，
 # 角色帳號照同方別也要看得到；手機頁以 sudo 讀，這裡讓後台範圍與手機一致（手機看得到的不比後台寬）。
@@ -280,7 +316,17 @@ ROLE_SUPERVISION_ONLY_PROJECT_LEVEL = {
     'water.level.reading': 'project_id',
 }
 # 營造方只看「只有一家營造廠（就是自己）」的工程的那幾個（預設決定：多營造廠共用的工程，損益與成本不給營造方看）
-ROLE_SINGLE_CONTRACTOR_ONLY = frozenset({'general.realtime.profit', 'general.realtime.profit.cost'})
+# A1：人機項目主檔的累計數量、時數是全工程各營造廠的日誌加總（stored compute、以 sudo 算），又帶單價——
+# 多營造廠共用的工程同樣不給營造方看
+ROLE_SINGLE_CONTRACTOR_ONLY = frozenset({'general.realtime.profit', 'general.realtime.profit.cost',
+                                         'daily.log.man.machine'})
+# 彙總型的資料（合計是 stored、以 sudo 加總底下的明細）：營造方只在「每一筆來源明細都歸自己營造廠」時才看得到。
+# 模型 → (明細欄位, 明細到營造廠歸屬的路徑)。只看「工程現在只有自己一家」不夠——別家被移出工程後它的日誌還在
+# （撤權後殘留），歸屬空白的舊日誌也會加進合計：A1 審查實打，營造老闆 A 讀到 102 人次、808 小時（自己只有 2 與 8），
+# 還能用 total_hours > 700 這種條件旁敲。有任何一筆來源不是自己的，整筆不給看（看不到就無從旁敲）。
+ROLE_OWN_SOURCES_ONLY = {
+    'daily.log.man.machine': ('usage_detail_ids', 'daily_log_id.contractor_company_id'),
+}
 # 估驗的子資料：模型 → (到估驗的欄位, 到工程的欄位)。營造方再經由估驗的營造廠歸屬篩選（＋只有一家營造廠）
 ROLE_ESTIMATE_CHILD = {
     'profit.loss.entry': ('estimate_id', 'project_id'),
@@ -555,10 +601,27 @@ class IrRule(models.Model):
 
     @api.model
     def _dash_role_category_domain(self, model_name, user, kind):
-        """角色帳號才有的四類（ROLE_PROJECT_LEVEL／ROLE_ESTIMATE_CHILD／ROLE_COST_ANALYSIS）與
-        監造方限定的 ROLE_SUPERVISION_ONLY_PROJECT_LEVEL；不屬於這幾類回 None（營造方對監造方限定類也回 None＝拒）。"""
+        """角色帳號才有的幾類（ROLE_PROJECT_LEVEL／ROLE_ESTIMATE_CHILD／ROLE_COST_ANALYSIS，A1 加的
+        ROLE_CONTRACTOR_LEVEL_LINES／ROLE_BOSS_COMPANY_LEVEL／ROLE_REFERENCE_READ／ROLE_REFERENCE_BY_ALLOWED_COMPANY）與監造方限定的
+        ROLE_SUPERVISION_ONLY_PROJECT_LEVEL；不屬於這幾類回 None（營造方對監造方限定類也回 None＝拒）。"""
         contractor = kind == KIND_CONTRACTOR
         scope_id = user.sudo().dash_scope_company_id.id
+        if model_name in ROLE_REFERENCE_READ:
+            return []   # 照核心值（見 ROLE_REFERENCE_READ）
+        if model_name in ROLE_REFERENCE_BY_ALLOWED_COMPANY:
+            field = ROLE_REFERENCE_BY_ALLOWED_COMPANY[model_name]
+            return ['|', (field, '=', False), (field, 'in', user.sudo().company_ids.ids)]
+        if model_name in ROLE_BOSS_COMPANY_LEVEL:
+            if user._role_level_raw() != ROLE_LEVEL_BOSS:
+                return None
+            companies = [scope_id] if contractor else user._role_supervision_company_ids()
+            return [(ROLE_BOSS_COMPANY_LEVEL[model_name], 'in', companies)]
+        if model_name in ROLE_CONTRACTOR_LEVEL_LINES:
+            parent_field, parent_model = ROLE_CONTRACTOR_LEVEL_LINES[model_name]
+            project_field = CONTRACTOR_LEVEL[parent_model]
+            if contractor:
+                return self._dash_contractor_condition(f'{parent_field}.', project_field, scope_id, user, kind)
+            return self._dash_project_condition(self._dash_prefix(f'{parent_field}.{project_field}'), user, kind)
         if model_name in ROLE_SUPERVISION_ONLY_PROJECT_LEVEL:
             if kind != KIND_SUPERVISION_ROLE:
                 return None
@@ -569,6 +632,11 @@ class IrRule(models.Model):
             domain = self._dash_project_condition(prefix, user, kind)
             if contractor and model_name in ROLE_SINGLE_CONTRACTOR_ONLY:
                 domain = domain + self._dash_single_contractor_condition(prefix, scope_id)
+            if contractor and model_name in ROLE_OWN_SOURCES_ONLY:
+                details_field, attribution = ROLE_OWN_SOURCES_ONLY[model_name]
+                # 歸屬空白明寫成一個分支（不靠 != 對 NULL 的行為）：沒有歸屬的來源一樣算「不是自己的」
+                domain = domain + [(details_field, 'not any',
+                                    ['|', (attribution, '=', False), (attribution, '!=', scope_id)])]
             return domain
         if model_name in ROLE_ESTIMATE_CHILD:
             estimate_field, project_field = ROLE_ESTIMATE_CHILD[model_name]

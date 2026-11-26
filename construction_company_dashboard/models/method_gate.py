@@ -11,6 +11,7 @@
 * ORM_WRITE_API：寫建刪的名稱照放行，交給拒寫規則（rule_scope）拒。
 * DASHBOARD_METHODS：儀表板自己的方法，(模型, 方法) 逐一列。
 * ROLE_ONLY_METHODS：只放後台角色帳號（_is_role_account）的方法，(模型, 方法) 逐一列；營造廠主管、控台讀取、前台營造帳號照擋。
+* ROLE_NAV_METHODS：同上，只放後台角色帳號；表單上「跳到相關清單」的按鈕（A1，2026-11-26）。
 * NARROWING_ONLY_OVERRIDES：本模組自己只做收窄的覆寫（message_post、message_notify）不算自訂實作；
   USER_DECIDED_OVERRIDES：本模組照使用者決定放寬的覆寫（@ 建議名單，S2 fix2-U）也不算。
 只由 Odoo 官方模組實作的方法不經過這道閘門（照原本的 ACL 與規則；例：啟用兩步驟驗證、改密碼、建 API 金鑰）。
@@ -87,6 +88,34 @@ DASHBOARD_METHODS = frozenset({
 ROLE_ONLY_METHODS = frozenset({
     ('payment.estimate', 'action_export_estimate_template'),
 })
+# 只放後台角色帳號的「跳到相關清單」按鈕（A1，2026-11-26）：表單上的數量按鈕與「查看…」按鈕。
+# 逐一讀過原始碼才列進來：只讀自己這一筆的欄位（以本人身分，讀不到就 AccessError）、回一個視窗動作或網址，
+# 沒有 sudo、沒有寫入；開出來的清單照樣以本人的讀取範圍載入。tests/test_role_backend_menus.py 會掃這些方法的原始碼，
+# 之後有人在裡面加 sudo 或寫入，測試會紅。會寫入的流程按鈕（確認、送審、鎖定…）與匯出按鈕不在這裡。
+# 只放「範圍合格」的角色帳號（_dash_scope_ok）：設定不合格的照擋（fail-closed，見 gate_verdict）。
+ROLE_NAV_METHODS = frozenset({
+    ('project.project', 'action_view_schedules'),
+    ('project.project', 'action_view_photos'),
+    ('project.project', 'action_view_folders'),
+    ('project.project', 'action_view_tasks'),
+    ('project.project', 'action_view_change_orders'),
+    ('daily.log.sheet', 'action_view_lines'),
+    ('daily.log.sheet', 'action_view_progress_schedule'),
+    ('contract.change.order', 'action_view_lines'),
+    ('general.self.inspection', 'action_view_defect_improvements'),
+    ('reservation.self.inspection', 'action_view_defect_improvements'),
+    ('reservation.defect.improvement', 'action_view_source_inspections'),
+    ('reservation.notification.slip', 'action_view_self_inspections'),
+    ('reservation.notification.slip', 'action_view_defect_improvements'),
+    ('reservation.notification.slip', 'action_view_uncorrected_defects'),
+    ('supervision.folder', 'action_view_all_files'),
+    ('supervision.folder', 'action_open_source'),
+    ('supervision.plan.control', 'action_view_attachments'),
+    ('supervision.review.application', 'action_view_attachments'),
+    ('supervision.test.record', 'action_view_attachments'),
+    ('supervision.photo', 'action_view_on_map'),
+    ('ir.attachment', 'action_open_attachment_source'),
+})
 # 本模組自己為了「收窄」而覆寫的公開方法（fix5，2026-11-11）：restricted_mail.py 的 message_post／message_notify
 # 只拿掉 sms 的「另外傳簡訊到這些號碼」參數、不放寬任何事。它們讓每個 mail.thread 模型的 MRO 都多一層本模組，
 # 閘門原本因此經 RPC 擋下核心的 message_post／message_notify（含既有營造廠主管；審查 skeptic r3 F4），
@@ -141,6 +170,9 @@ def gate_verdict(env, model_name, method):
     if method in ORM_READ_API or method in ORM_WRITE_API or (model_name, method) in DASHBOARD_METHODS:
         return []
     if (model_name, method) in ROLE_ONLY_METHODS and env.user._is_role_account():
+        return []
+    # 跳清單的按鈕另外要求範圍合格：設定不合格的角色帳號（組合不合法、沒開兩步驟驗證而被要求時）照舊什麼自訂方法都叫不到
+    if (model_name, method) in ROLE_NAV_METHODS and env.user._is_role_account() and env.user._dash_scope_ok():
         return []
     model_class = env.registry.get(model_name)
     if model_class is None:

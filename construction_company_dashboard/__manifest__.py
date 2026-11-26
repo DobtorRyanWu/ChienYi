@@ -56,7 +56,20 @@
     #        行事曆、每月估驗、今日現場照片移到抬頭上的分頁，第一次點開才讀資料，從單據返回會回到原分頁。
     #        公司合計新增一項 behind_project「進度落後工程」（施工中、有啟用過的進度表、今天實際落後預定；與
     #        「各工程現況」的落後同一份數字），手機版公司合計也多這一格。沒有新欄位、權限不變。
-    "version": "18.0.2.10.0",
+    #        2.11.0（2026-11-26，使用者決定：老闆、主管的電腦帳號後台開到和代操作員同一套選單，全部唯讀；分段做）
+    #        A1＝現場資料：施工日誌／施工排程／契約材料清單、自主檢查、缺失改善、檢試驗管制與統計與預警、通報單、工程照片、
+    #        檔案總覽／資料夾管理、工程案件、送審管制表、計畫書管制表、人機管理、外部標案、已套用變更單（28 個選單）；
+    #        進度明細原本在允許清單卻被選單群組擋住，一併修好。新開的模型放「角色帳號專屬」的範圍分類
+    #        （rule_scope：ROLE_PROJECT_LEVEL 加 5 個、ROLE_CONTRACTOR_LEVEL_LINES、ROLE_BOSS_COMPANY_LEVEL、
+    #        ROLE_REFERENCE_READ、ROLE_REFERENCE_BY_ALLOWED_COMPANY），前台營造帳號與只用電腦的營造廠主管範圍不變；
+    #        多營造廠共用的工程，人機項目主檔不給營造方看（合計含到別家殘留或未歸屬日誌的也不給看，
+    #        ROLE_OWN_SOURCES_ONLY）、檢試驗數據跟著父單的營造廠歸屬；外部標案只有老闆讀得到
+    #        自己公司的；照片分類／標籤與人員機具設定（名稱清單）當參考資料開給角色帳號。
+    #        表單上「跳到相關清單」的 21 顆按鈕放行給範圍合格的角色帳號（method_gate.ROLE_NAV_METHODS；會寫入的
+    #        流程按鈕與匯出按鈕照擋）。四個只會寫入的入口（上傳檔案、批次上傳照片、從價格庫匯入工項、開參觀帳號）不開。
+    #        要搭配 construction_supervision_base 6.14.3（工程表單的初始設定數量欄位，沒有讀取權時算 0）。
+    #        沒有新欄位，不需 migration。
+    "version": "18.0.2.11.0",
     "category": "Construction/Supervision",
     "summary": "公司儀表板：營造廠主管（唯讀）／監造主管／千溢內部各看各的；營造廠歸屬、工作天、指標",
     "description": """
@@ -91,6 +104,8 @@
         "security/ir.model.access.csv",
         # 線 A3：選裝模組模型的營造廠主管讀取 ACL（要在群組之後；合約 §0b-10）
         "security/optional_access.xml",
+        # A1（2026-11-26）：限定「工程後台使用者」的選單加上角色群組（群組之後）
+        "security/role_menu_groups.xml",
         # 淞源 C6：外部標案的多公司規則、視圖與選單
         "security/external_tender_rules.xml",
         "views/external_tender_views.xml",

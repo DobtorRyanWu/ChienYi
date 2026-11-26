@@ -3,7 +3,9 @@
 
 * 營造廠主管：只看得到「公司儀表板」「進度表圖表」與它們的上層選單（不給工程案件選單：工程表單的數量按鈕會讀到看不到的模型而報錯）。
 * 後台角色帳號：公司儀表板、估驗計價、成本分析、即時損益、契約工項、契約變更單、進度表／進度明細／進度表圖表／進度報告、
-  手機版（S2：回手機首頁）。
+  手機版（S2：回手機首頁）。2026-11-26 起分段開到和代操作員同一套選單（全部唯讀；A1＝現場資料）。
+  有些選單自己限定「工程後台使用者」群組（進度明細、契約材料清單、外部標案）：角色帳號不帶那個群組，
+  改在 security/role_menu_groups.xml 把角色群組加到選單上（只加不拿掉，別的帳號看到的選單不變）。
   判斷排在營造廠主管之前（營造方角色帳號也帶營造廠主管群組）。
 選單 xmlid 先定成常數：沒裝的模組（成本分析是選裝）或還沒建的選單略過。
 """
@@ -28,6 +30,35 @@ ROLE_MENU_XMLIDS = (
     'construction_company_dashboard.menu_role_phone_home',          # 手機版（回 /construction；S2）
     'construction_office.menu_official_doc',                        # 檔案管理 > 公文（選裝；淞源 C10）
     'construction_office.menu_calendar_event',                      # 工程管理 > 行事曆（選裝；淞源 C7）
+    # ── A1（2026-11-26）：和代操作員同一套選單的第一段「現場資料」。只列葉節點（列上層會把底下全部放行）──
+    'construction_daily_log.menu_daily_log_my',                     # 施工執行 > 施工日誌 > 我的日誌
+    'construction_daily_log.menu_daily_log_all',                    # 所有日誌
+    'construction_daily_log.menu_weekly_schedule',                  # 施工排程
+    'construction_daily_log.menu_contract_material',                # 契約材料清單
+    'construction_quality.menu_general_self_inspection',            # 品質安全 > 自主檢查 > 一般式自主檢查
+    'construction_quality.menu_reservation_self_inspection',        # 預約式自主檢查
+    'construction_general.menu_general_defect_improvement_contractor',      # 品質安全 > 缺失管理（一般式三個）
+    'construction_general.menu_general_defect_improvement_supervision',
+    'construction_general.menu_general_defect_improvement_overdue',
+    'construction_quality.menu_reservation_defect_improvement_contractor',  # 缺失管理（預約式三個）
+    'construction_quality.menu_reservation_defect_improvement_supervision',
+    'construction_quality.menu_reservation_defect_improvement_overdue',
+    'construction_test.menu_test_record',                           # 品質安全 > 檢試驗管理 > 檢(試)驗管制記錄
+    'construction_test.menu_test_task_statistics',                  # 工項檢試驗統計
+    'construction_test.menu_test_warning',                          # 檢驗預警通知
+    'construction_notification_slip.menu_notification_slip_list',   # 通報單管理 > 通報單
+    'construction_notification_slip.menu_notification_slip_in_progress',    # 執行中通報單
+    'construction_photo.menu_supervision_photo',                    # 檔案管理 > 照片管理 > 工程照片
+    'construction_supervision_base.menu_supervision_attachment_all',        # 檔案管理 > 文件管理 > 檔案總覽
+    'construction_supervision_base.menu_supervision_folder',        # 文件管理 > 設定 > 資料夾管理
+    'construction_supervision_base.menu_supervision_project',       # 工程管理 > 工程總覽 > 工程案件
+    'construction_review.menu_review_application_all',              # 工程管理 > 送審管制表（選裝）
+    'construction_review.menu_plan_control',                        # 工程管理 > 計畫書管制表（選裝）
+    'construction_equipment.menu_daily_log_man_machine',            # 工程管理 > 人機管理 > 所有人機紀錄（選裝）
+    'construction_equipment.menu_daily_log_man_machine_personnel',  # 人員出工統計
+    'construction_equipment.menu_daily_log_man_machine_equipment',  # 機具使用統計
+    'construction_company_dashboard.menu_external_tender',          # 工程管理 > 工程總覽 > 外部標案（只有老闆讀得到資料）
+    'construction_contract_change.menu_contract_change_order_applied',      # 工程管理 > 契約管理 > 已套用變更單
 )
 
 

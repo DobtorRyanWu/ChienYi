@@ -61,3 +61,5 @@ from . import test_dashboard_deadlines
 from . import test_map_extras
 # W5 A3（2026-11-25）：公文、行事曆事項的所屬公司寫後檢查（沒裝 construction_office 就略過）
 from . import test_office_write_guard_20261125
+# A1（2026-11-26）：角色帳號後台開到和代操作員同一套選單——跳清單的按鈕、唯讀、共用工程、外部標案、選單
+from . import test_role_backend_menus
