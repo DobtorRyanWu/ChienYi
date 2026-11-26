@@ -1,11 +1,14 @@
 /** @odoo-module **/
-// 公司儀表板總覽（合約 §0b-33）：照雛型版面——公司合計卡、「各工程現況」一列一工程、今日現場照片、右上「標案地圖」。
+// 公司儀表板總覽（合約 §0b-33）。2026-11-26 重排（老闆 11-25：沒有重點、字小）：打開第一眼只有三個大數字
+// （今日日誌未填／逾期缺失／進度落後工程）和「各工程現況」；其餘合計收成一行小字（數字照舊可點）；
+// 期限待辦、行事曆、每月估驗、今日現場照片移到分頁，第一次點開才讀那一頁的資料。
 // 資料：公司合計用既有 get_dash_company_kpis／action_dash_drilldown；表用核心 web_search_read 讀 dash_* 欄位
 // （一頁 DASH_PAGE_SIZE 列、以看的人的權限算，合約 §1-5）。頁面本身不算指標。
 import { Component, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { session } from "@web/session";
+import { useSetupAction } from "@web/search/action_hook";
 import { Layout } from "@web/search/layout";
 import {
     DASH_PAGE_SIZE, DEFAULT_DOMAIN, LOAD_FAILED_MESSAGE, MAP_PAGE_TAG, OVERVIEW_PAGE_TAG, PROJECT_MODEL,
@@ -17,10 +20,29 @@ import { CHARTS_PAGE_TAG } from "./charts";
 const DEADLINE_FILTER_ALL = "all";
 
 const KPI_NOT_APPLICABLE = "not_applicable";
-// 五張主卡以外的合計排成一排小卡（雛型沒有，但看板原本就有、使用者看慣了）
-const MINOR_KPI_KEYS = ["today_photo", "estimate_cum", "log_today", "unattributed"];
-const MINOR_KPI_UNITS = { today_photo: "張", estimate_cum: "", log_today: "張", unattributed: "件" };
+// 分頁：總覽以外的三頁第一次點開才讀資料
+const TAB_OVERVIEW = "overview";
+const TAB_DEADLINE = "deadline";
+const TAB_ESTIMATE = "estimate";
+const TAB_PHOTOS = "photos";
+const TABS = [
+    { key: TAB_OVERVIEW, label: "總覽" },
+    { key: TAB_DEADLINE, label: "期限與行事曆" },
+    { key: TAB_ESTIMATE, label: "估驗" },
+    { key: TAB_PHOTOS, label: "照片" },
+];
+const TAB_KEYS = TABS.map((tab) => tab.key);
+// 三個大數字以外的合計排成一行小字（這裡的順序＝畫面順序）；標籤用後端給的
+const LINE_KPIS = [
+    { key: "pending_test", unit: "件" },
+    { key: "month_estimate", unit: "" },
+    { key: "today_photo", unit: "張" },
+    { key: "log_today", unit: "張" },
+    { key: "estimate_cum", unit: "" },
+    { key: "unattributed", unit: "件" },
+];
 const AMOUNT_KPI_KEYS = ["month_estimate", "estimate_cum"];
+const KPI_COUNT_UNIT = "件";
 const PHOTO_THUMBS_PER_PROJECT = 6;
 
 export class CompanyDashboardOverview extends Component {
@@ -37,10 +59,17 @@ export class CompanyDashboardOverview extends Component {
         this.labels = {};
         this.kpi = useState({ loading: true, data: null, error: false, openKey: null });
         this.table = useState({ loading: true, error: false, rows: [], count: 0, offset: 0, search: "" });
-        this.deadline = useState({ loading: true, data: null, error: false, filter: DEADLINE_FILTER_ALL });
-        this.monthly = useState({ loading: true, data: null, error: false });
-        this.calendar = useState({ loading: true, data: null, error: false });
+        // 分頁上的三塊：requested＝讀過了沒（分頁第一次點開才讀；還沒讀之前畫面顯示「載入中」）
+        this.deadline = useState({ loading: true, requested: false, data: null, error: false, filter: DEADLINE_FILTER_ALL });
+        this.monthly = useState({ loading: true, requested: false, data: null, error: false });
+        this.calendar = useState({ loading: true, requested: false, data: null, error: false });
         this.pageSize = DASH_PAGE_SIZE;
+        this.tabs = TABS;
+        this.TAB = { overview: TAB_OVERVIEW, deadline: TAB_DEADLINE, estimate: TAB_ESTIMATE, photos: TAB_PHOTOS };
+        // 從分頁點一筆進單據、再按麵包屑回來：回到原本那個分頁（不是每次都跳回總覽）
+        const restoredTab = this.props.state && this.props.state.tab;
+        this.view = useState({ tab: TAB_KEYS.includes(restoredTab) ? restoredTab : TAB_OVERVIEW });
+        useSetupAction({ getLocalState: () => ({ tab: this.view.tab }) });
         // 不是從選單進來時（別頁按「返回總覽」、直接開網址、重新整理），這一頁沒有名稱：
         // 從這裡點數字開清單，麵包屑的上一層會顯示「未命名的」。其他三頁同樣自己設名稱
         if (this.env.config && typeof this.env.config.setDisplayName === "function") {
@@ -48,9 +77,36 @@ export class CompanyDashboardOverview extends Component {
         }
         onWillStart(async () => {
             this.labels = await loadSelectionLabels(this.orm);
-            await Promise.all([this.loadKpis(), this.loadRows(), this.loadDeadlines(), this.loadMonthly(),
-                this.loadCalendar()]);
+            await Promise.all([this.loadKpis(), this.loadRows(), this.loadTab(this.view.tab)]);
         });
+    }
+
+    // ── 分頁 ────────────────────────────────────────────────────────────
+    async openTab(key) {
+        this.kpi.openKey = null;
+        this.view.tab = key;
+        await this.loadTab(key);
+    }
+
+    /** 沒讀過、或上次讀取失敗（再點一次分頁就重讀）才需要讀 */
+    _needsLoad(block) {
+        return !block.requested || Boolean(block.error);
+    }
+
+    /** 讀這個分頁要的資料；總覽與照片用一進來就讀的合計與工程列，不用另外讀 */
+    async loadTab(key) {
+        const jobs = [];
+        if (key === TAB_DEADLINE) {
+            if (this._needsLoad(this.deadline)) {
+                jobs.push(this.loadDeadlines());
+            }
+            if (this._needsLoad(this.calendar)) {
+                jobs.push(this.loadCalendar());
+            }
+        } else if (key === TAB_ESTIMATE && this._needsLoad(this.monthly)) {
+            jobs.push(this.loadMonthly());
+        }
+        await Promise.all(jobs);
     }
 
     // ── 公司合計 ────────────────────────────────────────────────────────
@@ -81,82 +137,91 @@ export class CompanyDashboardOverview extends Component {
         return formatDateLabel(this.kpi.data && this.kpi.data.today);
     }
 
-    /** 一張卡：value／unit／sub 是顯示文字；entry 是可點下鑽的 KPI；extra 是卡上第二個可點數字（逾期、未填） */
-    _card(key, label, unit, entry, overrides = {}) {
-        const ok = entry && entry.status === STATUS_OK;
+    /** 合計上的一個數字：讀得到才有 value（可點下鑽）；讀不到帶原因，畫面寫原因、不當成 0 */
+    _num(entry) {
+        const ok = Boolean(entry && entry.status === STATUS_OK);
         return {
-            key,
-            label,
-            ok,
-            message: ok ? false : (entry && entry.message) || LOAD_FAILED_MESSAGE,
-            value: ok ? String(entry.count) : "",
-            unit,
-            sub: false,
             entry,
-            extra: null,
-            ...overrides,
+            ok,
+            value: ok ? String(entry.count) : "",
+            message: ok ? false : (entry && entry.message) || LOAD_FAILED_MESSAGE,
         };
     }
 
-    get mainCards() {
-        const k = this.kpis;
-        if (!k) {
-            return [];
-        }
-        const cards = [this._card("construction_project", "施工中工程", "件", k.construction_project)];
-        // 今日施工日誌 已填／應填：已填＝今日已填日誌的工程數、應填＝已填＋未填（同一份工作天狀態表）
-        const filled = k.log_filled;
-        const missing = k.log_missing;
-        const logCard = this._card("log_filled", "今日施工日誌 已填／應填", "", filled);
-        if (logCard.ok && missing && missing.status === STATUS_OK) {
-            const required = filled.count + missing.count;
-            logCard.value = `${filled.count} / ${required}`;
-            if (missing.count) {
-                logCard.extra = { label: "尚有", value: String(missing.count), unit: "件未填", entry: missing, bad: true };
-            } else if (required) {
-                logCard.extra = { label: "", value: "全部已填", unit: "", entry: null, bad: false };
-            } else {
-                // 例假日、國定假日：沒有工程該填（不是「全部已填」）
-                logCard.extra = { label: "", value: "今日非工作天", unit: "", entry: null, bad: false };
-            }
-        } else if (logCard.ok) {
-            // 已填算得出來、未填算不出來（例：缺政府辦公日曆）：已填照顯示，原因附在旁邊
-            logCard.unit = "件已填";
-            logCard.extra = { label: "", value: (missing && missing.message) || LOAD_FAILED_MESSAGE, unit: "", entry: null, bad: true };
-        }
-        cards.push(logCard);
-        const defectCard = this._card("open_defect", "待改缺失", "件", k.open_defect);
-        if (defectCard.ok && k.overdue_defect && k.overdue_defect.status === STATUS_OK) {
-            defectCard.extra = { label: "其中逾期", value: String(k.overdue_defect.count), unit: "件", entry: k.overdue_defect, bad: k.overdue_defect.count > 0 };
-        }
-        cards.push(defectCard);
-        cards.push(this._card("pending_test", "檢驗待補", "件", k.pending_test));
-        const month = k.month_estimate;
-        cards.push(this._card("month_estimate", "本月估驗金額", "", month, month && month.status === STATUS_OK
-            ? { value: formatMoney(month.amount), sub: `${month.count} 期` }
-            : {}));
-        return cards;
+    /** 一張大數字卡：main 是大數字、subs 是下面那一行（{label, num, unit} 可點，或 {text} 純文字）。
+     *  大數字大於 0 標紅、等於 0 標綠（三張都是「越少越好」的數字） */
+    _bigCard(key, label, main, subs) {
+        const count = main.ok ? main.entry.count : null;
+        return { key, label, main, unit: KPI_COUNT_UNIT, subs, alert: count > 0, good: count === 0 };
     }
 
-    get minorCards() {
+    get bigCards() {
         const k = this.kpis;
         if (!k) {
             return [];
         }
-        const cards = [];
-        for (const key of MINOR_KPI_KEYS) {
+        // ① 今日日誌未填：未填與已填出自同一份工作天狀態表，已填＋未填＝今天該填的工程數
+        const missing = this._num(k.log_missing);
+        const filled = this._num(k.log_filled);
+        const logSubs = [];
+        if (missing.ok && filled.ok) {
+            const required = filled.entry.count + missing.entry.count;
+            if (required) {
+                logSubs.push({ text: `應填 ${required} ${KPI_COUNT_UNIT}` });
+                logSubs.push({ label: "已填", num: filled, unit: KPI_COUNT_UNIT });
+            } else {
+                // 例假日、國定假日：沒有工程該填（不是「全部已填」）
+                logSubs.push({ text: "今日非工作天" });
+            }
+        } else if (filled.ok) {
+            // 未填算不出來（例：缺政府辦公日曆，原因寫在大數字的位置）、已填算得出來：已填照顯示
+            logSubs.push({ label: "已填", num: filled, unit: KPI_COUNT_UNIT });
+        }
+        return [
+            this._bigCard("log_missing", "今日日誌未填", missing, logSubs),
+            // ② 逾期缺失；下面是全部待改的件數
+            this._bigCard("overdue_defect", "逾期缺失", this._num(k.overdue_defect),
+                [{ label: "待改缺失", num: this._num(k.open_defect), unit: KPI_COUNT_UNIT }]),
+            // ③ 進度落後工程；下面是施工中工程的件數
+            this._bigCard("behind_project", "進度落後工程", this._num(k.behind_project),
+                [{ label: "施工中工程", num: this._num(k.construction_project), unit: KPI_COUNT_UNIT }]),
+        ];
+    }
+
+    /** 大數字以外的合計：一行小字，每一項「標籤 數字 單位（附註）」；不適用的不列 */
+    get lineItems() {
+        const k = this.kpis;
+        if (!k) {
+            return [];
+        }
+        const items = [];
+        for (const { key, unit } of LINE_KPIS) {
             const entry = k[key];
             if (!entry || entry.status === KPI_NOT_APPLICABLE) {
                 continue;
             }
-            const card = this._card(key, entry.label, MINOR_KPI_UNITS[key], entry);
-            if (card.ok && AMOUNT_KPI_KEYS.includes(key)) {
-                card.value = formatMoney(entry.amount);
-                card.sub = `${entry.count} 期`;
+            const num = this._num(entry);
+            const item = { key, label: entry.label, num, unit, note: "" };
+            if (num.ok && AMOUNT_KPI_KEYS.includes(key)) {
+                num.value = formatMoney(entry.amount);
+                item.note = `${entry.count} 期`;
             }
-            cards.push(card);
+            items.push(item);
         }
-        return cards;
+        return items;
+    }
+
+    /** 這張大卡上，正在選資料來源的那個數字（沒有就 null） */
+    openEntryOf(card) {
+        const nums = [card.main, ...card.subs.map((sub) => sub.num).filter(Boolean)];
+        const found = nums.find((num) => num.ok && num.entry.key === this.kpi.openKey);
+        return found ? found.entry : null;
+    }
+
+    /** 一行小字裡，正在選資料來源的那一項（沒有就 null） */
+    get lineOpenEntry() {
+        const found = this.lineItems.find((item) => item.num.ok && item.key === this.kpi.openKey);
+        return found ? found.num.entry : null;
     }
 
     async onKpiClick(entry) {
@@ -182,6 +247,7 @@ export class CompanyDashboardOverview extends Component {
      *  fetch 由呼叫端給（方法名稱要寫成字串常值，tests/test_dashboard_page.py 的掃描器才看得到、才比得到閘門清單）。 */
     async _loadBlock(block, fetch, what) {
         block.loading = true;
+        block.requested = true;
         try {
             block.data = await fetch();
             block.error = false;
@@ -397,7 +463,7 @@ export class CompanyDashboardOverview extends Component {
         await this.loadRows();
     }
 
-    /** 今日現場照片：當頁有今日照片的工程，每工程一列縮圖 */
+    /** 今日現場照片（「照片」分頁）：總覽那一頁工程裡今天有照片的，每工程一列縮圖 */
     get photoGroups() {
         return this.table.rows
             .filter((row) => row.photos.ok && row.photos.ids.length)

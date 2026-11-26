@@ -27,6 +27,14 @@ $o-dash-map-height: 720px;
 $o-dash-list-width: 330px;
 $o-dash-narrow: 1100px;        // 低於這個寬度（手機、半個視窗）改成單欄：地圖在上、清單在下
 $o-dash-map-height-narrow: 60vh;
+// 總覽重排（2026-11-26，老闆：沒有重點、字小）：三個大數字與放大的「各工程現況」
+$o-dash-phone: 640px;                       // 低於這個寬度三張大卡改成上下排
+$o-dash-big-number: 56px;
+$o-dash-big-number-narrow: 44px;
+$o-dash-big-card-min-height: 138px;
+$o-dash-big-accent: 5px;                    // 大卡左邊的色條（紅＝有事要處理、綠＝0）
+$o-dash-overview-table-min-width: 1260px;   // 字放大後表格的最小寬度（再窄就橫向捲動）
+$o-dash-tab-underline: 3px;
 
 // 頁面根節點照核心 view 的結構：.o_action（直式 flex、填滿動作區）> ControlPanel + .o_content（自己捲動）。
 // 少了這層，.o_content 會撐開到動作區外面而動作區 overflow hidden → 整頁不能上下捲（使用者 11-08 回報）
@@ -101,6 +109,52 @@ $o-dash-map-height-narrow: 60vh;
         .o_dash_kpi_v { font-size: 18px; }
     }
 
+    // 抬頭上的分頁（總覽／期限與行事曆／估驗／照片）：撐滿抬頭高度，選中的那一頁底下一條藍線
+    .o_dash_tabs { display: flex; align-self: stretch; gap: 2px; margin-left: 12px; }
+    .o_dash_tab {
+        border: 0; background: none; padding: 0 14px; font-size: 15px; color: $o-dash-mute; cursor: pointer; white-space: nowrap;
+        border-top: $o-dash-tab-underline solid transparent; border-bottom: $o-dash-tab-underline solid transparent;
+        &:hover { color: $o-dash-ink; background: $o-dash-hover; }
+        &:focus-visible { outline: 2px solid $o-dash-blue; outline-offset: -2px; }
+    }
+    .o_dash_tab_on { color: $o-dash-ink; font-weight: 700; border-bottom-color: $o-dash-blue; }
+
+    // 三個大數字（今日日誌未填／逾期缺失／進度落後工程）
+    .o_dash_kpis_big { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .o_dash_kpi_big {
+        padding: 14px 20px 12px; min-height: $o-dash-big-card-min-height; border-left: $o-dash-big-accent solid $o-dash-line;
+        .o_dash_kpi_l { font-size: 16px; font-weight: 600; color: $o-dash-ink; }
+        .o_dash_kpi_v { font-size: $o-dash-big-number; line-height: 1.1; font-variant-numeric: tabular-nums; }
+        .o_dash_kpi_v small { font-size: 16px; margin-left: 6px; }
+        .o_dash_kpi_reason { font-size: 18px; font-weight: 600; margin: 14px 0 10px; }
+        .o_dash_kpi_sub { font-size: 15px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 2px 18px; }
+        .o_dash_kpi_sub .o_dash_kpi_extra { color: $o-dash-ink; font-weight: 700; margin: 0 3px 0 5px; }
+        .o_dash_kpi_parts { font-size: 14px; margin-top: 6px; }
+        &.o_dash_kpi_alert { border-left-color: $o-dash-red; .o_dash_kpi_v .o_dash_kpi_link { color: $o-dash-red; } }
+        &.o_dash_kpi_good { border-left-color: $o-dash-green; .o_dash_kpi_v .o_dash_kpi_link { color: $o-dash-green; } }
+    }
+    // 其餘合計：一行小字，數字照舊可點
+    .o_dash_kpi_line {
+        display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 26px; padding: 9px 18px; margin-bottom: 10px;
+        font-size: 14px; color: $o-dash-mute;
+        .o_dash_kpi_link { color: $o-dash-ink; font-weight: 700; font-size: 16px; margin: 0 3px 0 6px; text-decoration: none; &:hover { text-decoration: underline; } }
+        .o_dash_bad { margin-left: 6px; }
+        small { font-size: 13px; }
+        .o_dash_kpi_parts { flex-basis: 100%; font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+    }
+
+    // 分頁裡的區塊：自己一頁，清單不用再壓在卡片裡捲動
+    .o_dash_tabpage {
+        .o_dash_duo.o_dash_solo { grid-template-columns: 1fr; }
+        .o_dash_dl_list { max-height: none; }
+        .o_dash_sec_t { font-size: 16px; padding-top: 10px; small { font-size: 13px; } }
+        .o_dash_dl_when, .o_dash_dl_title { font-size: 14px; small { font-size: 13px; } }
+        .o_dash_dl_chip, .o_dash_dl_count { font-size: 13px; }
+        .o_dash_mo_row { font-size: 14px; padding: 6px 0; }
+        .o_dash_photo_card { padding-bottom: 4px; }
+        .o_dash_pg_t { font-size: 14px; }
+    }
+
     // 區塊標題
     .o_dash_sec_t {
         font-weight: 700; font-size: 14px; padding: 8px 14px 0; display: flex; align-items: center; gap: 8px;
@@ -151,6 +205,21 @@ $o-dash-map-height-narrow: 60vh;
     .o_dash_pill_bad { color: $o-dash-red; background: $o-dash-red-soft; }
     .o_dash_num { font-size: 18px; font-weight: 700; small { font-size: 11px; font-weight: 600; color: $o-dash-red; margin-left: 3px; } small.o_dash_mute { color: $o-dash-mute; font-weight: 400; } }
     .o_dash_est b { font-size: 14px; margin-right: 4px; }
+
+    // 總覽頁的「各工程現況」字放大（單一工程頁、統計圖表、標案地圖共用 .o_dash_page，不跟著變）
+    &.o_dash_overview {
+        .o_dash_tbl { min-width: $o-dash-overview-table-min-width; }
+        .o_dash_tr { font-size: 14px; grid-template-columns: 2.3fr 1.9fr 128px 90px 110px 100px 86px 1.5fr; padding: 7px 10px; }
+        .o_dash_tr_head { font-size: 13px; padding-top: 4px; padding-bottom: 4px; }
+        .o_dash_tr .o_dash_mute { font-size: 13px; }
+        .o_dash_pn { font-size: 16px; small { font-size: 13px; } }
+        .o_dash_code { font-size: 13px; }
+        .o_dash_bars .o_dash_b { font-size: 13px; grid-template-columns: 30px 1fr 52px; }
+        .o_dash_diff { font-size: 12px; padding: 1px 8px; }
+        .o_dash_pill { font-size: 13px; }
+        .o_dash_num { font-size: 21px; small { font-size: 12px; } }
+        .o_dash_est b { font-size: 15px; }
+    }
 
     // 小 S 曲線：伺服器 SVG（顏色照雛型：預定藍、實際依落後／超前紅綠、今日橘）
     .o_dash_scurve_wrap {
@@ -253,6 +322,11 @@ $o-dash-map-height-narrow: 60vh;
         .o_dash_head { height: auto; min-height: 44px; flex-wrap: wrap; padding: 6px 12px; h1 { font-size: 18px; } }
         .o_dash_kpis, .o_dash_kpis_minor { grid-template-columns: repeat(2, 1fr); }
         .o_dash_kpi .o_dash_kpi_v { font-size: 22px; }
+        // 三張大卡照樣三欄（平板、半個視窗放得下），數字小一級；分頁自己佔一列、放不下就左右滑
+        .o_dash_kpis_big { grid-template-columns: repeat(3, 1fr); }
+        .o_dash_kpi_big .o_dash_kpi_v { font-size: $o-dash-big-number-narrow; }
+        .o_dash_tabs { order: 10; width: 100%; margin-left: 0; overflow-x: auto; }
+        .o_dash_tab { padding: 6px 12px; }
         .o_dash_sec_t { flex-wrap: wrap; }
         .o_dash_search { width: 100%; }
         .o_dash_photos { grid-template-columns: 1fr; }
@@ -264,3 +338,7 @@ $o-dash-map-height-narrow: 60vh;
     }
 }
 
+// 手機寬度：三張大卡上下排
+@media (max-width: $o-dash-phone) {
+    .o_dash_page .o_dash_kpis_big { grid-template-columns: 1fr; }
+}

@@ -1,137 +1,265 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
 
-    <!-- 一張公司合計卡（主卡與小卡共用） -->
-    <t t-name="construction_company_dashboard.KpiCard">
-        <div class="o_dash_card o_dash_kpi" t-att-class="{ o_dash_kpi_ok: card.ok, o_dash_kpi_minor: minor }" t-att-data-kpi="card.key">
-            <div class="o_dash_kpi_l" t-esc="card.label"/>
-            <t t-if="card.ok">
-                <div class="o_dash_kpi_v">
-                    <a href="#" class="o_dash_kpi_link" t-on-click.prevent="() => this.onKpiClick(card.entry)" t-esc="card.value"/>
-                    <small t-if="card.unit" t-esc="card.unit"/>
-                    <t t-if="card.extra">
-                        <small t-if="card.extra.label" t-esc="card.extra.label"/>
-                        <a t-if="card.extra.entry" href="#" class="o_dash_kpi_extra" t-att-class="{ o_dash_bad: card.extra.bad }"
-                           t-on-click.prevent="() => this.onKpiClick(card.extra.entry)" t-esc="card.extra.value"/>
-                        <em t-else="" t-att-class="{ o_dash_bad: card.extra.bad }" t-esc="card.extra.value"/>
-                        <small t-if="card.extra.unit" class="o_dash_kpi_unit_tight" t-esc="card.extra.unit"/>
-                    </t>
-                </div>
-                <div t-if="card.sub" class="o_dash_kpi_sub" t-esc="card.sub"/>
-                <div t-if="kpi.openKey === card.key or (card.extra and card.extra.entry and kpi.openKey === card.extra.entry.key)" class="o_dash_kpi_parts">
-                    <t t-set="openEntry" t-value="kpi.openKey === card.key ? card.entry : card.extra.entry"/>
-                    <t t-foreach="openEntry.parts" t-as="part" t-key="part.model">
-                        <a href="#" t-on-click.prevent.stop="() => this.drilldown(openEntry.key, part.model)">
-                            <t t-esc="part.label"/>：<t t-esc="part.count"/>
-                        </a>
-                    </t>
-                </div>
+    <!-- 合計上的一個可點數字：讀得到＝可點下鑽；讀不到＝寫原因（不當成 0） -->
+    <t t-name="construction_company_dashboard.KpiNum">
+        <a t-if="num.ok" href="#" t-att-class="linkClass" t-att-data-kpi="num.entry.key"
+           t-on-click.prevent="() => this.onKpiClick(num.entry)" t-esc="num.value"/>
+        <span t-else="" class="o_dash_bad" t-esc="num.message"/>
+    </t>
+
+    <!-- 有多個資料來源的合計（缺失分一般式／預約式、未歸屬 8 種）：點了先選要看哪一種 -->
+    <t t-name="construction_company_dashboard.KpiParts">
+        <div class="o_dash_kpi_parts">
+            <span class="o_dash_mute"><t t-esc="openEntry.label"/>，要看哪一種：</span>
+            <t t-foreach="openEntry.parts" t-as="part" t-key="part.model">
+                <a href="#" t-on-click.prevent.stop="() => this.drilldown(openEntry.key, part.model)">
+                    <t t-esc="part.label"/>：<t t-esc="part.count"/>
+                </a>
             </t>
-            <div t-else="" class="o_dash_kpi_reason o_dash_bad" t-esc="card.message"/>
+        </div>
+    </t>
+
+    <!-- 一張大數字卡：上面是標題、中間是大數字、下面一行是相關的數字（一樣可點） -->
+    <t t-name="construction_company_dashboard.KpiBigCard">
+        <div class="o_dash_card o_dash_kpi o_dash_kpi_big" t-att-data-kpi="card.key"
+             t-att-class="{ o_dash_kpi_alert: card.alert, o_dash_kpi_good: card.good }">
+            <div class="o_dash_kpi_l" t-esc="card.label"/>
+            <div t-if="card.main.ok" class="o_dash_kpi_v">
+                <a href="#" class="o_dash_kpi_link" t-on-click.prevent="() => this.onKpiClick(card.main.entry)" t-esc="card.main.value"/>
+                <small t-esc="card.unit"/>
+            </div>
+            <div t-else="" class="o_dash_kpi_reason o_dash_bad" t-esc="card.main.message"/>
+            <div t-if="card.subs.length" class="o_dash_kpi_sub">
+                <t t-foreach="card.subs" t-as="sub" t-key="sub_index">
+                    <span class="o_dash_kpi_sub_item">
+                        <t t-if="sub.num">
+                            <t t-esc="sub.label"/>
+                            <t t-call="construction_company_dashboard.KpiNum">
+                                <t t-set="num" t-value="sub.num"/>
+                                <t t-set="linkClass" t-value="'o_dash_kpi_extra'"/>
+                            </t>
+                            <t t-if="sub.num.ok" t-esc="sub.unit"/>
+                        </t>
+                        <t t-else="" t-esc="sub.text"/>
+                    </span>
+                </t>
+            </div>
+            <t t-set="openEntry" t-value="openEntryOf(card)"/>
+            <t t-if="openEntry" t-call="construction_company_dashboard.KpiParts"/>
         </div>
     </t>
 
     <t t-name="construction_company_dashboard.Overview">
         <div class="o_action o_dash_action">
         <Layout className="'o_dash_layout'" display="display">
-            <div class="o_dash_page">
-                <!-- 抬頭 -->
+            <div class="o_dash_page o_dash_overview">
+                <!-- 抬頭＋分頁 -->
                 <div class="o_dash_card o_dash_head">
                     <span class="o_dash_logo" aria-hidden="true"/>
                     <h1>公司儀表板</h1>
+                    <div class="o_dash_tabs" role="tablist" aria-label="公司儀表板分頁">
+                        <t t-foreach="tabs" t-as="tab" t-key="tab.key">
+                            <button type="button" role="tab" class="o_dash_tab" t-att-class="{ o_dash_tab_on: view.tab === tab.key }"
+                                    t-att-data-tab="tab.key" t-att-aria-selected="view.tab === tab.key ? 'true' : 'false'"
+                                    t-on-click="() => this.openTab(tab.key)" t-esc="tab.label"/>
+                        </t>
+                    </div>
                     <span class="o_dash_sp"/>
                     <button type="button" class="o_dash_back o_dash_open_charts" t-on-click="openCharts"><i class="fa fa-bar-chart me-1"/>統計圖表</button>
                     <button type="button" class="o_dash_back" t-on-click="openMap"><i class="fa fa-map-marker me-1"/>標案地圖</button>
                     <span class="o_dash_date">今日　<t t-esc="todayLabel"/></span>
                 </div>
 
-                <!-- 提示：未啟用兩步驟驗證／被擋原因／合計讀取失敗 -->
+                <!-- 提示：未啟用兩步驟驗證／被擋原因／合計讀取失敗（每個分頁都顯示） -->
                 <div t-if="totpMissing" class="alert alert-warning o_dash_totp_alert" role="alert">
                     <strong>請啟用兩步驟驗證後才看得到資料。</strong>（右上角頭像 →「我的個人資料」（或「個人設定」）→「帳戶安全性」）
                 </div>
                 <div t-if="blockedMessage and !totpMissing" class="alert alert-warning o_dash_blocked_alert" role="alert" t-esc="blockedMessage"/>
                 <div t-if="kpi.error" class="alert alert-danger o_dash_kpi_error" role="alert">公司合計：<t t-esc="kpi.error"/></div>
 
-                <!-- 公司合計 -->
-                <div t-if="kpi.loading" class="o_dash_loading"><i class="fa fa-spinner fa-spin me-2"/>公司合計載入中…</div>
-                <t t-elif="kpis">
-                    <div class="o_dash_kpis">
-                        <t t-foreach="mainCards" t-as="card" t-key="card.key">
-                            <t t-call="construction_company_dashboard.KpiCard"><t t-set="minor" t-value="false"/></t>
-                        </t>
-                    </div>
-                    <div class="o_dash_kpis o_dash_kpis_minor">
-                        <t t-foreach="minorCards" t-as="card" t-key="card.key">
-                            <t t-call="construction_company_dashboard.KpiCard"><t t-set="minor" t-value="true"/></t>
-                        </t>
-                    </div>
-                </t>
+                <!-- ── 分頁一：總覽（三個大數字＋各工程現況）──────────────────────── -->
+                <div t-if="view.tab === TAB.overview" class="o_dash_tabpage" data-tabpage="overview" role="tabpanel">
+                    <div t-if="kpi.loading" class="o_dash_loading"><i class="fa fa-spinner fa-spin me-2"/>公司合計載入中…</div>
+                    <t t-elif="kpis">
+                        <div class="o_dash_kpis o_dash_kpis_big">
+                            <t t-foreach="bigCards" t-as="card" t-key="card.key">
+                                <t t-call="construction_company_dashboard.KpiBigCard"/>
+                            </t>
+                        </div>
+                        <!-- 其餘合計：一行小字，數字照舊可點 -->
+                        <div class="o_dash_card o_dash_kpi_line">
+                            <t t-foreach="lineItems" t-as="item" t-key="item.key">
+                                <span class="o_dash_kpi_line_item" t-att-data-kpi-item="item.key">
+                                    <t t-esc="item.label"/>
+                                    <t t-call="construction_company_dashboard.KpiNum">
+                                        <t t-set="num" t-value="item.num"/>
+                                        <t t-set="linkClass" t-value="'o_dash_kpi_link'"/>
+                                    </t>
+                                    <t t-if="item.num.ok and item.unit" t-esc="item.unit"/>
+                                    <small t-if="item.note" class="o_dash_mute">（<t t-esc="item.note"/>）</small>
+                                </span>
+                            </t>
+                            <t t-set="openEntry" t-value="lineOpenEntry"/>
+                            <t t-if="openEntry" t-call="construction_company_dashboard.KpiParts"/>
+                        </div>
+                    </t>
 
-                <!-- 期限待辦＋近期行事曆＋每月估驗（淞源 C5、C7）：並排，窄畫面上下排；沒裝行事曆模組就只有兩塊 -->
-                <div class="o_dash_duo" t-att-class="{ o_dash_trio: calendarShown }">
-                    <div class="o_dash_card o_dash_deadline">
-                        <div class="o_dash_sec_t">期限待辦<small>逾期在最上、期限由近到遠；點一筆開啟單據</small></div>
-                        <!-- 件數同時是篩選鈕：逾期很多時，點「N 天內」就只看快到期的 -->
-                        <div t-if="deadlineCounts" class="o_dash_dl_filters" role="group" aria-label="依期限篩選">
-                            <t t-foreach="deadlineFilters" t-as="chip" t-key="chip.key">
-                                <button type="button" class="o_dash_dl_chip" t-att-class="{ o_dash_dl_chip_on: deadline.filter === chip.key }"
-                                        t-att-data-filter="chip.key" t-att-aria-pressed="deadline.filter === chip.key ? 'true' : 'false'"
-                                        t-on-click="() => this.setDeadlineFilter(chip.key)">
-                                    <i t-if="chip.lamp" class="o_dash_lamp" t-attf-class="o_dash_lamp_{{ chip.lamp }}" aria-hidden="true"/><t t-esc="chip.label"/> <b t-esc="chip.count"/>
-                                </button>
-                            </t>
-                        </div>
-                        <div t-if="deadline.loading" class="o_dash_loading"><i class="fa fa-spinner fa-spin me-2"/>載入中…</div>
-                        <div t-elif="deadline.error" class="o_dash_empty o_dash_bad" t-esc="deadline.error"/>
-                        <div t-elif="!deadlineOk" class="o_dash_empty o_dash_bad" t-esc="deadline.data.message"/>
-                        <div t-elif="!deadline.data.items.length" class="o_dash_empty">目前沒有設了期限、還沒辦完的事項</div>
-                        <div t-elif="!deadlineVisibleItems.length" class="o_dash_empty">這一類目前沒有列出的事項</div>
-                        <div t-else="" class="o_dash_dl_list">
-                            <t t-foreach="deadlineVisibleItems" t-as="item" t-key="item.model + '-' + item.res_id">
-                                <div class="o_dash_dl_row" t-att-data-level="item.level" t-on-click="() => this.openDeadlineItem(item)">
-                                    <i class="o_dash_lamp" t-attf-class="o_dash_lamp_{{ item.level }}" aria-hidden="true"/>
-                                    <span class="o_dash_dl_when">
-                                        <b t-att-class="{ o_dash_bad: item.level === 'overdue' }" t-esc="deadlineText(item)"/>
-                                        <small t-esc="item.deadline"/>
-                                    </span>
-                                    <span class="o_dash_pill o_dash_pill_muted" t-esc="item.source_label"/>
-                                    <span class="o_dash_dl_title">
-                                        <t t-esc="item.title"/>
-                                        <small t-if="item.project_name" t-esc="item.project_name"/>
-                                    </span>
-                                </div>
-                            </t>
-                        </div>
-                        <div t-if="deadlineMoreCount > 0" class="o_dash_more o_dash_mute">列出 <t t-esc="deadline.data.items.length"/> 件（快到期的全列，逾期的從最近的列起），另有 <t t-esc="deadlineMoreCount"/> 件沒列。</div>
-                        <div t-if="deadlineDeniedText" class="o_dash_more o_dash_mute">沒有權限查看、未列入的來源：<t t-esc="deadlineDeniedText"/></div>
-                    </div>
-                    <div t-if="calendarShown" class="o_dash_card o_dash_calendar">
+                    <!-- 各工程現況 -->
+                    <div class="o_dash_card">
                         <div class="o_dash_sec_t">
-                            行事曆<small t-if="calendarOk">今天起 <t t-esc="calendar.data.days"/> 天內的待辦，共 <t t-esc="calendar.data.count"/> 件</small>
+                            各工程現況<small>點選工程進入單一工程畫面</small>
                             <span class="o_dash_sp"/>
-                            <button t-if="calendarOk" type="button" class="btn btn-link btn-sm o_dash_open_calendar" t-on-click="openCalendar">開啟行事曆</button>
+                            <input type="search" class="o_dash_search" placeholder="搜尋工程名稱／代號，Enter 篩選"
+                                   t-att-value="table.search" t-on-input="onSearchInput" t-on-keydown="onSearchSubmit"/>
+                            <span class="o_dash_pager">
+                                <button type="button" class="o_dash_pager_btn" t-att-disabled="!hasPrev or table.loading" t-on-click="prevPage" title="上一頁"><i class="fa fa-chevron-left"/></button>
+                                <span class="o_dash_pager_label" t-esc="pageLabel"/>
+                                <button type="button" class="o_dash_pager_btn" t-att-disabled="!hasNext or table.loading" t-on-click="nextPage" title="下一頁"><i class="fa fa-chevron-right"/></button>
+                            </span>
                         </div>
-                        <div t-if="calendar.loading" class="o_dash_loading"><i class="fa fa-spinner fa-spin me-2"/>載入中…</div>
-                        <div t-elif="calendar.error" class="o_dash_empty o_dash_bad" t-esc="calendar.error"/>
-                        <div t-elif="!calendarOk" class="o_dash_empty o_dash_bad" t-esc="calendar.data.message"/>
-                        <div t-elif="!calendar.data.items.length" class="o_dash_empty">這 <t t-esc="calendar.data.days"/> 天內沒有排定的事項</div>
-                        <div t-else="" class="o_dash_dl_list">
-                            <t t-foreach="calendar.data.items" t-as="item" t-key="item.id">
-                                <div class="o_dash_dl_row o_dash_cal_row" t-att-data-event="item.id" t-on-click="() => this.openCalendarItem(item)">
-                                    <span class="o_dash_dl_when">
-                                        <b t-att-class="{ o_dash_bad: item.overdue }"><t t-esc="item.day_label"/><t t-if="item.is_today">　今天</t><t t-if="item.overdue">　已過期</t></b>
-                                        <small t-esc="item.when"/>
-                                    </span>
-                                    <span class="o_dash_pill o_dash_pill_muted" t-esc="item.type_label"/>
-                                    <span class="o_dash_dl_title">
-                                        <t t-esc="item.name"/>
-                                        <small t-esc="calendarSubText(item)"/>
-                                    </span>
+                        <div class="o_dash_tbl_wrap">
+                            <div class="o_dash_tbl">
+                                <div class="o_dash_tr o_dash_tr_head">
+                                    <span>工程</span><span>進度（預定／實際）</span><span>S 曲線（藍：預定）</span><span>今日日誌</span>
+                                    <span>今日照片</span><span>待改缺失</span><span>檢驗待補</span><span>最近一期估驗</span>
                                 </div>
-                            </t>
+                                <div t-if="table.loading" class="o_dash_loading"><i class="fa fa-spinner fa-spin me-2"/>載入中…</div>
+                                <div t-elif="table.error" class="o_dash_empty o_dash_bad" t-esc="table.error"/>
+                                <div t-elif="!table.rows.length" class="o_dash_empty">沒有符合條件的工程</div>
+                                <t t-else="">
+                                    <t t-foreach="table.rows" t-as="row" t-key="row.id">
+                                        <div class="o_dash_tr o_dash_tr_p" t-att-data-project="row.id" t-on-click="() => this.openProject(row)">
+                                            <!-- 工程 -->
+                                            <div class="o_dash_pn">
+                                                <t t-esc="row.name"/>
+                                                <small><span class="o_dash_code" t-esc="row.code"/>　<span t-att-class="{ o_dash_bad: !row.workday.ok or row.workday.bad }" t-esc="workdayText(row)"/></small>
+                                            </div>
+                                            <!-- 進度 -->
+                                            <div class="o_dash_bars">
+                                                <t t-if="!row.progress.ok"><span class="o_dash_bad" t-esc="row.progress.message"/></t>
+                                                <t t-elif="!row.progress.has"><span class="o_dash_mute">未建進度表</span></t>
+                                                <t t-else="">
+                                                    <div class="o_dash_b"><span class="o_dash_mute">預定</span><div class="o_dash_track"><i class="o_dash_fill_planned" t-attf-style="width: {{ Math.min(100, Math.max(0, row.progress.planned)) }}%"/></div><span class="o_dash_n"><t t-esc="formatPercent(row.progress.planned)"/>%</span></div>
+                                                    <div class="o_dash_b"><span class="o_dash_mute">實際</span><div class="o_dash_track"><i t-att-class="row.progress.behind ? 'o_dash_fill_behind' : 'o_dash_fill_ahead'" t-attf-style="width: {{ Math.min(100, Math.max(0, row.progress.actual)) }}%"/></div><span class="o_dash_n"><t t-esc="formatPercent(row.progress.actual)"/>%</span></div>
+                                                    <span class="o_dash_diff" t-att-class="row.progress.behind ? 'o_dash_diff_neg' : (row.progress.even ? 'o_dash_diff_even' : 'o_dash_diff_pos')"><t t-esc="row.progress.behind ? '落後 ' : (row.progress.even ? '持平 ' : '超前 ')"/><t t-esc="formatPercent(Math.abs(row.progress.variance))"/>%</span>
+                                                </t>
+                                            </div>
+                                            <!-- 小 S 曲線 -->
+                                            <div class="o_dash_scurve_wrap" t-att-class="row.progress.behind ? 'o_dash_behind' : 'o_dash_ahead'">
+                                                <t t-if="row.progress.ok and row.progress.has and row.progress.svg" t-out="row.progress.svg"/>
+                                                <span t-else="" class="o_dash_mute">—</span>
+                                            </div>
+                                            <!-- 今日日誌 -->
+                                            <div>
+                                                <span t-if="!row.log.ok" class="o_dash_bad" t-esc="row.log.message"/>
+                                                <span t-else="" class="o_dash_pill" t-att-class="'o_dash_pill_' + row.log.pill" t-att-title="row.log.label" t-esc="row.log.shortLabel"/>
+                                            </div>
+                                            <!-- 今日照片 -->
+                                            <div class="o_dash_mute">
+                                                <span t-if="!row.photos.ok" class="o_dash_bad" t-esc="row.photos.message"/>
+                                                <t t-elif="!row.photos.count">今日無照片</t>
+                                                <t t-else="">今日 <b class="o_dash_ink" t-esc="row.photos.count"/> 張</t>
+                                            </div>
+                                            <!-- 待改缺失 -->
+                                            <div class="o_dash_num">
+                                                <span t-if="!row.defects.ok" class="o_dash_bad o_dash_small" t-esc="row.defects.message"/>
+                                                <t t-else=""><t t-esc="row.defects.open"/><small t-if="row.defects.overdue">逾期 <t t-esc="row.defects.overdue"/></small><small t-else="" class="o_dash_mute">無逾期</small></t>
+                                            </div>
+                                            <!-- 檢驗待補 -->
+                                            <div class="o_dash_num">
+                                                <span t-if="!row.tests.ok" class="o_dash_bad o_dash_small" t-esc="row.tests.message"/>
+                                                <t t-else="" t-esc="row.tests.count"/>
+                                            </div>
+                                            <!-- 最近一期估驗 -->
+                                            <div class="o_dash_est">
+                                                <span t-if="!row.estimate.ok" class="o_dash_bad o_dash_small" t-esc="row.estimate.message"/>
+                                                <t t-elif="!row.estimate.latest"><span class="o_dash_mute">尚無估驗</span></t>
+                                                <t t-else="">
+                                                    <b>第 <t t-esc="row.estimate.latest.no"/> 期</b>
+                                                    <span class="o_dash_pill" t-att-class="'o_dash_pill_' + row.estimate.latest.pill" t-esc="row.estimate.latest.stateLabel"/><br/>
+                                                    <span class="o_dash_mute"><t t-esc="row.symbol"/> <t t-esc="formatAmount(row.estimate.latest.amount)"/>　累計 <t t-esc="formatAmount(row.estimate.cum)"/></span>
+                                                </t>
+                                            </div>
+                                        </div>
+                                    </t>
+                                </t>
+                            </div>
                         </div>
-                        <div t-if="calendarMoreCount > 0" class="o_dash_more o_dash_mute">只列出最早的 <t t-esc="calendar.data.items.length"/> 件，另有 <t t-esc="calendarMoreCount"/> 件。</div>
                     </div>
+                </div>
+
+                <!-- ── 分頁二：期限待辦＋近期行事曆（淞源 C5、C7）；沒裝行事曆模組就只有期限待辦 ── -->
+                <div t-elif="view.tab === TAB.deadline" class="o_dash_tabpage" data-tabpage="deadline" role="tabpanel">
+                    <div class="o_dash_duo" t-att-class="{ o_dash_solo: !calendarShown }">
+                        <div class="o_dash_card o_dash_deadline">
+                            <div class="o_dash_sec_t">期限待辦<small>逾期在最上、期限由近到遠；點一筆開啟單據</small></div>
+                            <!-- 件數同時是篩選鈕：逾期很多時，點「N 天內」就只看快到期的 -->
+                            <div t-if="deadlineCounts" class="o_dash_dl_filters" role="group" aria-label="依期限篩選">
+                                <t t-foreach="deadlineFilters" t-as="chip" t-key="chip.key">
+                                    <button type="button" class="o_dash_dl_chip" t-att-class="{ o_dash_dl_chip_on: deadline.filter === chip.key }"
+                                            t-att-data-filter="chip.key" t-att-aria-pressed="deadline.filter === chip.key ? 'true' : 'false'"
+                                            t-on-click="() => this.setDeadlineFilter(chip.key)">
+                                        <i t-if="chip.lamp" class="o_dash_lamp" t-attf-class="o_dash_lamp_{{ chip.lamp }}" aria-hidden="true"/><t t-esc="chip.label"/> <b t-esc="chip.count"/>
+                                    </button>
+                                </t>
+                            </div>
+                            <div t-if="deadline.loading" class="o_dash_loading"><i class="fa fa-spinner fa-spin me-2"/>載入中…</div>
+                            <div t-elif="deadline.error" class="o_dash_empty o_dash_bad" t-esc="deadline.error"/>
+                            <div t-elif="!deadlineOk" class="o_dash_empty o_dash_bad" t-esc="deadline.data.message"/>
+                            <div t-elif="!deadline.data.items.length" class="o_dash_empty">目前沒有設了期限、還沒辦完的事項</div>
+                            <div t-elif="!deadlineVisibleItems.length" class="o_dash_empty">這一類目前沒有列出的事項</div>
+                            <div t-else="" class="o_dash_dl_list">
+                                <t t-foreach="deadlineVisibleItems" t-as="item" t-key="item.model + '-' + item.res_id">
+                                    <div class="o_dash_dl_row" t-att-data-level="item.level" t-on-click="() => this.openDeadlineItem(item)">
+                                        <i class="o_dash_lamp" t-attf-class="o_dash_lamp_{{ item.level }}" aria-hidden="true"/>
+                                        <span class="o_dash_dl_when">
+                                            <b t-att-class="{ o_dash_bad: item.level === 'overdue' }" t-esc="deadlineText(item)"/>
+                                            <small t-esc="item.deadline"/>
+                                        </span>
+                                        <span class="o_dash_pill o_dash_pill_muted" t-esc="item.source_label"/>
+                                        <span class="o_dash_dl_title">
+                                            <t t-esc="item.title"/>
+                                            <small t-if="item.project_name" t-esc="item.project_name"/>
+                                        </span>
+                                    </div>
+                                </t>
+                            </div>
+                            <div t-if="deadlineMoreCount > 0" class="o_dash_more o_dash_mute">列出 <t t-esc="deadline.data.items.length"/> 件（快到期的全列，逾期的從最近的列起），另有 <t t-esc="deadlineMoreCount"/> 件沒列。</div>
+                            <div t-if="deadlineDeniedText" class="o_dash_more o_dash_mute">沒有權限查看、未列入的來源：<t t-esc="deadlineDeniedText"/></div>
+                        </div>
+                        <div t-if="calendarShown" class="o_dash_card o_dash_calendar">
+                            <div class="o_dash_sec_t">
+                                行事曆<small t-if="calendarOk">今天起 <t t-esc="calendar.data.days"/> 天內的待辦，共 <t t-esc="calendar.data.count"/> 件</small>
+                                <span class="o_dash_sp"/>
+                                <button t-if="calendarOk" type="button" class="btn btn-link btn-sm o_dash_open_calendar" t-on-click="openCalendar">開啟行事曆</button>
+                            </div>
+                            <div t-if="calendar.loading" class="o_dash_loading"><i class="fa fa-spinner fa-spin me-2"/>載入中…</div>
+                            <div t-elif="calendar.error" class="o_dash_empty o_dash_bad" t-esc="calendar.error"/>
+                            <div t-elif="!calendarOk" class="o_dash_empty o_dash_bad" t-esc="calendar.data.message"/>
+                            <div t-elif="!calendar.data.items.length" class="o_dash_empty">這 <t t-esc="calendar.data.days"/> 天內沒有排定的事項</div>
+                            <div t-else="" class="o_dash_dl_list">
+                                <t t-foreach="calendar.data.items" t-as="item" t-key="item.id">
+                                    <div class="o_dash_dl_row o_dash_cal_row" t-att-data-event="item.id" t-on-click="() => this.openCalendarItem(item)">
+                                        <span class="o_dash_dl_when">
+                                            <b t-att-class="{ o_dash_bad: item.overdue }"><t t-esc="item.day_label"/><t t-if="item.is_today">　今天</t><t t-if="item.overdue">　已過期</t></b>
+                                            <small t-esc="item.when"/>
+                                        </span>
+                                        <span class="o_dash_pill o_dash_pill_muted" t-esc="item.type_label"/>
+                                        <span class="o_dash_dl_title">
+                                            <t t-esc="item.name"/>
+                                            <small t-esc="calendarSubText(item)"/>
+                                        </span>
+                                    </div>
+                                </t>
+                            </div>
+                            <div t-if="calendarMoreCount > 0" class="o_dash_more o_dash_mute">只列出最早的 <t t-esc="calendar.data.items.length"/> 件，另有 <t t-esc="calendarMoreCount"/> 件。</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── 分頁三：每月估驗（淞源 C5）────────────────────────────────── -->
+                <div t-elif="view.tab === TAB.estimate" class="o_dash_tabpage" data-tabpage="estimate" role="tabpanel">
                     <div class="o_dash_card o_dash_monthly">
                         <div class="o_dash_sec_t">
                             每月估驗<small>最近 12 個月，不含草稿</small>
@@ -154,104 +282,25 @@
                     </div>
                 </div>
 
-                <!-- 各工程現況 -->
-                <div class="o_dash_card">
-                    <div class="o_dash_sec_t">
-                        各工程現況<small>點選工程進入單一工程畫面</small>
-                        <span class="o_dash_sp"/>
-                        <input type="search" class="o_dash_search" placeholder="搜尋工程名稱／代號，Enter 篩選"
-                               t-att-value="table.search" t-on-input="onSearchInput" t-on-keydown="onSearchSubmit"/>
-                        <span class="o_dash_pager">
-                            <button type="button" class="o_dash_pager_btn" t-att-disabled="!hasPrev or table.loading" t-on-click="prevPage" title="上一頁"><i class="fa fa-chevron-left"/></button>
-                            <span class="o_dash_pager_label" t-esc="pageLabel"/>
-                            <button type="button" class="o_dash_pager_btn" t-att-disabled="!hasNext or table.loading" t-on-click="nextPage" title="下一頁"><i class="fa fa-chevron-right"/></button>
-                        </span>
-                    </div>
-                    <div class="o_dash_tbl_wrap">
-                        <div class="o_dash_tbl">
-                            <div class="o_dash_tr o_dash_tr_head">
-                                <span>工程</span><span>進度（預定／實際）</span><span>S 曲線（藍：預定）</span><span>今日日誌</span>
-                                <span>今日照片</span><span>待改缺失</span><span>檢驗待補</span><span>最近一期估驗</span>
-                            </div>
-                            <div t-if="table.loading" class="o_dash_loading"><i class="fa fa-spinner fa-spin me-2"/>載入中…</div>
-                            <div t-elif="table.error" class="o_dash_empty o_dash_bad" t-esc="table.error"/>
-                            <div t-elif="!table.rows.length" class="o_dash_empty">沒有符合條件的工程</div>
-                            <t t-else="">
-                                <t t-foreach="table.rows" t-as="row" t-key="row.id">
-                                    <div class="o_dash_tr o_dash_tr_p" t-att-data-project="row.id" t-on-click="() => this.openProject(row)">
-                                        <!-- 工程 -->
-                                        <div class="o_dash_pn">
-                                            <t t-esc="row.name"/>
-                                            <small><span class="o_dash_code" t-esc="row.code"/>　<span t-att-class="{ o_dash_bad: !row.workday.ok or row.workday.bad }" t-esc="workdayText(row)"/></small>
-                                        </div>
-                                        <!-- 進度 -->
-                                        <div class="o_dash_bars">
-                                            <t t-if="!row.progress.ok"><span class="o_dash_bad" t-esc="row.progress.message"/></t>
-                                            <t t-elif="!row.progress.has"><span class="o_dash_mute">未建進度表</span></t>
-                                            <t t-else="">
-                                                <div class="o_dash_b"><span class="o_dash_mute">預定</span><div class="o_dash_track"><i class="o_dash_fill_planned" t-attf-style="width: {{ Math.min(100, Math.max(0, row.progress.planned)) }}%"/></div><span class="o_dash_n"><t t-esc="formatPercent(row.progress.planned)"/>%</span></div>
-                                                <div class="o_dash_b"><span class="o_dash_mute">實際</span><div class="o_dash_track"><i t-att-class="row.progress.behind ? 'o_dash_fill_behind' : 'o_dash_fill_ahead'" t-attf-style="width: {{ Math.min(100, Math.max(0, row.progress.actual)) }}%"/></div><span class="o_dash_n"><t t-esc="formatPercent(row.progress.actual)"/>%</span></div>
-                                                <span class="o_dash_diff" t-att-class="row.progress.behind ? 'o_dash_diff_neg' : (row.progress.even ? 'o_dash_diff_even' : 'o_dash_diff_pos')"><t t-esc="row.progress.behind ? '落後 ' : (row.progress.even ? '持平 ' : '超前 ')"/><t t-esc="formatPercent(Math.abs(row.progress.variance))"/>%</span>
-                                            </t>
-                                        </div>
-                                        <!-- 小 S 曲線 -->
-                                        <div class="o_dash_scurve_wrap" t-att-class="row.progress.behind ? 'o_dash_behind' : 'o_dash_ahead'">
-                                            <t t-if="row.progress.ok and row.progress.has and row.progress.svg" t-out="row.progress.svg"/>
-                                            <span t-else="" class="o_dash_mute">—</span>
-                                        </div>
-                                        <!-- 今日日誌 -->
-                                        <div>
-                                            <span t-if="!row.log.ok" class="o_dash_bad" t-esc="row.log.message"/>
-                                            <span t-else="" class="o_dash_pill" t-att-class="'o_dash_pill_' + row.log.pill" t-att-title="row.log.label" t-esc="row.log.shortLabel"/>
-                                        </div>
-                                        <!-- 今日照片 -->
-                                        <div class="o_dash_mute">
-                                            <span t-if="!row.photos.ok" class="o_dash_bad" t-esc="row.photos.message"/>
-                                            <t t-elif="!row.photos.count">今日無照片</t>
-                                            <t t-else="">今日 <b class="o_dash_ink" t-esc="row.photos.count"/> 張</t>
-                                        </div>
-                                        <!-- 待改缺失 -->
-                                        <div class="o_dash_num">
-                                            <span t-if="!row.defects.ok" class="o_dash_bad o_dash_small" t-esc="row.defects.message"/>
-                                            <t t-else=""><t t-esc="row.defects.open"/><small t-if="row.defects.overdue">逾期 <t t-esc="row.defects.overdue"/></small><small t-else="" class="o_dash_mute">無逾期</small></t>
-                                        </div>
-                                        <!-- 檢驗待補 -->
-                                        <div class="o_dash_num">
-                                            <span t-if="!row.tests.ok" class="o_dash_bad o_dash_small" t-esc="row.tests.message"/>
-                                            <t t-else="" t-esc="row.tests.count"/>
-                                        </div>
-                                        <!-- 最近一期估驗 -->
-                                        <div class="o_dash_est">
-                                            <span t-if="!row.estimate.ok" class="o_dash_bad o_dash_small" t-esc="row.estimate.message"/>
-                                            <t t-elif="!row.estimate.latest"><span class="o_dash_mute">尚無估驗</span></t>
-                                            <t t-else="">
-                                                <b>第 <t t-esc="row.estimate.latest.no"/> 期</b>
-                                                <span class="o_dash_pill" t-att-class="'o_dash_pill_' + row.estimate.latest.pill" t-esc="row.estimate.latest.stateLabel"/><br/>
-                                                <span class="o_dash_mute"><t t-esc="row.symbol"/> <t t-esc="formatAmount(row.estimate.latest.amount)"/>　累計 <t t-esc="formatAmount(row.estimate.cum)"/></span>
-                                            </t>
-                                        </div>
+                <!-- ── 分頁四：今日現場照片 ────────────────────────────────────── -->
+                <div t-elif="view.tab === TAB.photos" class="o_dash_tabpage" data-tabpage="photos" role="tabpanel">
+                    <div class="o_dash_card o_dash_photo_card">
+                        <div class="o_dash_sec_t">今日現場照片<small><t t-esc="todayLabel"/>・依工程分組；列的是「總覽」分頁目前那一頁的工程</small></div>
+                        <div t-if="table.loading" class="o_dash_loading"><i class="fa fa-spinner fa-spin me-2"/>載入中…</div>
+                        <div t-elif="table.error" class="o_dash_empty o_dash_bad" t-esc="table.error"/>
+                        <div t-elif="!photoGroups.length" class="o_dash_empty">今日尚無照片</div>
+                        <div t-else="" class="o_dash_photos">
+                            <t t-foreach="photoGroups" t-as="group" t-key="group.id">
+                                <div class="o_dash_pg" t-on-click="() => this.openProject(group)">
+                                    <div class="o_dash_pg_t"><t t-esc="group.name"/><small class="o_dash_mute">　今日 <t t-esc="group.count"/> 張</small></div>
+                                    <div class="o_dash_ln">
+                                        <t t-foreach="group.ids" t-as="photoId" t-key="photoId">
+                                            <img class="o_dash_th" loading="lazy" alt="今日照片" t-att-src="thumbUrl(photoId)"/>
+                                        </t>
                                     </div>
-                                </t>
+                                </div>
                             </t>
                         </div>
-                    </div>
-                </div>
-
-                <!-- 今日現場照片 -->
-                <div class="o_dash_card o_dash_mt">
-                    <div class="o_dash_sec_t">今日現場照片<small><t t-esc="todayLabel"/>・依工程分組（當頁工程）</small></div>
-                    <div t-if="!photoGroups.length" class="o_dash_empty">今日尚無照片</div>
-                    <div t-else="" class="o_dash_photos">
-                        <t t-foreach="photoGroups" t-as="group" t-key="group.id">
-                            <div class="o_dash_pg" t-on-click="() => this.openProject(group)">
-                                <div class="o_dash_pg_t"><t t-esc="group.name"/><small class="o_dash_mute">　今日 <t t-esc="group.count"/> 張</small></div>
-                                <div class="o_dash_ln">
-                                    <t t-foreach="group.ids" t-as="photoId" t-key="photoId">
-                                        <img class="o_dash_th" loading="lazy" alt="今日照片" t-att-src="thumbUrl(photoId)"/>
-                                    </t>
-                                </div>
-                            </div>
-                        </t>
                     </div>
                 </div>
             </div>

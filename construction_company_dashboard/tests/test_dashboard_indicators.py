@@ -517,8 +517,9 @@ class TestDashboardIndicators(DashIndicatorCase):
         self.assertFalse(result['blocked_reason'])
         kpis = result['kpis']
         # log_filled＝今日已填日誌的工程數（PA）；log_today 是張數（PA 今天一張）；兩者＋log_missing 見 test_dashboard_page
-        expected = {'construction_project': 4, 'log_today': 1, 'log_filled': 1, 'log_missing': 3, 'today_photo': 11,
-                    'open_defect': 9, 'overdue_defect': 5, 'pending_test': 2, 'month_estimate': 1,
+        # behind_project＝進度落後工程：PA（預定 12、實際 5）、PS（沒有日誌，實際 0）
+        expected = {'construction_project': 4, 'behind_project': 2, 'log_today': 1, 'log_filled': 1, 'log_missing': 3,
+                    'today_photo': 11, 'open_defect': 9, 'overdue_defect': 5, 'pending_test': 2, 'month_estimate': 1,
                     'estimate_cum': 2, 'unattributed': 2}
         self.assertEqual(set(kpis), set(expected))
         outside = {}
@@ -542,6 +543,44 @@ class TestDashboardIndicators(DashIndicatorCase):
         self.assertEqual(after['overdue_defect']['count'], before + 1)
         self.assertEqual(after['unattributed']['count'], kpis['unattributed']['count'])
 
+    # ── 進度落後工程（2026-11-26 總覽重排的第三個大數字）────────────────────────
+    @freeze_time(FROZEN_NOW)
+    def test_behind_project_kpi(self):
+        """公司合計「進度落後工程」：施工中、有啟用過的進度表、今天實際落後預定的才算；看不到的工程不算。
+
+        夾具：PA 落後（預定 12、實際 5）、PS 落後（沒有日誌，實際 0）、PR／PE 沒建進度表。這裡再造：
+        PH 超前（預定約 6、日誌填了 15）、PB 落後（A 的營造廠主管看不到 PB）、PN 進度表落後但工程未開始（不算）。
+        """
+        ph = self._project('DASHB 超前', 'DASHB-PH', [(6, 0, self.co_a.ids)], date(2026, 11, 2), date(2026, 11, 30))
+        behind_lines = [(date(2026, 11, 2), date(2026, 11, 14), 30.0, 0.0)]
+        self._schedule(ph, [(date(2026, 11, 2), date(2026, 11, 14), 20.0, 0.0)])
+        self.env['daily.log.sheet'].create({
+            'supervision_project_id': ph.id, 'employee_id': self.employee.id, 'log_date': date(2026, 11, 4),
+            'daily_actual_progress': 15.0})
+        self._schedule(self.pb, behind_lines)
+        self._schedule(self.pn, behind_lines)
+        fixture = self.pa | self.ps | self.pb | self.pr | self.pn | self.pe | ph
+        self.env.invalidate_all()
+        for user, expected in ((self.sup, self.pa | self.ps | self.pb), (self.mgr, self.pa | self.ps)):
+            Project = self._as(user, self.env['project.project'])
+            entry = Project.get_dash_company_kpis()['kpis']['behind_project']
+            self.assertEqual(entry['status'], 'ok', user.login)
+            action = Project.action_dash_drilldown('behind_project')
+            self.assertEqual(action['res_model'], 'project.project')
+            listed = Project.search(action['domain'])
+            self.assertEqual(entry['count'], len(listed), f'{user.login}：合計數＝下鑽筆數')
+            self.assertEqual(set(listed.ids) & set(fixture.ids), set(expected.ids), user.login)
+            # 與「各工程現況」那一欄同一份數字：清單上每個施工中工程，落後的才在下鑽裡
+            rows = Project.search([('id', 'in', fixture.ids), ('state', '=', 'construction'), ('active', '=', True)])
+            for row in rows:
+                behind = bool(row.dash_has_schedule and row.dash_progress_variance < 0)
+                self.assertEqual(row.id in listed.ids, behind, (user.login, row.code))
+        # 限定工程（單一工程的下鑽）也照同一個條件；未開始的 PN 進度表落後也不算
+        self.assertEqual(self._drill_count(self.sup, self.pa, 'behind_project'), 1)
+        self.assertEqual(self._drill_count(self.sup, ph, 'behind_project'), 0)
+        self.assertEqual(self._drill_count(self.sup, self.pn, 'behind_project'), 0)
+        self.assertLess(self._as(self.sup, self.pn).dash_progress_variance, 0, 'PN 的進度表本身是落後的')
+
     # ── 營造廠主管 ─────────────────────────────────────────────────────────
     @freeze_time(FROZEN_NOW)
     def test_manager_indicators_no_access_error_and_only_own(self):
@@ -562,8 +601,8 @@ class TestDashboardIndicators(DashIndicatorCase):
         names = [n for c in changes for n in c['change_orders']]
         self.assertEqual(names, [self.co_ps.name], '看不到的變更單不帶名稱')
         kpis = self._as(self.mgr, self.env['project.project']).get_dash_company_kpis()['kpis']
-        expected = {'construction_project': 4, 'log_today': 1, 'log_filled': 1, 'log_missing': 3, 'today_photo': 9,
-                    'open_defect': 6, 'overdue_defect': 3, 'pending_test': 2, 'month_estimate': 1,
+        expected = {'construction_project': 4, 'behind_project': 2, 'log_today': 1, 'log_filled': 1, 'log_missing': 3,
+                    'today_photo': 9, 'open_defect': 6, 'overdue_defect': 3, 'pending_test': 2, 'month_estimate': 1,
                     'estimate_cum': 2}
         self.assertEqual({k: kpis[k]['count'] for k in expected}, expected)
         self.assertAlmostEqual(kpis['estimate_cum']['amount'], self.est['oct'].subtotal + self.est['nov3'].subtotal)
@@ -601,8 +640,8 @@ class TestDashboardIndicators(DashIndicatorCase):
         self.assertFalse(pa.dash_error_keys)
         self.assertAlmostEqual(pa.dash_estimate_month_amount, self.est['nov3'].subtotal)
         kpis = self._as(self.plain, self.env['project.project']).get_dash_company_kpis()['kpis']
-        for key in ('log_today', 'log_filled', 'log_missing', 'today_photo', 'open_defect', 'overdue_defect',
-                    'pending_test'):
+        for key in ('behind_project', 'log_today', 'log_filled', 'log_missing', 'today_photo', 'open_defect',
+                    'overdue_defect', 'pending_test'):
             self.assertEqual(kpis[key]['status'], 'no_access', key)
             self.assertIsNone(kpis[key]['count'], key)
         self.assertEqual(kpis['construction_project']['status'], 'ok')

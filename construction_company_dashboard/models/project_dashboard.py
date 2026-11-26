@@ -88,6 +88,7 @@ KEY_SEPARATOR = ','
 # 公司合計（get_dash_company_kpis）的指標與標籤；_dash_domain 認得的 key 都在這裡
 KPI_LABELS = {
     'construction_project': '施工中工程',
+    'behind_project': '進度落後工程',
     'log_today': '今日已填日誌',
     'log_filled': '今日已填日誌的工程',
     'log_missing': '今日未填日誌的工程',
@@ -102,6 +103,7 @@ KPI_LABELS = {
 KPI_KEYS = tuple(KPI_LABELS)
 KPI_GROUP = {
     'construction_project': None,
+    'behind_project': 'progress',
     'log_today': 'log',
     'log_filled': 'log',
     'log_missing': 'log',
@@ -145,6 +147,7 @@ SVG_PAD = 2
 SVG_MAX_POINTS = 60
 PROGRESS_MIN = 0.0
 PROGRESS_MAX = 100.0
+PROGRESS_EVEN = 0.0                                 # 進度差小於它＝落後（前端 dash_common.js 的 behind 同一個判斷）
 SVG_TEMPLATE = (
     '<svg xmlns="http://www.w3.org/2000/svg" class="o_dash_scurve" viewBox="0 0 {w} {h}" '
     'width="{w}" height="{h}" preserveAspectRatio="none" role="img" aria-label="進度 S 曲線">'
@@ -458,12 +461,29 @@ class ProjectProject(models.Model):
                        'dash_estimate_cum_amount': cum[p.id], 'dash_estimate_month_amount': month[p.id]}
                 for p in self}
 
+    def _dash_progress_on(self, today):
+        """某一天的累計進度：回 (圖表資料, 那天的值)；沒有啟用過的進度表時值是 None。
+
+        卡片欄位（_dash_fill_progress）與公司合計「進度落後工程」（_dash_behind_projects）共用，兩邊是同一份數字。
+        """
+        self.ensure_one()
+        data = self.get_progress_chart_data()
+        return data, self._progress_values_on(data, today)
+
+    def _dash_behind_projects(self, today):
+        """self 裡實際進度落後預定的工程（有啟用過的進度表、進度差小於 0；與「各工程現況」的「落後」同一個判斷）。"""
+        behind = self.browse()
+        for project in self:
+            _data, values = project._dash_progress_on(today)
+            if values is not None and values['variance'] < PROGRESS_EVEN:
+                behind |= project
+        return behind
+
     def _dash_fill_progress(self, today):
         """進度相關欄位共用一次 get_progress_chart_data()（合約 §5.1），與單一工程頁的進度摘要同一份數字。"""
         result = {}
         for project in self:
-            data = project.get_progress_chart_data()
-            values = project._progress_values_on(data, today)
+            data, values = project._dash_progress_on(today)
             if values is None:
                 result[project.id] = self._dash_group_defaults('progress', STATUS_OK)
                 continue
@@ -511,6 +531,12 @@ class ProjectProject(models.Model):
             # 施工中工程只算有效工程（合約 §13-5）
             return [('project.project', self._dash_scope('project.project') + [
                 ('state', '=', PROJECT_STATE_CONSTRUCTION), ('active', '=', True)])]
+        if key == 'behind_project':
+            # 施工中的有效工程裡，今天實際進度落後預定的（2026-11-26 總覽重排的第三個大數字）。
+            # 工程以看的人的權限找、進度以看的人的權限算；沒建進度表的不算落後
+            projects = (self.filtered(lambda p: p.state == PROJECT_STATE_CONSTRUCTION and p.active) if self
+                        else self.search([('state', '=', PROJECT_STATE_CONSTRUCTION), ('active', '=', True)]))
+            return [('project.project', [('id', 'in', projects._dash_behind_projects(today).ids)])]
         if key == 'log_today':
             return [('daily.log.sheet', self._dash_scope('daily.log.sheet') + [('log_date', '=', today)])]
         if key == 'log_missing':
