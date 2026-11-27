@@ -23,8 +23,8 @@ const PAGE_BLOCK_TITLES = {
 };
 // 抬頭要的欄位：工程名、起迄、工作天與進度三值（dash_* 以看的人的權限算；read 是 ORM 讀取 API，閘門放行）
 const HEAD_FIELDS = [
-    "name", "code", "contract_start_date", "contract_end_date", "actual_start_date",
-    "dash_workday_elapsed", "dash_workday_total", "dash_workday_note", "dash_workday_state",
+    "name", "code", "contract_start_date", "contract_end_date", "actual_start_date", "actual_end_date",
+    "dash_workday_elapsed", "dash_workday_total", "dash_workday_remaining", "dash_workday_note", "dash_workday_state",
     "dash_progress_planned", "dash_progress_actual", "dash_progress_variance", "dash_has_schedule",
     "dash_denied_keys", "dash_error_keys",
 ];
@@ -79,11 +79,16 @@ export class CompanyDashboardProject extends ProgressDashboard {
                 start: record.actual_start_date || record.contract_start_date || "",
                 end: record.contract_end_date || "",
                 startIsActual: Boolean(record.actual_start_date),
+                // 已完工：大字只留「施工天數」與「工期」，不顯示剩餘（後端對已完工的工程剩餘一律給 0）
+                finished: Boolean(record.actual_end_date),
                 workday: {
                     ...groupStatus(denied, failed, "workday"),
                     bad: WORKDAY_BAD_STATES.includes(record.dash_workday_state),
                     elapsed: record.dash_workday_elapsed || 0,
                     total: record.dash_workday_total || 0,
+                    remaining: record.dash_workday_remaining || 0,
+                    // 超過工期的工作天數（0＝沒超過）：有值時「剩餘」那一格改成紅色的「超過」
+                    over: Math.max(0, (record.dash_workday_elapsed || 0) - (record.dash_workday_total || 0)),
                     note: record.dash_workday_note || "",
                 },
                 progress: {

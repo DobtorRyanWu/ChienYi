@@ -25,9 +25,20 @@
                             <h1><t t-esc="head.data.name"/></h1>
                             <span class="o_dash_code" t-esc="head.data.code"/>
                             <span class="o_dash_mute o_dash_head_info">
-                                <span t-att-class="{ o_dash_bad: !head.data.workday.ok or head.data.workday.bad }" t-esc="headWorkdayText()"/>
+                                <!-- 工作天算得出來：數字放到右邊的大字（o_dash_days），這裡只留備註；算不出來才在這裡寫原因 -->
+                                <span t-if="!head.data.workday.ok or head.data.workday.bad" class="o_dash_bad" t-esc="headWorkdayText()"/>
+                                <span t-elif="head.data.workday.note" t-esc="head.data.workday.note"/>
                                 <t t-if="head.data.start or head.data.end">　<t t-esc="head.data.start || '—'"/> ～ <t t-esc="head.data.end || '—'"/><small t-if="head.data.startIsActual">（實際開工日起算）</small></t>
                             </span>
+                        </div>
+                        <!-- 工期三格大字（淞源 2026-11-26：一眼看到已進行幾天、剩幾天）。單位都是工作天 -->
+                        <div t-if="head.data.workday.ok and !head.data.workday.bad" class="o_dash_days">
+                            <span class="o_dash_day"><b t-esc="head.data.workday.elapsed"/><small t-esc="head.data.finished ? '施工天數' : '已進行'"/></span>
+                            <t t-if="!head.data.finished">
+                                <span t-if="head.data.workday.over" class="o_dash_day o_dash_day_over"><b t-esc="head.data.workday.over"/><small>超過</small></span>
+                                <span t-else="" class="o_dash_day o_dash_day_left"><b t-esc="head.data.workday.remaining"/><small>剩餘</small></span>
+                            </t>
+                            <span class="o_dash_day o_dash_day_total"><b t-esc="head.data.workday.total"/><small>工期（工作天）</small></span>
                         </div>
                         <div class="o_dash_bars o_dash_bars_head">
                             <t t-if="!head.data.progress.ok"><span class="o_dash_bad" t-esc="head.data.progress.message"/></t>

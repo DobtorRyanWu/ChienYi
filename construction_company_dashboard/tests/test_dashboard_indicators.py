@@ -337,6 +337,30 @@ class TestDashboardIndicators(DashIndicatorCase):
         self.assertEqual((pa.dash_workday_state, pa.dash_workday_note), ('no_dates', '未設契約完工日'))
 
     @freeze_time(FROZEN_NOW)
+    def test_workday_remaining(self):
+        """剩餘工作天＝總工作天－已過（淞源 11-26：一眼看到已進行幾天、剩幾天）。超過工期、已完工、缺日期都是 0。"""
+        pa = self._as(self.sup, self.pa)
+        # PA：11-02 開工、今天 11-05、11-30 完工 → 已過 4、總共 21、剩 17
+        self.assertEqual((pa.dash_workday_elapsed, pa.dash_workday_total, pa.dash_workday_remaining), (4, 21, 17))
+        # 已過工期（實際開工 10-27、契約完工 10-30；已過 8、總共 4）→ 剩 0，不出現負數
+        self.pa.write({'contract_start_date': date(2026, 10, 20), 'actual_start_date': date(2026, 10, 27),
+                       'contract_end_date': date(2026, 10, 30)})
+        self.env.invalidate_all()
+        pa = self._as(self.sup, self.pa)
+        self.assertEqual((pa.dash_workday_elapsed, pa.dash_workday_total, pa.dash_workday_remaining), (8, 4, 0))
+        # 提早完工（契約完工 11-30、實際完工 11-03）：已完工的工程沒有「剩餘」
+        self.pa.write({'actual_start_date': date(2026, 11, 2), 'contract_end_date': date(2026, 11, 30),
+                       'actual_end_date': date(2026, 11, 3)})
+        self.env.invalidate_all()
+        pa = self._as(self.sup, self.pa)
+        self.assertEqual((pa.dash_workday_elapsed, pa.dash_workday_total, pa.dash_workday_remaining), (2, 21, 0))
+        # 沒有契約完工日：算不出總工作天，剩餘也是 0（畫面靠 dash_workday_state 顯示原因）
+        self.pa.write({'actual_end_date': False, 'contract_end_date': False})
+        self.env.invalidate_all()
+        pa = self._as(self.sup, self.pa)
+        self.assertEqual((pa.dash_workday_state, pa.dash_workday_remaining), ('no_dates', 0))
+
+    @freeze_time(FROZEN_NOW)
     def test_workday_elapsed_stops_at_actual_end(self):
         """有實際完工日：已過工作天算到實際完工日為止，不算到今天（合約 §0b-15）。"""
         pa = self._as(self.sup, self.pa)

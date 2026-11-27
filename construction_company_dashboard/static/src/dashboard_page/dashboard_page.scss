@@ -35,6 +35,10 @@ $o-dash-big-card-min-height: 138px;
 $o-dash-big-accent: 5px;                    // 大卡左邊的色條（紅＝有事要處理、綠＝0）
 $o-dash-overview-table-min-width: 1260px;   // 字放大後表格的最小寬度（再窄就橫向捲動）
 $o-dash-tab-underline: 3px;
+// 單一工程頁抬頭的工期三格（2026-11-27，淞源：已進行幾天、剩幾天要一眼看到）
+$o-dash-days-number: 30px;
+$o-dash-days-number-narrow: 26px;
+$o-dash-days-cell-min-width: 78px;
 
 // 頁面根節點照核心 view 的結構：.o_action（直式 flex、填滿動作區）> ControlPanel + .o_content（自己捲動）。
 // 少了這層，.o_content 會撐開到動作區外面而動作區 overflow hidden → 整頁不能上下捲（使用者 11-08 回報）
@@ -245,8 +249,18 @@ $o-dash-tab-underline: 3px;
         h1 { font-size: 19px; }
         // 左半（工程名、代號、工作天與起迄）可換行；右半（長條、日期）固定不動，名稱再長也不截斷
         .o_dash_head_left { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-        .o_dash_back, .o_dash_date_right, .o_dash_bars_head { flex: none; }
+        .o_dash_back, .o_dash_date_right, .o_dash_bars_head, .o_dash_days { flex: none; }
     }
+    // 工期三格大字：已進行／剩餘（或超過）／工期。數字用 $o-dash-days-number，比抬頭其他字大一倍以上
+    .o_dash_days { display: flex; align-items: stretch; gap: 8px; }
+    .o_dash_day {
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        min-width: $o-dash-days-cell-min-width; padding: 4px 12px; border-radius: 8px; background: $o-dash-bg; line-height: 1.15;
+        b { font-size: $o-dash-days-number; font-weight: 700; color: $o-dash-ink; font-variant-numeric: tabular-nums; }
+        small { font-size: 13px; color: $o-dash-mute; white-space: nowrap; }
+    }
+    .o_dash_day_left { background: $o-dash-blue-soft; b { color: $o-dash-blue; } }
+    .o_dash_day_over { background: $o-dash-red-soft; b, small { color: $o-dash-red; } }
     .o_dash_cols { display: grid; gap: 10px; }
     .o_dash_cols_2 { grid-template-columns: 1.22fr 1fr; }
     .o_dash_cols_3 { grid-template-columns: 1.5fr 1fr 1fr; }
@@ -330,7 +344,12 @@ $o-dash-tab-underline: 3px;
         .o_dash_sec_t { flex-wrap: wrap; }
         .o_dash_search { width: 100%; }
         .o_dash_photos { grid-template-columns: 1fr; }
-        .o_dash_proj_head { flex-wrap: wrap; .o_dash_bars_head { width: 100%; } }
+        .o_dash_proj_head {
+            flex-wrap: wrap;
+            .o_dash_bars_head { width: 100%; }
+            // 窄螢幕：工期三格自己佔一列、平均分寬
+            .o_dash_days { width: 100%; .o_dash_day { flex: 1 1 0; b { font-size: $o-dash-days-number-narrow; } } }
+        }
         .o_dash_cols_2, .o_dash_cols_3 { grid-template-columns: 1fr; }
         .o_dash_mapwrap { grid-template-columns: 1fr; }
         .o_dash_mapbox { height: $o-dash-map-height-narrow; min-height: 360px; }

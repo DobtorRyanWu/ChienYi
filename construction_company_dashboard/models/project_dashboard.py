@@ -234,6 +234,9 @@ class ProjectProject(models.Model):
     dash_workday_total = fields.Integer(
         string='總工作天', compute='_compute_dash_indicators', compute_sudo=False,
         help='開工日到契約完工日的工作天數（含頭含尾）')
+    dash_workday_remaining = fields.Integer(
+        string='剩餘工作天', compute='_compute_dash_indicators', compute_sudo=False,
+        help='總工作天－已過工作天。已超過工期、已有實際完工日、缺日期或缺日曆時是 0（不出現負數）')
     dash_workday_note = fields.Char(
         string='工作天備註', compute='_compute_dash_indicators', compute_sudo=False,
         help='「含未公告年度，為預估」「超過 N 工作天」「缺 YYYY 年政府辦公日曆」「未設開工日」等')
@@ -285,8 +288,8 @@ class ProjectProject(models.Model):
     def _dash_group_defaults(self, group, status):
         """群組讀不到或讀取失敗時的值（不是 0 的意思：畫面看 dash_denied_keys／dash_error_keys 顯示原因）。"""
         if group == 'workday':
-            return {'dash_workday_elapsed': 0, 'dash_workday_total': 0, 'dash_workday_note': False,
-                    'dash_workday_state': WORKDAY_ERROR}
+            return {'dash_workday_elapsed': 0, 'dash_workday_total': 0, 'dash_workday_remaining': 0,
+                    'dash_workday_note': False, 'dash_workday_state': WORKDAY_ERROR}
         if group == 'log':
             return {'dash_log_today': LOG_NO_ACCESS if status == STATUS_NO_ACCESS else LOG_ERROR}
         if group == 'photo':
@@ -376,7 +379,7 @@ class ProjectProject(models.Model):
             if end:
                 missing.update(self._dash_missing_years(start, end, index))
         if missing:
-            return {'dash_workday_elapsed': 0, 'dash_workday_total': 0,
+            return {'dash_workday_elapsed': 0, 'dash_workday_total': 0, 'dash_workday_remaining': 0,
                     'dash_workday_note': NOTE_SEPARATOR.join([missing_calendar_message(missing)] + notes),
                     'dash_workday_state': WORKDAY_NO_CALENDAR}
         elapsed, estimated = self._dash_count_workdays_detail(start, elapsed_to, index) if start else (0, [])
@@ -392,7 +395,10 @@ class ProjectProject(models.Model):
             state = WORKDAY_ESTIMATED
         else:
             state = WORKDAY_OK
-        return {'dash_workday_elapsed': elapsed, 'dash_workday_total': total,
+        # 剩餘工作天（淞源 2026-11-26：已進行幾天、剩幾天）：已完工的工程沒有「剩餘」；超過工期是 0，超過幾天寫在備註
+        finished = bool(self.actual_end_date and self.actual_end_date <= today)
+        remaining = max(total - elapsed, 0) if start and end and not finished else 0
+        return {'dash_workday_elapsed': elapsed, 'dash_workday_total': total, 'dash_workday_remaining': remaining,
                 'dash_workday_note': NOTE_SEPARATOR.join(notes) or False, 'dash_workday_state': state}
 
     def _dash_log_today_states(self, today, index):
