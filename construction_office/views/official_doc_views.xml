@@ -8,10 +8,11 @@
         <field name="arch" type="xml">
             <search string="搜尋公文">
                 <!-- 預設的搜尋欄：一次比對主旨、文號、機關 -->
-                <field name="subject" string="關鍵字（主旨／文號／機關）"
-                       filter_domain="['|', '|', ('subject', 'ilike', self), ('doc_number', 'ilike', self), ('organization', 'ilike', self)]"/>
+                <field name="subject" string="關鍵字（主旨／文號／機關／收發文號）"
+                       filter_domain="['|', '|', '|', ('subject', 'ilike', self), ('doc_number', 'ilike', self), ('organization', 'ilike', self), ('register_no', 'ilike', self)]"/>
                 <field name="subject" string="主旨"/>
                 <field name="doc_number"/>
+                <field name="register_no"/>
                 <field name="organization"/>
                 <field name="project_id"/>
                 <field name="responsible_user_id"/>
@@ -47,6 +48,8 @@
             <list string="公文" decoration-danger="is_overdue" decoration-muted="state == 'filed'">
                 <field name="doc_date"/>
                 <field name="direction" widget="badge" decoration-info="direction == 'incoming'" decoration-success="direction == 'outgoing'"/>
+                <!-- 我方自己編的收文號／發文號（自動；來文上對方的字號在「文號」） -->
+                <field name="register_no"/>
                 <field name="organization"/>
                 <field name="doc_number"/>
                 <field name="subject"/>
@@ -90,7 +93,9 @@
                             <field name="doc_date"/>
                             <field name="receive_date" invisible="direction != 'incoming'"/>
                             <field name="organization" placeholder="來文機關／受文者"/>
-                            <field name="doc_number" placeholder="發文字號"/>
+                            <field name="doc_number" placeholder="收文：來文上的字號；發文：可留空，自動帶本公司的發文字號"/>
+                            <!-- 存檔後自動編；換了收發文或所屬公司會重新取號 -->
+                            <field name="register_no" readonly="1" placeholder="存檔後自動編"/>
                         </group>
                         <group string="歸屬與辦理">
                             <field name="project_id"/>
