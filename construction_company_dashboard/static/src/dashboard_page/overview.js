@@ -2,6 +2,7 @@
 // 公司儀表板總覽（合約 §0b-33）。2026-11-26 重排（老闆 11-25：沒有重點、字小）：打開第一眼只有三個大數字
 // （今日日誌未填／逾期缺失／進度落後工程）和「各工程現況」；其餘合計收成一行小字（數字照舊可點）；
 // 期限待辦、行事曆、每月估驗、今日現場照片移到分頁，第一次點開才讀那一頁的資料。
+// 2026-11-27：三個大數字下面加「待辦與重要訊息」（todo_news.js；淞源 11-26 會議記錄 2.11）。
 // 資料：公司合計用既有 get_dash_company_kpis／action_dash_drilldown；表用核心 web_search_read 讀 dash_* 欄位
 // （一頁 DASH_PAGE_SIZE 列、以看的人的權限算，合約 §1-5）。頁面本身不算指標。
 import { Component, onWillStart, useState } from "@odoo/owl";
@@ -16,6 +17,7 @@ import {
     loadSelectionLabels, openProjectPage, photoThumbUrl, shapeRow, workdayText,
 } from "./dash_common";
 import { CHARTS_PAGE_TAG } from "./charts";
+import { DashTodoNews } from "./todo_news";
 
 const DEADLINE_FILTER_ALL = "all";
 
@@ -47,7 +49,7 @@ const PHOTO_THUMBS_PER_PROJECT = 6;
 
 export class CompanyDashboardOverview extends Component {
     static template = "construction_company_dashboard.Overview";
-    static components = { Layout };
+    static components = { Layout, DashTodoNews };
     static props = ["*"];
 
     setup() {
@@ -86,6 +88,11 @@ export class CompanyDashboardOverview extends Component {
         this.kpi.openKey = null;
         this.view.tab = key;
         await this.loadTab(key);
+    }
+
+    /** 第一頁「待辦」的「看全部」：完整的期限清單（含缺失改善）在這個分頁 */
+    async openDeadlineTab() {
+        await this.openTab(TAB_DEADLINE);
     }
 
     /** 沒讀過、或上次讀取失敗（再點一次分頁就重讀）才需要讀 */

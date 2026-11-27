@@ -27,12 +27,9 @@ _logger = logging.getLogger(__name__)
 # 總覽每頁工程數（監造方 165 個工程全部算要 7.74 秒，見 reports/B.md §6；一頁只讀當頁的列）。
 # static/src/dashboard_page/dash_common.js 的 DASH_PAGE_SIZE 必須與它相同（tests 逐一比對）。
 DASH_PAGE_SIZE = 24
-# 公司儀表板版單一工程頁才要的三個區塊：只在 context 帶這個旗標時加入清單，舊「進度表圖表」頁不多抓（合約 §0b-33）
+# 公司儀表板版單一工程頁才要的區塊：只在 context 帶這個旗標時加入清單，舊「進度表圖表」頁不多抓（合約 §0b-33）
 PAGE_BLOCKS_CONTEXT_KEY = 'dash_page_blocks'
 TODAY_WORK_LIMIT = 200          # 今天做什麼：最多列幾列明細（dev 單日最多 452 列），count 另給全部
-OPEN_DEFECT_LIMIT = 50          # 待改缺失清單最多幾列
-PENDING_TEST_LIMIT = 50         # 待補檢驗清單最多幾列
-DEADLINE_SORT_LAST = '9999-12-31'   # 沒有期限的缺失排最後（與 PostgreSQL ASC 的 NULL 在後一致）
 LOG_SUMMARY_LIMIT = 120          # 今日日誌明細的工作摘要最多顯示幾個字
 BLOCK_NO_ACCESS = 'no_access'
 BLOCK_ERROR = 'error'
@@ -45,11 +42,12 @@ NEW_BLOCKS = (
     ('today_log', '_dashboard_today_log'),
     ('estimate', '_dashboard_estimate'),
 )
-# 只有公司儀表板版單一工程頁（static/src/dashboard_page/project.js）帶旗標才加入
+# 只有公司儀表板版單一工程頁（static/src/dashboard_page/project.js）帶旗標才加入。
+# 2026-11-27 拿掉「交辦進度：缺失改善」「待補檢驗紀錄」兩塊（淞源 11-26 會議記錄 2.11：那是現場的人要看的，
+# 公司負責人不需要在這裡看、很占位置）；件數仍在總覽的各工程現況與公司合計，原位置改放「待辦與重要訊息」
+# （models/dashboard_deadlines.py 的 get_dash_todo_news）。
 PAGE_BLOCKS = (
     ('today_work', '_dashboard_today_work'),
-    ('open_defects', '_dashboard_open_defects'),
-    ('pending_tests', '_dashboard_pending_tests'),
 )
 
 
@@ -70,7 +68,7 @@ class ProjectProject(models.Model):
     # ── 區塊 ─────────────────────────────────────────────────────────────
     def _dashboard_blocks(self):
         """既有區塊（construction_progress）之後接本模組的三個區塊（合約 §6、§0b-18）；
-        context 帶 dash_page_blocks 再接公司儀表板版單一工程頁的三個區塊（合約 §0b-33）。"""
+        context 帶 dash_page_blocks 再接公司儀表板版單一工程頁的區塊（合約 §0b-33）。"""
         blocks = super()._dashboard_blocks() + [(key, getattr(self, name)) for key, name in NEW_BLOCKS]
         if self.env.context.get(PAGE_BLOCKS_CONTEXT_KEY):
             blocks += [(key, getattr(self, name)) for key, name in PAGE_BLOCKS]
@@ -202,60 +200,3 @@ class ProjectProject(models.Model):
                 'has_issue': bool(line.has_issue),
             } for line in lines],
         }
-
-    def _dashboard_open_defects(self):
-        """交辦進度：待改缺失清單（條件同卡片的 _dash_domain('open_defect')，一般式與預約式合併），依改善期限排。
-
-        逾期與逾期天數用台灣今天與期限現算（判準同卡片的 _dash_domain('overdue_defect')），**不讀**每小時排程才更新的
-        overdue_days 儲存欄位——否則清單寫 0 天、卡片卻算它逾期（11-07 抗辯）。count／overdue_count 直接用卡片的數字。
-        """
-        self._dash_require_group('defect')
-        today = local_today()
-        overdue_ids = {model: set(self.env[model].with_context(active_test=False).search(domain).ids)
-                       for model, domain in self._dash_domain('overdue_defect')}
-        rows = []
-        for model, domain in self._dash_domain('open_defect'):
-            Model = self.env[model].with_context(active_test=False)
-            state_labels = dict(Model._fields['state']._description_selection(self.env))
-            for rec in Model.search(domain, order='deadline asc, id asc', limit=OPEN_DEFECT_LIMIT):
-                is_overdue = rec.id in overdue_ids.get(model, set())
-                rows.append({
-                    'id': rec.id,
-                    'model': model,
-                    'defect_no': rec.defect_no or '',
-                    'description': rec.defect_description or '',
-                    'location': rec.defect_location or '',
-                    'state': rec.state,
-                    'state_label': state_labels.get(rec.state, rec.state),
-                    'deadline': fields.Date.to_string(rec.deadline) if rec.deadline else False,
-                    'is_overdue': is_overdue,
-                    'overdue_days': (today - rec.deadline).days if is_overdue else 0,
-                })
-        rows.sort(key=lambda r: (r['deadline'] or DEADLINE_SORT_LAST, r['id']))
-        return {
-            'rows': rows[:OPEN_DEFECT_LIMIT],
-            'count': self.dash_open_defect_count,
-            'overdue_count': self.dash_overdue_defect_count,
-            'limit': OPEN_DEFECT_LIMIT,
-        }
-
-    def _dashboard_pending_tests(self):
-        """待補檢驗紀錄：處理狀態＝尚未檢驗（條件同卡片的 _dash_domain('pending_test')），依預計進場日排。"""
-        self._dash_require_group('test')
-        ((model, domain),) = self._dash_domain('pending_test')
-        Model = self.env[model].with_context(active_test=False)
-        records = Model.search(domain, order='expected_in_site_date asc, id asc', limit=PENDING_TEST_LIMIT)
-        return {
-            'count': self.dash_pending_test_count,
-            'limit': PENDING_TEST_LIMIT,
-            'rows': [{
-                'id': rec.id,
-                'name': rec.name or '',
-                'standard': rec.test_standard_name or '',
-                'task_item_no': rec.task_item_no or '',
-                'expected_in_site_date': fields.Date.to_string(rec.expected_in_site_date)
-                if rec.expected_in_site_date else False,
-                'sample_date': fields.Date.to_string(rec.sample_date) if rec.sample_date else False,
-            } for rec in records],
-        }
-

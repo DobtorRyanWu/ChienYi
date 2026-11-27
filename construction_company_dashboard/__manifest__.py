@@ -87,7 +87,15 @@
     #        範圍與畫面選的工程、期間相同（一般式＋預約式合併、不含草稿）。由 get_dash_inspection_stats_xlsx 產生，
     #        回 base64、不留附件。目前只給後台人員：方法自己擋受限帳號、不列進方法閘門，畫面靠 get_dash_chart_data
     #        回的 table_export 決定要不要出現按鈕（唯讀角色帳號的下載入口開不開另外決定）。這版不含備註欄。
-    "version": "18.0.2.16.0",
+    #        2.17.0（2026-11-27，使用者依淞源 11-26 會議記錄 2.11 決定）：①單一工程頁拿掉「交辦進度：缺失改善」
+    #        「待補檢驗紀錄」兩塊（那是現場的人要看的，公司負責人不需要在這裡看），原位置改放「這個案子的待辦」
+    #        「重要訊息」。②總覽第一頁在三個大數字下面加「待辦與重要訊息」。兩處共用 get_dash_todo_news
+    #        （dashboard_deadlines.py；前端 todo_news.js）：待辦＝期限待辦扣掉缺失改善；重要訊息＝近期行事曆
+    #        （不含送件期限）＋最近 7 天收到的公文；以看的人的權限讀，帶工程 id 時先 check_access。
+    #        ③單一工程頁抬頭整列放大、分成兩行（工程名稱 26px、預定／實際百分比 26px、長條加粗、工期三格 36px）。
+    #        要搭配 construction_portal（_cy_deadline_data 的 exclude_sources）與 construction_office
+    #        （_office_upcoming 的 extra_domain、_office_recent_incoming）。沒有新欄位，不需 migration。
+    "version": "18.0.2.17.0",
     "category": "Construction/Supervision",
     "summary": "公司儀表板：營造廠主管（唯讀）／監造主管／千溢內部各看各的；營造廠歸屬、工作天、指標",
     "description": """
@@ -183,6 +191,9 @@
             "construction_company_dashboard/static/src/dashboard_page/charts.js",
             "construction_company_dashboard/static/src/dashboard_page/charts.xml",
             "construction_company_dashboard/static/src/dashboard_page/deadlines.scss",
+            "construction_company_dashboard/static/src/dashboard_page/todo_news.scss",
+            "construction_company_dashboard/static/src/dashboard_page/todo_news.js",
+            "construction_company_dashboard/static/src/dashboard_page/todo_news.xml",
             "construction_company_dashboard/static/src/progress_dashboard_ext/progress_dashboard_patch.js",
             "construction_company_dashboard/static/src/progress_dashboard_ext/progress_dashboard_patch.xml",
         ],

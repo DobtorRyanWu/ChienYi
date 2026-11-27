@@ -193,15 +193,16 @@ class ConstructionCalendarEvent(models.Model):
         return LAMP_TODAY if day == today else LAMP_LATER
 
     @api.model
-    def _office_upcoming(self, days=UPCOMING_DAYS, limit=UPCOMING_LIMIT):
+    def _office_upcoming(self, days=UPCOMING_DAYS, limit=UPCOMING_LIMIT, extra_domain=None):
         """近期的待辦事項（以呼叫者自己的權限讀），由早到晚。
+        extra_domain：再加的條件（例：只看某個工程、不含送件期限）；清單與件數都照這個條件。
 
         回傳 {'today', 'days', 'count'（不受 limit 影響）, 'items': [{'id', 'name', 'event_type', 'type_label',
               'day'（ISO）, 'day_label'（11/14（五））, 'when', 'is_today', 'overdue', 'level'（燈號，見
               _office_lamp_level）, 'responsible', 'project_name', 'location'}]}
         """
         today = local_today()
-        domain = self._office_upcoming_domain(days)
+        domain = self._office_upcoming_domain(days) + list(extra_domain or [])
         type_labels = dict(EVENT_TYPE_SELECTION)
         events = self.search(domain, limit=limit)
         # 事項讀得到，不代表它掛的工程、它的權責人也讀得到（事項看的是所屬公司與權責人）：

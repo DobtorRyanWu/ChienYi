@@ -105,6 +105,10 @@
                         </div>
                     </t>
 
+                    <!-- 待辦與重要訊息（2026-11-27；淞源 11-26 會議記錄 2.11：各案待辦、公文與重要訊息要在這裡看得到）。
+                         不列缺失改善——逾期缺失已是上面第二個大數字；完整的期限清單在「期限與行事曆」分頁 -->
+                    <DashTodoNews onSeeAll.bind="openDeadlineTab"/>
+
                     <!-- 各工程現況 -->
                     <div class="o_dash_card">
                         <div class="o_dash_sec_t">

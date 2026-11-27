@@ -131,10 +131,12 @@ class ProjectProject(models.Model):
 
     @api.model
     def _cy_deadline_data(self, projects=None, limit=DEFAULT_ITEM_LIMIT,
-                          site_days=DEFAULT_SITE_DAYS, manager_days=DEFAULT_MANAGER_DAYS):
+                          site_days=DEFAULT_SITE_DAYS, manager_days=DEFAULT_MANAGER_DAYS, exclude_sources=()):
         """期限待辦清單與各燈號的件數。
 
         projects：只看這些工程；None＝呼叫者看得到的全部（含沒掛工程的，例如公司共通的公文）。
+        exclude_sources：不列的來源（DEADLINE_SOURCES 的 key）；清單與件數都不算。預設全部都列。
+            不認得的 key 直接報錯——打錯字時不可以變成「什麼都沒排除」。
         回傳 {'today', 'items': [...最多 limit 筆，期限由近到遠、逾期在最前面；超過 limit 時的挑法見檔頭],
               'counts': {'total', 'overdue', 'urgent', 'soon', 'normal'}（不受 limit 影響）,
               'denied': [讀不到的來源說法], 'site_days', 'manager_days'}
@@ -148,8 +150,11 @@ class ProjectProject(models.Model):
         day_marks = (today, today + timedelta(days=manager_days + 1), today + timedelta(days=site_days + 1))
         counts = dict.fromkeys(LEVELS, 0)
         items, denied = [], []
+        unknown = set(exclude_sources) - {source['key'] for source in DEADLINE_SOURCES}
+        if unknown:
+            raise ValueError('期限待辦沒有這些來源：%s' % '、'.join(sorted(unknown)))
         for source in DEADLINE_SOURCES:
-            if source['model'] not in self.env:
+            if source['key'] in exclude_sources or source['model'] not in self.env:
                 continue
             Model = self.env[source['model']]
             if not Model.has_access('read'):

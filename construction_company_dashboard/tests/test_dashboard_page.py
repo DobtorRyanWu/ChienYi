@@ -3,7 +3,7 @@
 前端呼叫的方法都在閘門清單、每頁筆數常數前後端一致。
 
 沿用線 B 的夾具（test_dashboard_indicators.DashIndicatorCase，時間凍結在台灣 2026-11-05 週四 12:00）：
-PA 今天一張日誌、待改缺失 4（逾期 1：期限 11-04）、尚未檢驗 2、估驗 3 期；PS／PB／PR／PE 施工中沒日誌；PN 未開始。
+PA 今天一張日誌、待改缺失 4（逾期 1：期限 11-04）、估驗 3 期；PS／PB／PR／PE 施工中沒日誌；PN 未開始。
 期望值依夾具寫死；斷言打在畫面會看到的區塊內容與狀態。
 """
 import os
@@ -25,7 +25,11 @@ from .test_dashboard_views import ALL_BLOCKS
 from .test_scope_rules import require_totp  # S2 fix2-Z
 
 MODULE = 'construction_company_dashboard'
-PAGE_BLOCKS = ['today_work', 'open_defects', 'pending_tests']
+PAGE_BLOCKS = ['today_work']
+# 2026-11-27 拿掉的兩塊（淞源 11-26 會議記錄 2.11：現場的人才要看，公司負責人不在單一工程頁看）
+REMOVED_PAGE_BLOCKS = ['open_defects', 'pending_tests']
+REMOVED_BLOCK_TITLES = ('交辦進度：缺失改善', '待補檢驗紀錄')
+PROJECT_PAGE_FILES = ('project.xml', 'project.js')
 OVERVIEW_TAG = 'company_dashboard_page'
 REMOVED_XMLIDS = ('action_company_dashboard', 'view_company_dashboard_kanban', 'view_company_dashboard_search')
 REMOVED_VIEW_NAME = 'project.project.kanban.company.dashboard'
@@ -36,11 +40,8 @@ PAGE_JS_FILES = ('overview.js', 'project.js', 'charts.js', 'map.js')   # 四個�
 ORM_CALL = re.compile(r'orm\.call\(\s*([A-Za-z_][\w.]*|"[^"]+")\s*,\s*"([^"]+)"')
 CONST_STRING = re.compile(r'(?:export\s+)?const\s+([A-Z_][A-Z0-9_]*)\s*=\s*"([^"]+)"')
 JS_PAGE_SIZE = re.compile(r'DASH_PAGE_SIZE\s*=\s*(\d+)')
-OVERDUE_DEADLINE = '2026-11-04'
-OVERDUE_DAYS = 1                  # 11-04 到期、今天 11-05
 PA_OPEN_DEFECTS = 4
 PA_OVERDUE_DEFECTS = 1
-PA_PENDING_TESTS = 2
 FIXTURE_FILLED = 1                # PA
 FIXTURE_MISSING_SUP = 4           # PS、PB、PR、PE（施工中、週四工作天、沒日誌）
 FIXTURE_REQUIRED_SUP = 5          # 施工中的 5 個（PN 未開始不算）
@@ -121,18 +122,35 @@ class TestDashboardPage(DashIndicatorCase):
                                   f'{name}: {model}.{method} 不在 DASHBOARD_METHODS 也不是 ORM 讀取 API')
         self.assertGreaterEqual(len(found), 3, f'掃描器至少要掃到合計、下鑽、fields_get：{found}')
 
-    # ── ② 區塊清單只在旗標下多三個 ─────────────────────────────────────────
+    # ── ② 區塊清單只在旗標下多「今天做什麼」；缺失改善、待補檢驗兩塊已拿掉 ─────
     @freeze_time(FROZEN_NOW)
     def test_page_blocks_only_with_context_flag(self):
         plain = self._data(self.sup, page=False)
         self.assertEqual(sorted(plain), sorted(ALL_BLOCKS), '舊「進度表圖表」頁不多抓')
         data = self._data(self.sup)
+        for key in REMOVED_PAGE_BLOCKS:
+            self.assertNotIn(key, data, '單一工程頁不再有這一塊')
         self.assertEqual(sorted(data), sorted(ALL_BLOCKS + PAGE_BLOCKS))
         for key in PAGE_BLOCKS:
             self.assertEqual(data[key]['status'], 'ok', key)
             self.assertIsInstance(data[key]['rows'], list, key)
             self.assertIn('count', data[key], key)
             self.assertIn('limit', data[key], key)
+
+    def test_project_page_no_longer_shows_defect_and_test_blocks(self):
+        """畫面上也沒有：模板與頁面程式裡找不到那兩塊的標題與區塊名稱；原位置是「待辦與重要訊息」元件。"""
+        page_dir = os.path.join(get_module_path(MODULE), JS_DIR, 'dashboard_page')
+        sources = {}
+        for filename in PROJECT_PAGE_FILES:
+            with open(os.path.join(page_dir, filename), encoding='utf-8') as handle:
+                sources[filename] = handle.read()
+        for filename, source in sources.items():
+            for needle in REMOVED_PAGE_BLOCKS:
+                self.assertNotIn(needle, source, filename)
+        for title in REMOVED_BLOCK_TITLES:
+            self.assertNotIn(title, sources['project.xml'])
+        self.assertIn('<DashTodoNews', sources['project.xml'])
+        self.assertIn('projectId="state.selectedProjectId"', sources['project.xml'])
 
     # ── ③ 今天做什麼 ────────────────────────────────────────────────────────
     @freeze_time(FROZEN_NOW)
@@ -164,38 +182,18 @@ class TestDashboardPage(DashIndicatorCase):
             capped = self._data(self.sup)['today_work']
         self.assertEqual((len(capped['rows']), capped['count'], capped['limit']), (1, 2, 1))
 
-    # ── ④ 待改缺失清單：逾期天數現算，不讀排程更新的儲存欄位 ─────────────────
+    # ── ④ 卡片的逾期缺失數不信排程才更新的儲存欄位（原本跟著「待改缺失清單」一起驗；清單拿掉後單獨留著）──
     @freeze_time(FROZEN_NOW)
-    def test_open_defects_overdue_days_computed_from_deadline(self):
-        data = self._data(self.sup)['open_defects']
-        self.assertEqual((data['count'], data['overdue_count']), (PA_OPEN_DEFECTS, PA_OVERDUE_DEFECTS))
-        self.assertEqual(len(data['rows']), PA_OPEN_DEFECTS, '已驗證、結案的不在清單')
-        overdue = [row for row in data['rows'] if row['is_overdue']]
-        self.assertEqual([(row['deadline'], row['overdue_days']) for row in overdue], [(OVERDUE_DEADLINE, OVERDUE_DAYS)])
-        for row in data['rows']:
-            if not row['is_overdue']:
-                self.assertEqual(row['overdue_days'], 0, row)
-            self.assertTrue(row['state_label'], row)
-        # 排序：期限早的在前、沒期限的最後
-        deadlines = [row['deadline'] for row in data['rows']]
-        dated = [d for d in deadlines if d]
-        self.assertEqual(deadlines, sorted(dated) + [False] * (len(deadlines) - len(dated)))
-        # 兩把尺一致：把儲存欄位清成「排程還沒跑」的樣子，清單仍算出 1 天（讀儲存欄位的實作會變 0 → 紅）
+    def test_overdue_defect_count_ignores_stale_stored_flags(self):
+        project = self.pa.with_user(self.sup)
+        self.assertEqual((project.dash_open_defect_count, project.dash_overdue_defect_count),
+                         (PA_OPEN_DEFECTS, PA_OVERDUE_DEFECTS))
+        # 把儲存欄位清成「排程還沒跑」的樣子：卡片仍算出逾期 1 件（讀儲存欄位的實作會變 0 → 紅）
         self.env.cr.execute(
             'UPDATE general_defect_improvement SET overdue_days = 0, is_overdue = false WHERE project_id = %s',
             (self.pa.id,))
         self.env.invalidate_all()
-        again = self._data(self.sup)['open_defects']
-        self.assertEqual([row['overdue_days'] for row in again['rows'] if row['is_overdue']], [OVERDUE_DAYS])
-        self.assertEqual(again['overdue_count'], PA_OVERDUE_DEFECTS, '卡片的逾期數同樣不信儲存欄位')
-
-    # ── ⑤ 待補檢驗 ─────────────────────────────────────────────────────────
-    @freeze_time(FROZEN_NOW)
-    def test_pending_tests_only_not_started(self):
-        data = self._data(self.sup)['pending_tests']
-        self.assertEqual((data['count'], len(data['rows'])), (PA_PENDING_TESTS, PA_PENDING_TESTS))
-        self.assertNotIn(self.test_done.id, [row['id'] for row in data['rows']], '檢驗完成的不算待補')
-        self.assertEqual({row['standard'] for row in data['rows']}, {'DASHB 抗壓'})
+        self.assertEqual(self.pa.with_user(self.sup).dash_overdue_defect_count, PA_OVERDUE_DEFECTS)
 
     # ── ①-1 四頁都自己設麵包屑名稱 ─────────────────────────────────────────
     def test_every_page_sets_its_breadcrumb_name(self):
@@ -251,15 +249,15 @@ class TestDashboardPage(DashIndicatorCase):
         data = self._data(self.mgr)
         for key in PAGE_BLOCKS:
             self.assertEqual(data[key]['status'], 'ok', key)
-        self.assertEqual(data['open_defects']['count'], PA_OPEN_DEFECTS)
+        self.assertEqual(data['today_work']['log_state'], 'filled', 'PA 今天有一張日誌')
         with self.assertRaises(AccessError):
             self._data(self.mgr, self.pb)
 
     # ── ⑧ 新區塊的錯誤隔離 ─────────────────────────────────────────────────
     @freeze_time(FROZEN_NOW)
     def test_page_block_error_is_isolated(self):
-        with patch.object(type(self.pa), '_dashboard_pending_tests', side_effect=ValueError('boom')):
+        with patch.object(type(self.pa), '_dashboard_today_work', side_effect=ValueError('boom')):
             data = self._data(self.sup)
-        self.assertEqual(data['pending_tests'], {'status': 'error', 'message': '讀取失敗'})
-        for key in ('today_work', 'open_defects', 'estimate', 'today_photos'):
+        self.assertEqual(data['today_work'], {'status': 'error', 'message': '讀取失敗'})
+        for key in ('estimate', 'today_photos', 'today_log'):
             self.assertEqual(data[key]['status'], 'ok', key)

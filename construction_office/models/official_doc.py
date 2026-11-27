@@ -27,6 +27,8 @@ register_no 是我方自己編的號（收文號／發文號），建立時自�
 附件就是掛在這筆公文上的 ir.attachment（res_model／res_id），attachment_ids 是唯讀的計算欄位。
 刻意不做成可寫的 Many2many：那樣呼叫端可以把別人單據的附件 id 塞進來，再從前台下載端點把檔案拿走。
 """
+from datetime import timedelta
+
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
@@ -63,6 +65,9 @@ ROC_YEAR_DIGITS = 3
 OUTGOING_NUMBER_FORMAT = '%s字第%s號'       # 發文字號：公司的發文代字、發文號
 # 寫入時帶這個 context＝這次寫的是系統取的號，不要再觸發「換了收發文就重新取號」
 REGISTER_ASSIGN_CONTEXT = 'office_register_no_assign'
+# 「最近收文」＝含今天往回幾天內收到的（公司儀表板的重要訊息；淞源 2026-11-26：有公文進來要看得到）
+RECENT_INCOMING_DAYS = 7
+RECENT_INCOMING_LIMIT = 20             # 最近收文最多列幾件（件數另外給全部）
 
 
 class ConstructionOfficialDoc(models.Model):
@@ -266,6 +271,58 @@ class ConstructionOfficialDoc(models.Model):
 
     def action_mark_filed(self):
         self.write({'state': STATE_FILED})
+
+    # ── 最近收文（公司儀表板的「重要訊息」）────────────────────────────────
+    @api.model
+    def _office_recent_incoming_domain(self, days):
+        """含今天往回 days 天內收到的收文：有填收文日期看收文日期，沒填看公文日期。"""
+        since = local_today() - timedelta(days=days - 1)
+        return [('direction', '=', DIRECTION_INCOMING),
+                '|', ('receive_date', '>=', since),
+                '&', ('receive_date', '=', False), ('doc_date', '>=', since)]
+
+    @api.model
+    def _office_recent_incoming(self, days=RECENT_INCOMING_DAYS, limit=RECENT_INCOMING_LIMIT, extra_domain=None):
+        """最近收到的公文（以呼叫者自己的權限讀），依收到的日期新的在前。
+
+        extra_domain：再加的條件（例：只看某個工程）；清單與件數都照這個條件。
+        回傳 {'today', 'days', 'count'（不受 limit 影響）, 'items': [{'id', 'subject', 'organization', 'doc_number',
+              'day'（收到的日期 ISO；沒填收文日期就是公文日期）, 'is_today', 'state', 'state_label',
+              'reply_deadline'（ISO 或 False）, 'project_name'}]}
+        """
+        today = local_today()
+        domain = self._office_recent_incoming_domain(days) + list(extra_domain or [])
+        state_labels = dict(STATE_SELECTION)
+        # 先全部找出來再照「收到的日期」排（公文日期很舊、這幾天才收到的不能被排到後面截掉）；
+        # 筆數受天數限制，不會大
+        found = self.search(domain).sorted(key=lambda doc: (doc.receive_date or doc.doc_date, doc.id), reverse=True)
+        docs = found[:limit]
+        # 公文讀得到，不代表它掛的工程也讀得到（公文看的是所屬公司）：工程名稱只給呼叫者自己讀得到的
+        project_ids = docs.sudo().project_id.ids
+        readable = self.env['project.project'].browse()
+        if project_ids:
+            try:
+                readable = self.env['project.project'].with_context(active_test=False).search(
+                    [('id', 'in', project_ids)])
+            except AccessError:
+                pass
+        project_names = {project.id: project.name or '' for project in readable}
+        items = []
+        for doc in docs:
+            day = doc.receive_date or doc.doc_date
+            items.append({
+                'id': doc.id,
+                'subject': doc.subject,
+                'organization': doc.organization or '',
+                'doc_number': doc.doc_number or '',
+                'day': day.isoformat(),
+                'is_today': day == today,
+                'state': doc.state,
+                'state_label': state_labels.get(doc.state, ''),
+                'reply_deadline': doc.reply_deadline.isoformat() if doc.reply_deadline else False,
+                'project_name': project_names.get(doc.sudo().project_id.id, ''),
+            })
+        return {'today': today.isoformat(), 'days': days, 'count': len(found), 'items': items}
 
     # ── 搜尋（後台總表與手機頁共用一份條件）────────────────────────────────
     @api.model

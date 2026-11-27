@@ -12,8 +12,12 @@
 * get_dash_week_calendar()：今天起 7 天內的行事曆待辦事項（含還沒完成的過期事項）。行事曆在選裝模組
   construction_office；沒裝就回 installed=False，前端整塊不顯示。清單由那邊的 _office_upcoming() 產生
   （手機行事曆頁的「7 天內」是同一個條件）。
+* get_dash_todo_news()：「待辦與重要訊息」（總覽第一頁、單一工程頁共用；淞源 2026-11-26 會議記錄 2.11：公司負責人
+  要看「這個案子還有什麼待辦的事項」「有公文進來、有比較重要的訊息」；小缺失「他們自己會改善」「很占位置」）。
+  待辦＝期限待辦扣掉缺失改善；重要訊息＝近期行事曆（送件期限已經在待辦，不重複列）＋最近收到的公文。
+  三部分各自回狀態：其中一塊讀不到，另外兩塊照常。
 * 都以看的人自己的權限算（不 sudo）；讀不到 → status=no_access，不補算、不顯示 0（合約 §1-8）。
-* 三支方法要列在 models/method_gate.py 的 DASHBOARD_METHODS。
+* 四支方法要列在 models/method_gate.py 的 DASHBOARD_METHODS。
 """
 import logging
 from datetime import timedelta
@@ -35,6 +39,14 @@ CALENDAR_MODEL = 'construction.calendar.event'      # construction_office（選�
 DEADLINE_LIST_LIMIT = 30            # 總覽頁的期限待辦最多列幾筆（件數另外給全部）
 MONTHLY_ESTIMATE_MONTHS = 12        # 每月估驗看最近幾個月（含本月）
 MONTH_KEY_FORMAT = '%Y-%m'
+OFFICIAL_DOC_MODEL = 'construction.official.doc'    # construction_office（選裝）
+# 「待辦與重要訊息」不列的期限來源（construction_portal 的 DEADLINE_SOURCES key）：缺失改善。
+# 淞源 2026-11-26：那是現場的人要看的，公司負責人不在這裡看；逾期缺失的件數另有大數字
+TODO_EXCLUDED_SOURCES = ('defect_general', 'defect_reservation')
+TODO_LIST_LIMIT = 8                 # 待辦最多列幾筆（件數另外給全部）
+NEWS_EVENT_LIMIT = 6                # 重要訊息：近期行事曆最多列幾件
+NEWS_DOC_LIMIT = 6                  # 重要訊息：最近收文最多列幾件
+CALENDAR_DEADLINE_TYPE = 'deadline'  # 行事曆的「送件期限」已列在待辦，重要訊息不重複列
 
 
 class ProjectProjectDashDeadlines(models.Model):
@@ -90,6 +102,87 @@ class ProjectProjectDashDeadlines(models.Model):
             _logger.exception('公司儀表板近期行事曆讀取失敗')
             result.update(status=STATUS_ERROR, message=STATUS_MESSAGES[STATUS_ERROR])
         return result
+
+    # ── 待辦與重要訊息（淞源 2026-11-26 記錄 2.11）───────────────────────────
+    @api.model
+    def get_dash_todo_news(self, project_id=False):
+        """待辦與重要訊息。project_id 有給＝只看那個工程（單一工程頁）；沒給＝看得到的全部（總覽第一頁）。
+
+        回傳 {'status', 'message', 'today', 'project_id', 'todo', 'events', 'docs'}；後三個各自帶 'status'／'message'：
+        * todo：同 _cy_deadline_data 的 items／counts／denied／site_days／manager_days，但不含缺失改善；
+        * events：同 _office_upcoming（不含送件期限），多一個 'installed'；
+        * docs：同 _office_recent_incoming，多一個 'installed'。
+        工程讀不到（別家的工程、不存在）→ 整個回 no_access，三部分都是 None（不拿空清單冒充「沒有待辦」）。
+        """
+        result = {'status': STATUS_OK, 'message': False, 'today': local_today().isoformat(),
+                  'project_id': False, 'todo': None, 'events': None, 'docs': None}
+        blocked = self._dash_blocked_reason()
+        if blocked:
+            result.update(status=STATUS_NO_ACCESS, message=BLOCKED_MESSAGES[blocked])
+            return result
+        project = self.browse()
+        if project_id:
+            try:
+                project = self.browse(int(project_id)).exists()
+                if not project:
+                    raise AccessError(STATUS_MESSAGES[STATUS_NO_ACCESS])
+                project.check_access('read')
+            except AccessError:
+                result.update(status=STATUS_NO_ACCESS, message=STATUS_MESSAGES[STATUS_NO_ACCESS])
+                return result
+            except (TypeError, ValueError):
+                result.update(status=STATUS_ERROR, message=STATUS_MESSAGES[STATUS_ERROR])
+                return result
+            result['project_id'] = project.id
+        result['todo'] = self._dash_todo_news_part('待辦', lambda: self._dash_todo_part(project))
+        result['events'] = self._dash_todo_news_part('行事曆', lambda: self._dash_news_events_part(project))
+        result['docs'] = self._dash_todo_news_part('最近收文', lambda: self._dash_news_docs_part(project))
+        return result
+
+    @api.model
+    def _dash_todo_news_part(self, name, compute):
+        """算其中一塊；讀不到與出錯分開報（合約 §1-8），不影響另外兩塊。"""
+        try:
+            # savepoint：這一塊的 SQL 錯誤不能弄壞整個交易，另外兩塊還要照常讀
+            with self.env.cr.savepoint():
+                return dict(compute(), status=STATUS_OK, message=False)
+        except AccessError:
+            return {'status': STATUS_NO_ACCESS, 'message': STATUS_MESSAGES[STATUS_NO_ACCESS]}
+        except Exception:
+            _logger.exception('公司儀表板「待辦與重要訊息」的%s讀取失敗', name)
+            return {'status': STATUS_ERROR, 'message': STATUS_MESSAGES[STATUS_ERROR]}
+
+    @api.model
+    def _dash_todo_part(self, project):
+        """期限待辦扣掉缺失改善；project 是空的＝看得到的全部（含沒掛工程的）。"""
+        site_days, manager_days = self.env.company._cy_deadline_days()
+        return self._cy_deadline_data(
+            projects=project or None, limit=TODO_LIST_LIMIT, site_days=site_days, manager_days=manager_days,
+            exclude_sources=TODO_EXCLUDED_SOURCES)
+
+    @api.model
+    def _dash_news_project_domain(self, project):
+        return [('project_id', '=', project.id)] if project else []
+
+    @api.model
+    def _dash_news_events_part(self, project):
+        """近期行事曆（會議、會勘、其他）；送件期限已列在待辦，不重複列。沒裝行事曆模組 → installed=False。"""
+        if CALENDAR_MODEL not in self.env:
+            return {'installed': False, 'days': None, 'count': 0, 'items': []}
+        Event = self.env[CALENDAR_MODEL]
+        Event.check_access('read')
+        extra = [('event_type', '!=', CALENDAR_DEADLINE_TYPE)] + self._dash_news_project_domain(project)
+        return dict(Event._office_upcoming(limit=NEWS_EVENT_LIMIT, extra_domain=extra), installed=True)
+
+    @api.model
+    def _dash_news_docs_part(self, project):
+        """最近收到的公文。沒裝公文模組 → installed=False。"""
+        if OFFICIAL_DOC_MODEL not in self.env:
+            return {'installed': False, 'days': None, 'count': 0, 'items': []}
+        Doc = self.env[OFFICIAL_DOC_MODEL]
+        Doc.check_access('read')
+        return dict(Doc._office_recent_incoming(
+            limit=NEWS_DOC_LIMIT, extra_domain=self._dash_news_project_domain(project)), installed=True)
 
     @api.model
     def _dash_recent_months(self, today, count):

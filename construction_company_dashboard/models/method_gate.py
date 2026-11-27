@@ -75,6 +75,8 @@ DASHBOARD_METHODS = frozenset({
     ('project.project', 'get_dash_deadline_items'),
     ('project.project', 'get_dash_week_calendar'),
     ('project.project', 'get_dash_monthly_estimates'),
+    # 待辦與重要訊息（2026-11-27；淞源 11-26 記錄 2.11）：總覽第一頁與單一工程頁共用；帶工程 id 時先 check_access
+    ('project.project', 'get_dash_todo_news'),
     # 標案地圖的額外資料與「用地點文字自動定位」（淞源 C6，2026-11-13；project_geo.py）。
     # 自動定位是寫入：方法裡對受限帳號直接拒絕（閘門放行只是讓前端的呼叫清單對得上）
     ('project.project', 'get_dash_map_extras'),

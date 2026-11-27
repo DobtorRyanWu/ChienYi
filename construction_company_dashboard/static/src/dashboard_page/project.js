@@ -1,8 +1,9 @@
 /** @odoo-module **/
-// 公司儀表板的單一工程頁（合約 §0b-33）：照雛型版面——抬頭（工作天、起迄、預定／實際長條）、今天做什麼、進度曲線、
-// 交辦進度：缺失改善、待補檢驗紀錄、本期估驗摘要、現場照片。
+// 公司儀表板的單一工程頁（合約 §0b-33）：抬頭（工程名稱、工期三格大字、預定／實際長條）、今天做什麼、進度曲線、
+// 這個案子的待辦、重要訊息（todo_news.js）、本期估驗摘要、現場照片。
+// 2026-11-27：拿掉「交辦進度：缺失改善」「待補檢驗紀錄」兩塊（淞源 11-26 會議記錄 2.11：現場的人才要看）。
 // 繼承既有「工程進度儀表板」元件（construction_progress 的 ProgressDashboard，本模組 progress_dashboard_patch.js 已 patch 區塊錯誤處理）：
-// Chart.js 的 S 曲線、get_project_dashboard_data／get_progress_chart_data 的呼叫都直接沿用；只換模板、多帶 context 旗標拿三個新區塊。
+// Chart.js 的 S 曲線、get_project_dashboard_data／get_progress_chart_data 的呼叫都直接沿用；只換模板、多帶 context 旗標拿「今天做什麼」。
 import { useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
@@ -13,13 +14,12 @@ import {
     formatAmount, formatDateLabel, formatMoney, formatPercent, formatQty, isAccessError, photoThumbUrl, splitKeys,
     groupStatus,
 } from "./dash_common";
+import { DashTodoNews } from "./todo_news";
 
-// models/progress_dashboard_ext.py 的 PAGE_BLOCKS_CONTEXT_KEY：帶了才多拿 today_work／open_defects／pending_tests
+// models/progress_dashboard_ext.py 的 PAGE_BLOCKS_CONTEXT_KEY：帶了才多拿 today_work
 const PAGE_BLOCKS_CONTEXT = { dash_page_blocks: true };
 const PAGE_BLOCK_TITLES = {
     today_work: "今天做什麼",
-    open_defects: "交辦進度：缺失改善",
-    pending_tests: "待補檢驗紀錄",
 };
 // 抬頭要的欄位：工程名、起迄、工作天與進度三值（dash_* 以看的人的權限算；read 是 ORM 讀取 API，閘門放行）
 const HEAD_FIELDS = [
@@ -29,13 +29,11 @@ const HEAD_FIELDS = [
     "dash_denied_keys", "dash_error_keys",
 ];
 const WORKDAY_BAD_STATES = ["no_calendar", "no_dates", "error"];
-// 缺失狀態 → pill 顏色（雛型：待改善紅、改善中琥珀、待複查藍）；逾期一律紅
-const DEFECT_PILL = { draft: "muted", notified: "no", improving: "wait", improved: "blue", verified: "ok", closed: "ok" };
 const PHOTO_THUMBS_LIMIT = 8;
 
 export class CompanyDashboardProject extends ProgressDashboard {
     static template = "construction_company_dashboard.ProjectPage";
-    static components = { Layout };
+    static components = { Layout, DashTodoNews };
 
     setup() {
         super.setup();
@@ -51,7 +49,7 @@ export class CompanyDashboardProject extends ProgressDashboard {
         this.state.projects = [];
     }
 
-    /** progress_dashboard_patch.js 的鉤子：多帶 context 旗標拿三個新區塊 */
+    /** progress_dashboard_patch.js 的鉤子：多帶 context 旗標拿「今天做什麼」 */
     dashboardCallKwargs() {
         return { context: PAGE_BLOCKS_CONTEXT };
     }
@@ -142,10 +140,6 @@ export class CompanyDashboardProject extends ProgressDashboard {
     get photoIds() {
         const photos = this.block("today_photos");
         return photos ? (photos.photos || []).slice(0, PHOTO_THUMBS_LIMIT) : [];
-    }
-
-    defectPill(row) {
-        return row.is_overdue ? "no" : DEFECT_PILL[row.state] || "wait";
     }
 
     estimatePill(latest) {

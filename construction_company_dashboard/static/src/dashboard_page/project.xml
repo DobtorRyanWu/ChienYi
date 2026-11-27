@@ -15,21 +15,28 @@
                     <i class="fa fa-exclamation-triangle me-1"/>工程資料：<t t-esc="dashExt.fatal"/>
                 </div>
 
-                <!-- 抬頭 -->
+                <!-- 抬頭（2026-11-27 整列放大：淞源 11-26 會議記錄 2.11「稍微再放大一點」）。
+                     第一行：返回、工程名稱、代號、今日；第二行：起迄與工期備註、工期三格大字、預定／實際進度 -->
                 <div class="o_dash_card o_dash_proj_head">
-                    <button type="button" class="o_dash_back" t-on-click="backToOverview">← 返回總覽</button>
-                    <t t-if="head.loading"><span class="o_dash_mute"><i class="fa fa-spinner fa-spin me-1"/>載入中…</span></t>
-                    <t t-elif="head.error"><span class="o_dash_bad" t-esc="head.error"/></t>
-                    <t t-elif="head.data">
-                        <div class="o_dash_head_left">
-                            <h1><t t-esc="head.data.name"/></h1>
-                            <span class="o_dash_code" t-esc="head.data.code"/>
-                            <span class="o_dash_mute o_dash_head_info">
-                                <!-- 工作天算得出來：數字放到右邊的大字（o_dash_days），這裡只留備註；算不出來才在這裡寫原因 -->
-                                <span t-if="!head.data.workday.ok or head.data.workday.bad" class="o_dash_bad" t-esc="headWorkdayText()"/>
-                                <span t-elif="head.data.workday.note" t-esc="head.data.workday.note"/>
-                                <t t-if="head.data.start or head.data.end">　<t t-esc="head.data.start || '—'"/> ～ <t t-esc="head.data.end || '—'"/><small t-if="head.data.startIsActual">（實際開工日起算）</small></t>
-                            </span>
+                    <div class="o_dash_ph_top">
+                        <button type="button" class="o_dash_back" t-on-click="backToOverview">← 返回總覽</button>
+                        <t t-if="head.loading"><span class="o_dash_mute"><i class="fa fa-spinner fa-spin me-1"/>載入中…</span></t>
+                        <t t-elif="head.error"><span class="o_dash_bad" t-esc="head.error"/></t>
+                        <t t-elif="head.data">
+                            <div class="o_dash_head_left">
+                                <h1><t t-esc="head.data.name"/></h1>
+                                <span class="o_dash_code" t-esc="head.data.code"/>
+                            </div>
+                        </t>
+                        <span class="o_dash_sp"/>
+                        <span class="o_dash_date o_dash_date_right">今日　<t t-esc="todayLabel"/></span>
+                    </div>
+                    <div t-if="head.data and !head.loading and !head.error" class="o_dash_ph_main">
+                        <div class="o_dash_head_info">
+                            <!-- 工作天算得出來：數字在旁邊的大字（o_dash_days），這裡只留備註；算不出來才在這裡寫原因 -->
+                            <span t-if="!head.data.workday.ok or head.data.workday.bad" class="o_dash_bad" t-esc="headWorkdayText()"/>
+                            <span t-elif="head.data.workday.note" t-esc="head.data.workday.note"/>
+                            <span t-if="head.data.start or head.data.end" class="o_dash_head_span"><t t-esc="head.data.start || '—'"/> ～ <t t-esc="head.data.end || '—'"/><small t-if="head.data.startIsActual">（實際開工日起算）</small></span>
                         </div>
                         <!-- 工期三格大字（淞源 2026-11-26：一眼看到已進行幾天、剩幾天）。單位都是工作天 -->
                         <div t-if="head.data.workday.ok and !head.data.workday.bad" class="o_dash_days">
@@ -48,8 +55,7 @@
                                 <div class="o_dash_b"><span class="o_dash_mute">實際</span><div class="o_dash_track"><i t-att-class="head.data.progress.behind ? 'o_dash_fill_behind' : 'o_dash_fill_ahead'" t-attf-style="width: {{ Math.min(100, Math.max(0, head.data.progress.actual)) }}%"/></div><span class="o_dash_n"><t t-esc="formatPercent1(head.data.progress.actual)"/>%</span></div>
                             </t>
                         </div>
-                    </t>
-                    <span class="o_dash_date o_dash_date_right">今日<br/><t t-esc="todayLabel"/></span>
+                    </div>
                 </div>
 
                 <div t-if="state.dashboardLoading" class="o_dash_loading"><i class="fa fa-spinner fa-spin me-2"/>載入工程資料中…</div>
@@ -103,49 +109,13 @@
                     </div>
                 </div>
 
-                <!-- 第二列：缺失改善｜待補檢驗｜本期估驗摘要 -->
-                <div class="o_dash_cols o_dash_cols_3 o_dash_mt">
-                    <div class="o_dash_card o_dash_pad" data-block="open_defects">
-                        <t t-set="defects" t-value="block('open_defects')"/>
-                        <div class="o_dash_sec_t">交辦進度：缺失改善<small t-if="defects">未結 <t t-esc="defects.count"/> 件，逾期 <t t-esc="defects.overdue_count"/> 件</small></div>
-                        <t t-if="blockError('open_defects')"><t t-call="construction_company_dashboard.BlockError"><t t-set="blockKey" t-value="'open_defects'"/></t></t>
-                        <t t-elif="defects and defects.rows.length">
-                            <table class="o_dash_table">
-                                <tr><th>編號</th><th>內容</th><th>狀態</th><th>改善期限</th><th class="o_dash_r">逾期</th></tr>
-                                <t t-foreach="defects.rows" t-as="row" t-key="row.model + ':' + row.id">
-                                    <tr>
-                                        <td class="o_dash_nowrap" t-esc="row.defect_no"/>
-                                        <td><t t-esc="row.description"/><div t-if="row.location" class="o_dash_mute" t-esc="row.location"/></td>
-                                        <td><span class="o_dash_pill" t-att-class="'o_dash_pill_' + defectPill(row)" t-esc="row.state_label"/></td>
-                                        <td class="o_dash_nowrap" t-esc="row.deadline ? row.deadline.slice(5) : '—'"/>
-                                        <td class="o_dash_r o_dash_nowrap"><b t-if="row.is_overdue" class="o_dash_bad"><t t-esc="row.overdue_days"/> 天</b><t t-else="">—</t></td>
-                                    </tr>
-                                </t>
-                            </table>
-                            <div t-if="defects.count &gt; defects.rows.length" class="o_dash_more o_dash_mute">只顯示前 <t t-esc="defects.rows.length"/> 件，共 <t t-esc="defects.count"/> 件</div>
-                        </t>
-                        <t t-elif="defects"><div class="o_dash_empty">沒有待改缺失</div></t>
-                    </div>
-
-                    <div class="o_dash_card o_dash_pad" data-block="pending_tests">
-                        <t t-set="tests" t-value="block('pending_tests')"/>
-                        <div class="o_dash_sec_t">待補檢驗紀錄<small t-if="tests"><t t-esc="tests.count"/> 件</small></div>
-                        <t t-if="blockError('pending_tests')"><t t-call="construction_company_dashboard.BlockError"><t t-set="blockKey" t-value="'pending_tests'"/></t></t>
-                        <t t-elif="tests and tests.rows.length">
-                            <table class="o_dash_table">
-                                <tr><th>項目</th><th>預計進場</th></tr>
-                                <t t-foreach="tests.rows" t-as="row" t-key="row.id">
-                                    <tr>
-                                        <td><t t-esc="row.name"/><div t-if="row.standard" class="o_dash_mute" t-esc="row.standard"/></td>
-                                        <td class="o_dash_nowrap" t-esc="row.expected_in_site_date ? row.expected_in_site_date.slice(5) : '—'"/>
-                                    </tr>
-                                </t>
-                            </table>
-                            <div t-if="tests.count &gt; tests.rows.length" class="o_dash_more o_dash_mute">只顯示前 <t t-esc="tests.rows.length"/> 件，共 <t t-esc="tests.count"/> 件</div>
-                        </t>
-                        <t t-elif="tests"><div class="o_dash_empty">沒有待補的檢驗</div></t>
-                    </div>
-
+                <!-- 第二列：這個案子的待辦｜重要訊息｜本期估驗摘要。
+                     2026-11-27 拿掉原本的缺失改善清單與待補檢驗清單（淞源 11-26 會議記錄 2.11：那是現場的人要看的，
+                     公司負責人不需要在這裡看、很占位置），改放他要的「這個案子還有什麼待辦的事項」「公文與重要訊息」。
+                     tests/test_dashboard_page.py 鎖住這個模板裡不再出現那兩塊的標題 -->
+                <div class="o_dash_cols o_dash_cols_tn o_dash_mt">
+                    <DashTodoNews t-if="state.selectedProjectId" projectId="state.selectedProjectId"/>
+                    <div t-else="" class="o_dash_card o_dash_pad"/>
                     <div class="o_dash_card o_dash_pad" data-block="estimate">
                         <div class="o_dash_sec_t">本期估驗摘要</div>
                         <t t-if="blockError('estimate')"><t t-call="construction_company_dashboard.BlockError"><t t-set="blockKey" t-value="'estimate'"/></t></t>
@@ -187,7 +157,7 @@
                 <!-- 其他區塊失敗的原因（抬頭以外、上面沒逐一顯示的） -->
                 <div t-if="dashExt.failedBlocks.length" class="o_dash_failed_list o_dash_mt">
                     <t t-foreach="dashExt.failedBlocks" t-as="key" t-key="key">
-                        <span t-if="!['today_work','open_defects','pending_tests','estimate','today_photos','progress_summary'].includes(key)" class="o_dash_pill o_dash_pill_no" t-att-data-block="key">
+                        <span t-if="!['today_work','estimate','today_photos','progress_summary'].includes(key)" class="o_dash_pill o_dash_pill_no" t-att-data-block="key">
                             <t t-esc="blockTitles[key] || key"/>：<t t-esc="dashExt.blockErrors[key]"/>
                         </span>
                     </t>

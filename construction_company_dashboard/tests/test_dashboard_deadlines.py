@@ -7,17 +7,23 @@
 * 監造方合計＝庫裡既有資料＋測試資料的確切件數；
 * 帳號被預設拒絕 → 標「無權限」，不給 0；讀不到的來源標出來；
 * 每月估驗：最近 12 個月、不含草稿、最後一列＝卡片「本月估驗」的同一個數字；
-* 三支方法在方法閘門的放行清單。
+* 四支方法在方法閘門的放行清單。
+* 待辦與重要訊息（2026-11-27；淞源 11-26 會議記錄 2.11）：不列缺失改善、送件期限不在行事曆那塊重複、
+  帶工程時只看那個工程、別家的工程整個回無權限、清單受上限而件數是全部。
 送審管制（construction_review）、公文與行事曆（construction_office）是選裝的：沒裝的那幾筆不建、期望值跟著少。
 期望值依夾具寫死，不是拿實作再算一次。
 """
 from datetime import date, datetime
+from unittest.mock import patch
 
 from freezegun import freeze_time
 
 from odoo.tests import tagged
 
-from ..models.dashboard_deadlines import DEADLINE_LIST_LIMIT, MONTHLY_ESTIMATE_MONTHS
+from odoo.addons.construction_portal.models.project_deadline import DEADLINE_SOURCES
+
+from ..models import dashboard_deadlines as deadlines_module
+from ..models.dashboard_deadlines import DEADLINE_LIST_LIMIT, MONTHLY_ESTIMATE_MONTHS, TODO_EXCLUDED_SOURCES
 from ..models.method_gate import DASHBOARD_METHODS, gate_verdict
 from .test_dashboard_indicators import FROZEN_NOW, DashIndicatorCase
 from .test_scope_rules import require_totp
@@ -27,7 +33,9 @@ OFFICIAL_DOC_MODEL = 'construction.official.doc'  # construction_office（選裝
 EVENT_MODEL = 'construction.calendar.event'       # construction_office（選裝）
 DOCUMENT_MODEL = 'supervision.document'
 ESTIMATE_MODEL = 'payment.estimate'
-DEADLINE_METHODS = ('get_dash_deadline_items', 'get_dash_week_calendar', 'get_dash_monthly_estimates')
+DEADLINE_METHODS = ('get_dash_deadline_items', 'get_dash_week_calendar', 'get_dash_monthly_estimates',
+                    'get_dash_todo_news')
+DEFECT_MODELS = ('general.defect.improvement', 'reservation.defect.improvement')
 PLENTY = 500
 # 「有期限、還沒辦完」的條件，由測試獨立寫一份（模型、到工程的欄位、條件）
 OPEN_CONDITIONS = (
@@ -344,3 +352,149 @@ class TestDashboardDeadlines(DashIndicatorCase):
             total_count += row['count']
         self.assertEqual(result['total_count'], total_count)
         self.assertAlmostEqual(result['max_amount'], max(row['amount'] for row in result['months']))
+
+    # ── 待辦與重要訊息（2026-11-27；淞源 11-26 會議記錄 2.11）──────────────────
+    def _todo_news(self, user, project=None):
+        self.env.invalidate_all()
+        Project = self.env['project.project'].with_user(user)
+        return Project.get_dash_todo_news(project_id=project.id) if project else Project.get_dash_todo_news()
+
+    @staticmethod
+    def _todo_keys(part):
+        return {(item['model'], item['res_id']) for item in part['items']}
+
+    def test_todo_excluded_sources_are_the_defect_sources(self):
+        """「待辦」不列的來源就是兩種缺失改善；來源 key 打錯要報錯，不可以變成什麼都沒排除。"""
+        models_by_key = {source['key']: source['model'] for source in DEADLINE_SOURCES}
+        self.assertEqual({models_by_key[key] for key in TODO_EXCLUDED_SOURCES}, set(DEFECT_MODELS))
+        with self.assertRaises(ValueError):
+            self.env['project.project'].with_user(self.sup)._cy_deadline_data(exclude_sources=('no_such_source',))
+
+    @freeze_time(FROZEN_NOW)
+    def test_todo_news_single_project_supervisor(self):
+        """監造方看 PA（今天 11-05）：缺失改善不列；其餘只列 PA 的；送件期限在待辦、不在行事曆那塊。"""
+        full = self.env['project.project'].with_user(self.sup)._cy_deadline_data(projects=self.pa, limit=PLENTY)
+        self.assertTrue(self._listed(full, 'general.defect.improvement'), '前提：PA 的完整期限清單裡有缺失改善')
+        result = self._todo_news(self.sup, self.pa)
+        self.assertEqual((result['status'], result['message'], result['today'], result['project_id']),
+                         ('ok', False, '2026-11-05', self.pa.id))
+        todo = result['todo']
+        self.assertEqual((todo['status'], todo['denied']), ('ok', []))
+        self.assertFalse([item for item in todo['items'] if item['model'] in DEFECT_MODELS], '缺失改善不列')
+        expected = {(DOCUMENT_MODEL, self.doc_pa.id)}                       # 文件 PA 剩 2 天
+        counts = {'overdue': 0, 'urgent': 1, 'soon': 0, 'normal': 0}
+        if self.has_review:
+            expected |= {(PLAN_MODEL, self.plan_pa.id), (PLAN_MODEL, self.plan_far.id)}     # 剩 4 天、剩 15 天
+            counts['soon'] += 1
+            counts['normal'] += 1
+        if self.has_office:
+            # 監造 S 的公文剩 7 天、送件期限剩 3 天；營造 A 的那兩筆不在監造方的允許公司內
+            expected |= {(OFFICIAL_DOC_MODEL, self.odoc_s.id), (EVENT_MODEL, self.event_s.id)}
+            counts['soon'] += 1
+            counts['urgent'] += 1
+        counts['total'] = sum(counts.values())
+        self.assertEqual(self._todo_keys(todo), expected)
+        self.assertEqual(todo['counts'], counts)
+        self.assertEqual({item['project_id'] for item in todo['items']}, {self.pa.id}, '只列這個工程的')
+        if not self.has_office:
+            self.assertEqual((result['events']['installed'], result['docs']['installed']), (False, False))
+            return
+        # 重要訊息—行事曆：PA 的工務會議（11-06）；送件期限（11-08）已在待辦，這裡不重複
+        events = result['events']
+        self.assertEqual((events['status'], events['installed'], events['days'], events['count']), ('ok', True, 7, 1))
+        self.assertEqual([(item['id'], item['day'], item['type_label']) for item in events['items']],
+                         [(self.meeting_s.id, '2026-11-06', '會議')])
+        # 重要訊息—最近收文：只算 PA 的收文、看收到的日期；發文、太舊的、別的工程的不列
+        Doc = self.env[OFFICIAL_DOC_MODEL]
+        fresh = Doc.create({'subject': 'DASHB 昨天收到', 'company_id': self.co_s.id, 'project_id': self.pa.id,
+                            'doc_date': date(2026, 10, 20), 'receive_date': date(2026, 11, 4)})
+        stale = Doc.create({'subject': 'DASHB 上個月收到', 'company_id': self.co_s.id, 'project_id': self.pa.id,
+                            'doc_date': date(2026, 10, 1), 'receive_date': date(2026, 10, 2)})
+        sent = Doc.create({'subject': 'DASHB 今天發文', 'company_id': self.co_s.id, 'project_id': self.pa.id,
+                           'doc_date': date(2026, 11, 5), 'direction': 'outgoing'})
+        elsewhere = Doc.create({'subject': 'DASHB PB 今天收到', 'company_id': self.co_s.id, 'project_id': self.pb.id,
+                                'doc_date': date(2026, 11, 5)})
+        docs = self._todo_news(self.sup, self.pa)['docs']
+        self.assertEqual((docs['status'], docs['installed'], docs['days']), ('ok', True, 7))
+        listed = {item['id']: item for item in docs['items']}
+        self.assertIn(fresh.id, listed)
+        self.assertEqual((listed[fresh.id]['day'], listed[fresh.id]['is_today']), ('2026-11-04', False))
+        for doc in (stale, sent, elsewhere):
+            self.assertNotIn(doc.id, listed, doc.subject)
+        # 不帶工程（總覽第一頁）：別的工程今天收到的也列，並帶工程名稱
+        # （上限放大：庫裡既有的收文日期都比凍結的「今天」晚，會排在前面把這一筆擠出清單）
+        with patch.object(deadlines_module, 'NEWS_DOC_LIMIT', PLENTY):
+            everything = self._todo_news(self.sup)['docs']
+        by_id = {item['id']: item for item in everything['items']}
+        self.assertEqual(by_id[elsewhere.id]['project_name'], self.pb.name)
+
+    @freeze_time(FROZEN_NOW)
+    def test_todo_news_manager_sees_only_own_scope(self):
+        """營造廠主管（範圍＝營造 A）看總覽第一頁：整份就是測試資料扣掉缺失；別家的工程整個回無權限。"""
+        result = self._todo_news(self.mgr)
+        self.assertEqual((result['status'], result['project_id']), ('ok', False))
+        todo = result['todo']
+        expected = {(DOCUMENT_MODEL, self.doc_pa.id)}                       # 文件 PA 剩 2 天
+        counts = {'overdue': 0, 'urgent': 1, 'soon': 0, 'normal': 0}
+        if self.has_review:
+            expected |= {(PLAN_MODEL, self.plan_pa.id), (PLAN_MODEL, self.plan_far.id)}
+            counts['soon'] += 1
+            counts['normal'] += 1
+        if self.has_office:
+            # 營造 A 的公文逾期 3 天、送件期限剩 5 天；監造公司的看不到
+            expected |= {(OFFICIAL_DOC_MODEL, self.odoc_a.id), (EVENT_MODEL, self.event_a.id)}
+            counts['overdue'] += 1
+            counts['soon'] += 1
+        counts['total'] = sum(counts.values())
+        self.assertEqual((todo['status'], self._todo_keys(todo), todo['counts']), ('ok', expected, counts))
+        if self.has_office:
+            # 行事曆：營造 A 的會議（掛在讀不到的工程、權責人是讀不到的人 → 名稱不帶）；送件期限不重複列
+            events = result['events']
+            self.assertEqual(([item['id'] for item in events['items']], events['count']),
+                             ([self.meeting_a_on_pb.id], 1))
+            self.assertEqual((events['items'][0]['project_name'], events['items'][0]['responsible']), ('', ''))
+            # 最近收文：只有營造 A 的；掛在讀不到的工程（PB）的那一份照列，但不帶工程名稱
+            hidden = self.env[OFFICIAL_DOC_MODEL].create({
+                'subject': 'DASHB A 的收文掛在 B 的工程', 'company_id': self.co_a.id, 'project_id': self.pb.id,
+                'doc_date': date(2026, 11, 5)})
+            docs = self._todo_news(self.mgr)['docs']
+            by_id = {item['id']: item for item in docs['items']}
+            self.assertEqual(docs['status'], 'ok')
+            self.assertEqual(by_id[hidden.id]['project_name'], '')
+            self.assertNotIn(self.odoc_s.id, by_id, '監造公司的公文不列')
+            self.assertNotIn(self.pb.name, str(self._todo_news(self.mgr)))
+        # 別家的工程（PB）、不存在的工程：整個回無權限，三塊都不給（不拿空清單冒充「沒有待辦」）
+        self.assertFalse(self.env['project.project'].with_user(self.mgr).search([('id', '=', self.pb.id)]),
+                         '前提：營造廠主管讀不到 PB')
+        missing_id = self.env['project.project'].sudo().search([], order='id desc', limit=1).id + PLENTY
+        for project_id in (self.pb.id, missing_id):
+            denied = self.env['project.project'].with_user(self.mgr).get_dash_todo_news(project_id=project_id)
+            self.assertEqual((denied['status'], denied['todo'], denied['events'], denied['docs']),
+                             ('no_access', None, None, None), project_id)
+            self.assertTrue(denied['message'])
+
+    @freeze_time(FROZEN_NOW)
+    def test_todo_news_list_is_capped_and_count_is_total(self):
+        whole = self._todo_news(self.sup, self.pa)['todo']
+        self.assertGreater(whole['counts']['total'], 1, '前提：PA 至少有兩筆不是缺失的待辦')
+        with patch.object(deadlines_module, 'TODO_LIST_LIMIT', 1):
+            capped = self._todo_news(self.sup, self.pa)['todo']
+        self.assertEqual((len(capped['items']), capped['counts']['total']), (1, whole['counts']['total']))
+
+    @freeze_time(FROZEN_NOW)
+    @require_totp
+    def test_todo_news_blocked_account_gets_nothing(self):
+        """未啟用兩步驟驗證的營造廠主管（強制時）：整個「無權限」並附原因，三塊都不給。"""
+        result = self._todo_news(self.mgr_nototp)
+        self.assertEqual((result['status'], result['todo'], result['events'], result['docs']),
+                         ('no_access', None, None, None))
+        self.assertTrue(result['message'])
+
+    @freeze_time(FROZEN_NOW)
+    def test_todo_news_one_part_failing_keeps_the_others(self):
+        """其中一塊出錯：那一塊標「讀取失敗」，另外兩塊照常（不整個變空白）。"""
+        with patch.object(type(self.env['project.project']), '_dash_todo_part', side_effect=ValueError('boom')):
+            result = self._todo_news(self.sup, self.pa)
+        self.assertEqual(result['status'], 'ok')
+        self.assertEqual((result['todo']['status'], result['todo']['message']), ('error', '讀取失敗'))
+        self.assertEqual((result['events']['status'], result['docs']['status']), ('ok', 'ok'))

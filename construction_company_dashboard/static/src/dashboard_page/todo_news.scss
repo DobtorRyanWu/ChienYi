@@ -1,0 +1,56 @@
+// 「待辦與重要訊息」（2026-11-27；淞源 2026-11-26 會議記錄 2.11）：總覽第一頁與單一工程頁共用（todo_news.js／.xml）。
+// 顏色變數、燈號（.o_dash_lamp）、藥丸沿用 dashboard_page.scss 與 deadlines.scss（同一個資產包，先載入）。
+$o-dash-tn-when-width: 128px;           // 「逾期 3 天／11/28（五）」那一欄的寬度：固定，標題才對得齊
+$o-dash-tn-list-max-height: 248px;      // 清單高度上限＝大約 5 筆（超過就在卡片裡捲動，不把「各工程現況」擠到畫面外）
+$o-dash-tn-text: 14px;                  // 一筆的主要文字（比其他區塊的 13px 大一級：這一塊是老闆第一眼要看的）
+$o-dash-tn-small: 12px;
+
+.o_dash_page {
+    .o_dash_tn { display: grid; grid-template-columns: 1.35fr 1fr; gap: 10px; margin-bottom: 10px; align-items: start; }
+    .o_dash_tn_solo { grid-template-columns: 1fr; }             // 沒裝公文行事曆模組：只有待辦，佔整列
+    .o_dash_tn_scoped { margin-bottom: 0; align-items: stretch; }   // 單一工程頁：和右邊的估驗摘要同一列、等高
+    .o_dash_tn_all { padding: 0 4px; font-size: 13px; }
+
+    .o_dash_tn_list { max-height: $o-dash-tn-list-max-height; overflow-y: auto; padding: 0 6px 6px; }
+    // 重要訊息：行事曆與新收公文兩段一起捲（各自的清單不另外設高度）
+    .o_dash_tn_scroll {
+        max-height: $o-dash-tn-list-max-height; overflow-y: auto;
+        .o_dash_tn_list { max-height: none; overflow-y: visible; }
+    }
+    .o_dash_tn_row {
+        display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-top: 1px solid $o-dash-line; cursor: pointer;
+        &:first-child { border-top: none; }
+        &:hover { background: $o-dash-hover; }
+        .o_dash_lamp, .o_dash_pill { flex: none; }
+    }
+    // 第二行小字要明寫字級：後台對 small 另有設定，不寫會比第一行還大
+    .o_dash_tn_when {
+        flex: none; width: $o-dash-tn-when-width; display: flex; flex-direction: column; line-height: 1.25; font-size: $o-dash-tn-text;
+        small { color: $o-dash-mute; font-size: $o-dash-tn-small; }
+    }
+    .o_dash_tn_title {
+        flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; font-size: $o-dash-tn-text;
+        overflow-wrap: anywhere;
+        small { color: $o-dash-mute; font-size: $o-dash-tn-small; }
+    }
+    // 重要訊息裡的小標（行事曆／新收公文）與「沒有」的一行字
+    .o_dash_tn_sub {
+        padding: 6px 14px 2px; font-size: 13px; font-weight: 700;
+        small { margin-left: 8px; color: $o-dash-mute; font-size: $o-dash-tn-small; font-weight: 400; }
+    }
+    .o_dash_tn_none { padding: 6px 14px 8px; color: $o-dash-mute; font-size: 13px; }
+    // 行事曆的燈：紅＝過了還沒完成、黃＝今天、綠＝之後
+    .o_dash_tn_lamp_overdue { background: $o-dash-red; }
+    .o_dash_tn_lamp_today { background: $o-dash-amber; }
+    .o_dash_tn_lamp_later { background: $o-dash-green; }
+
+    // 單一工程頁第二列：待辦與重要訊息（佔兩份半）｜本期估驗摘要
+    .o_dash_cols_tn { grid-template-columns: 2.5fr 1fr; }
+
+    @media (max-width: $o-dash-narrow) {
+        .o_dash_tn, .o_dash_cols_tn { grid-template-columns: 1fr; }
+        // 窄螢幕：燈、日期、類型一行，標題自己一行
+        .o_dash_tn_row { flex-wrap: wrap; .o_dash_tn_title { flex-basis: 100%; } }
+        .o_dash_tn_when { width: auto; flex-direction: row; align-items: baseline; gap: 8px; }
+    }
+}
