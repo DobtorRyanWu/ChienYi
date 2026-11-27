@@ -17,7 +17,8 @@ RAW_REVISION_KEY = 'revisionId'
 
 
 class SpreadsheetSpreadsheet(models.Model):
-    _inherit = 'spreadsheet.spreadsheet'
+    _name = 'spreadsheet.spreadsheet'
+    _inherit = ['spreadsheet.spreadsheet', 'spreadsheet.workspace.company.guard']
     # 模型顯示名稱（聊天區「○○ 建立」、權限錯誤訊息會用到）
     _description = '試算表'
 

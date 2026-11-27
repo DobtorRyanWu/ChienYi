@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from . import workspace_company_guard
 from . import spreadsheet_abstract
 from . import spreadsheet_oca_revision
 from . import spreadsheet_folder

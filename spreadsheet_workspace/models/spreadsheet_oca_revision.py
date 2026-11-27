@@ -19,8 +19,10 @@ from collections import defaultdict
 from odoo import api, models
 
 # 操作列的目標是這些模型時，要對目標記錄有寫入權才能建／改／刪。
-# 沒列的（例如 spreadsheet_dashboard_oca 的 spreadsheet.dashboard）維持 OCA 原本的行為。
-PROTECTED_REVISION_MODELS = ('spreadsheet.workspace.template', 'spreadsheet.spreadsheet')
+# 系統內建的試算表儀表板（spreadsheet_dashboard_oca 的 spreadsheet.dashboard，同樣繼承 spreadsheet.abstract、
+# 走這張操作列表）2026-11-28（A3）也納入：內部帳號對它只有讀取權，原本卻能用 RPC 塞操作列改掉儀表板內容。
+# 沒列的維持 OCA 原本的行為。
+PROTECTED_REVISION_MODELS = ('spreadsheet.workspace.template', 'spreadsheet.spreadsheet', 'spreadsheet.dashboard')
 
 
 class SpreadsheetOcaRevision(models.Model):
@@ -39,6 +41,8 @@ class SpreadsheetOcaRevision(models.Model):
             if revision.model in PROTECTED_REVISION_MODELS and revision.res_id:
                 ids_by_model[revision.model].add(revision.res_id)
         for model_name, res_ids in ids_by_model.items():
+            if model_name not in self.env:    # 儀表板模組沒裝的庫：不會有那種操作列
+                continue
             self.env[model_name].browse(sorted(res_ids)).check_access('write')
 
     @api.model_create_multi

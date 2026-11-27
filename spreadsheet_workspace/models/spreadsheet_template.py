@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
-from odoo import fields, models
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
 
 # 模板分類（工程監造用；學長那套是財會分類，不照搬）
+MANAGER_GROUP_XMLID = 'spreadsheet_oca.group_manager'
+
 TEMPLATE_CATEGORIES = [
     ('payment', '估驗計價'),
     ('progress', '進度'),
@@ -22,7 +25,7 @@ class SpreadsheetWorkspaceTemplate(models.Model):
 
     _name = 'spreadsheet.workspace.template'
     _description = '試算表模板'
-    _inherit = ['spreadsheet.abstract']
+    _inherit = ['spreadsheet.abstract', 'spreadsheet.workspace.company.guard']
     _order = 'sequence, name, id'
 
     name = fields.Char(string='名稱', required=True)
@@ -43,6 +46,15 @@ class SpreadsheetWorkspaceTemplate(models.Model):
         default=lambda self: self.env.company,
         help='留空＝所有公司共用；有填則只有該公司的人看得到。',
     )
+
+    @api.constrains('company_id')
+    def _check_global_template_manager_only(self):
+        """「所有公司共用」（company_id 留空）的模板只有試算表管理員能設（A5，2026-11-28）：
+        一般使用者建立或清空公司，等於把模板丟給別家公司的人看（全域規則看不到的別人也讀得到）。sudo 不檢查。"""
+        if self.env.su or self.env.user.has_group(MANAGER_GROUP_XMLID):
+            return
+        if any(not template.company_id for template in self):
+            raise ValidationError('只有試算表管理員可以建立「所有公司共用」的模板，請選擇公司。')
 
     def action_create_spreadsheet(self):
         """從本模板建立一份新試算表並直接開啟。"""
