@@ -354,6 +354,11 @@ export class CompanyDashboardOverview extends Component {
         return this.calendarOk ? this.calendar.data.count - this.calendar.data.items.length : 0;
     }
 
+    /** 行事曆燈號滑過去的說明（燈號的級別由後端 _office_lamp_level 給：overdue／today／later） */
+    calendarLampTitle(item) {
+        return { overdue: "逾期還沒完成", today: "今天" }[item.level] || "之後";
+    }
+
     /** 第二行小字：權責人・工程・地點（有的才列） */
     calendarSubText(item) {
         return [item.responsible, item.project_name, item.location].filter(Boolean).join("・");

@@ -231,6 +231,9 @@
                         <div t-if="calendarShown" class="o_dash_card o_dash_calendar">
                             <div class="o_dash_sec_t">
                                 行事曆<small t-if="calendarOk">今天起 <t t-esc="calendar.data.days"/> 天內的待辦，共 <t t-esc="calendar.data.count"/> 件</small>
+                                <small t-if="calendarOk and calendar.data.items.length" class="o_dash_cal_legend">
+                                    <i class="o_dash_lamp o_dash_lamp_cal_overdue"/>逾期<i class="o_dash_lamp o_dash_lamp_cal_today"/>今天<i class="o_dash_lamp o_dash_lamp_cal_later"/>之後
+                                </small>
                                 <span class="o_dash_sp"/>
                                 <button t-if="calendarOk" type="button" class="btn btn-link btn-sm o_dash_open_calendar" t-on-click="openCalendar">開啟行事曆</button>
                             </div>
@@ -240,7 +243,9 @@
                             <div t-elif="!calendar.data.items.length" class="o_dash_empty">這 <t t-esc="calendar.data.days"/> 天內沒有排定的事項</div>
                             <div t-else="" class="o_dash_dl_list">
                                 <t t-foreach="calendar.data.items" t-as="item" t-key="item.id">
-                                    <div class="o_dash_dl_row o_dash_cal_row" t-att-data-event="item.id" t-on-click="() => this.openCalendarItem(item)">
+                                    <div class="o_dash_dl_row o_dash_cal_row" t-att-data-event="item.id" t-att-data-level="item.level" t-on-click="() => this.openCalendarItem(item)">
+                                        <!-- 燈號（淞源 2026-11-26）：紅＝逾期還沒完成、黃＝今天、綠＝之後 -->
+                                        <i class="o_dash_lamp" t-attf-class="o_dash_lamp_cal_{{ item.level || 'later' }}" t-att-title="calendarLampTitle(item)" aria-hidden="true"/>
                                         <span class="o_dash_dl_when">
                                             <b t-att-class="{ o_dash_bad: item.overdue }"><t t-esc="item.day_label"/><t t-if="item.is_today">　今天</t><t t-if="item.overdue">　已過期</t></b>
                                             <small t-esc="item.when"/>

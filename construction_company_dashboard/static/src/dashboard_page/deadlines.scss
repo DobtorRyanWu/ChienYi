@@ -1,5 +1,6 @@
 // 公司儀表板總覽頁：期限待辦＋近期行事曆＋每月估驗（淞源 C5、C7）。顏色變數沿用 dashboard_page.scss（同一個資產包，先載入）。
 $o-dash-lamp-size: 10px;
+$o-dash-cal-when-width: 136px;     // 行事曆列的日期欄：放得下「11/25（三）　已過期」不折行（原本 118px 會把「期」折到下一行）
 $o-dash-dl-max-height: 318px;       // 期限待辦清單的高度上限（超過就在卡片裡捲動，不把整頁撐長）
 $o-dash-mo-bar: #2a78d6;            // 每月估驗的橫條：單一數列用同一個顏色
 $o-dash-mo-bar-height: 8px;
@@ -42,8 +43,15 @@ $o-dash-mo-bar-height: 8px;
     .o_dash_dl_title { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; font-size: 13px;
         overflow-wrap: anywhere; small { color: $o-dash-mute; font-size: 12px; } }
     .o_dash_pill_muted { background: $o-dash-track; color: $o-dash-ink; }
-    // 行事曆的列沒有燈號：日期時間、類型、事項
-    .o_dash_cal_row { grid-template-columns: 118px auto 1fr; }
+    // 行事曆的列：燈號、日期時間、類型、事項。
+    // 行事曆的燈和期限待辦的燈意思不同（淞源 2026-11-26：今天要有提醒、逾期要醒目，用紅燈綠燈），另用一組 class：
+    // 紅＝逾期還沒完成、黃＝今天、綠＝之後
+    .o_dash_cal_row { grid-template-columns: auto $o-dash-cal-when-width auto 1fr; }
+    .o_dash_lamp_cal_overdue { background: $o-dash-red; }
+    .o_dash_lamp_cal_today { background: $o-dash-amber; }
+    .o_dash_lamp_cal_later { background: $o-dash-green; }
+    .o_dash_cal_legend { display: inline-flex; align-items: center; margin-left: 12px; white-space: nowrap;
+        .o_dash_lamp { margin-left: 8px; margin-right: 4px; } }
 
     // 每月估驗：月份、橫條、金額、期數
     .o_dash_mo_list { padding: 2px 12px 8px; }

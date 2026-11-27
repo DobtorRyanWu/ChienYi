@@ -57,7 +57,9 @@
         <field name="name">construction.calendar.event.list</field>
         <field name="model">construction.calendar.event</field>
         <field name="arch" type="xml">
-            <list string="行事曆事項" decoration-danger="is_overdue" decoration-muted="state != 'planned'">
+            <!-- 紅＝逾期還沒完成、黃＝今天的待辦（淞源 2026-11-26）；已完成／取消的變淡 -->
+            <list string="行事曆事項" decoration-danger="is_overdue" decoration-warning="is_today and not is_overdue"
+                  decoration-muted="state != 'planned'">
                 <field name="start"/>
                 <field name="stop" optional="hide"/>
                 <field name="event_type" widget="badge"/>
@@ -68,6 +70,7 @@
                 <field name="state" widget="badge" decoration-warning="state == 'planned'" decoration-success="state == 'done'"/>
                 <field name="company_id" optional="hide" groups="base.group_multi_company"/>
                 <field name="is_overdue" column_invisible="1"/>
+                <field name="is_today" column_invisible="1"/>
             </list>
         </field>
     </record>

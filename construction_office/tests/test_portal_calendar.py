@@ -83,6 +83,19 @@ class TestPortalCalendar(OfficeCase):
         self.assertEqual(values['range_key'], 'month')
         self.assertEqual(overdue.state, 'planned')
 
+    def test_list_groups_carry_lamp_level(self):
+        """手機行事曆頁每個日期分組帶燈號：逾期＝紅、今天＝黃、之後＝綠（和公司儀表板同一個判斷）。"""
+        self._event('燈：過期的會勘', self.sup_boss, self.now - timedelta(days=2), self.p1)
+        self._event('燈：今天的會議', self.sup_boss, self.now, self.p1)
+        self._event('燈：三天後的會議', self.sup_boss, self.now + timedelta(days=3), self.p1)
+        values, html = self._drive(self.sup_boss, self.ctrl.calendar)
+        levels = {row['event'].name: group['level'] for group in values['groups'] for row in group['rows']
+                  if row['event'].name.startswith('燈：')}
+        self.assertEqual(levels, {'燈：過期的會勘': 'overdue', '燈：今天的會議': 'today', '燈：三天後的會議': 'later'})
+        for level in ('overdue', 'today', 'later'):
+            self.assertIn('data-level="%s"' % level, html)
+        self.assertIn('var(--wb-warn)', html, '今天的分組用黃燈')
+
     def test_field_user_sees_own_and_member_project_events_without_manage_buttons(self):
         mine = self._event('我負責的', self.sup_field, self.now + timedelta(days=1))
         on_p1 = self._event('工程一的事', self.sup_boss, self.now + timedelta(days=1), self.p1)

@@ -60,9 +60,18 @@
                         </div>
                     </t>
 
+                    <!-- 燈號說明（淞源 2026-11-26：今天的要有提醒、逾期的要醒目，用紅燈綠燈） -->
+                    <div t-if="groups" class="cy-task-sub" style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                        <span><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; background: var(--wb-red);"/>逾期</span>
+                        <span><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; background: var(--wb-warn);"/>今天</span>
+                        <span><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; background: var(--wb-green);"/>之後</span>
+                    </div>
+
                     <t t-foreach="groups" t-as="group">
-                        <div class="cy-section-title" t-attf-style="#{group['overdue'] and 'color: var(--wb-red);' or ''}">
-                            <span><i t-if="group['overdue']" class="fa fa-exclamation-triangle" style="margin-right: 4px;"/><t t-esc="group['label']"/></span>
+                        <t t-set="lamp_color" t-value="{'overdue': 'var(--wb-red)', 'today': 'var(--wb-warn)'}.get(group['level'], 'var(--wb-green)')"/>
+                        <div class="cy-section-title" t-att-data-level="group['level']"
+                             t-attf-style="#{group['level'] == 'overdue' and 'color: var(--wb-red);' or (group['level'] == 'today' and 'color: var(--wb-warn); font-weight: 700;' or '')}">
+                            <span><span t-attf-style="display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; background: #{lamp_color};"/><i t-if="group['overdue']" class="fa fa-exclamation-triangle" style="margin-right: 4px;"/><t t-esc="group['label']"/></span>
                         </div>
                         <t t-foreach="group['rows']" t-as="row">
                             <t t-set="event" t-value="row['event']"/>

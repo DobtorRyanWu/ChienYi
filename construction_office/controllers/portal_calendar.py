@@ -137,7 +137,9 @@ class ConstructionCalendarPortal(http.Controller):
             if not groups or groups[-1]['key'] != key:
                 label = key if overdue else '%s（%s）%s' % (
                     key, WEEKDAY_LABELS[row['day'].weekday()], '　今天' if row['day'] == today_local else '')
-                groups.append({'key': key, 'label': label, 'overdue': overdue, 'rows': []})
+                # level＝燈號（紅：逾期、黃：今天、綠：之後），和公司儀表板的行事曆列同一個判斷
+                groups.append({'key': key, 'label': label, 'overdue': overdue, 'rows': [],
+                               'level': Event._office_lamp_level(row['day'], today_local)})
             groups[-1]['rows'].append(row)
         tone, text = MESSAGES.get(kw.get('message') or kw.get('error') or '', (False, False))
         values = {

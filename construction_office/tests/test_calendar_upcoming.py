@@ -93,6 +93,25 @@ class TestCalendarUpcoming(OfficeCase):
         everything = self.Event.search(self.Event._office_upcoming_domain(None) + [('id', 'in', events.ids)])
         self.assertEqual(everything, overdue | today | last_minute | just_outside)
 
+    # ── 燈號（淞源 2026-11-26：今天的要有提醒、逾期的要醒目，用紅燈綠燈）────────────
+    @freeze_time('2026-11-04 16:30:00')      # 台灣 11-05 00:30：UTC 日期還在 11-04
+    def test_lamp_level_overdue_today_later(self):
+        """紅＝日期已過還沒完成、黃＝今天、綠＝之後；「今天」照台灣日期；已完成的不亮燈也不算今天的待辦。"""
+        yesterday = self._event('燈：台灣昨天', utc(2026, 11, 4, 9, 0), utc(2026, 11, 4, 10, 0))
+        today = self._event('燈：台灣今天', utc(2026, 11, 4, 18, 0), utc(2026, 11, 4, 19, 0))
+        tomorrow = self._event('燈：台灣明天', utc(2026, 11, 5, 18, 0), utc(2026, 11, 5, 19, 0))
+        done_today = self._event('燈：今天已完成', utc(2026, 11, 4, 18, 0), utc(2026, 11, 4, 19, 0), state='done')
+        events = yesterday | today | tomorrow | done_today
+        _data, mine = self._upcoming(self.staff, events, limit=200)
+        self.assertEqual({item['id']: item['level'] for item in mine},
+                         {yesterday.id: 'overdue', today.id: 'today', tomorrow.id: 'later'})
+        # 後台清單用的旗標：只有「待辦而且台灣日期是今天」才是 True
+        self.assertEqual(events.mapped('is_today'), [False, True, False, False])
+        # 判斷本身：只看台灣日期，和時間無關
+        day = datetime(2026, 11, 5).date()
+        self.assertEqual([self.Event._office_lamp_level(datetime(2026, 11, d).date(), day) for d in (4, 5, 6)],
+                         ['overdue', 'today', 'later'])
+
     @freeze_time('2026-11-04 16:30:00')      # 台灣 11-05 00:30：UTC 日期還在 11-04
     def test_today_is_taiwan_date_just_after_midnight(self):
         yesterday = self._event('台灣昨天', utc(2026, 11, 4, 9, 0), utc(2026, 11, 4, 10, 0))

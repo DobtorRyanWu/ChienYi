@@ -41,6 +41,11 @@ STATE_SELECTION = [
 DEFAULT_DURATION_HOURS = 1          # 沒填結束時間時預設的長度
 UPCOMING_DAYS = 7                   # 「近期」＝今天起幾天內（公司儀表板的行事曆區塊；同手機頁的「7 天內」）
 UPCOMING_LIMIT = 20                 # 近期清單最多列幾件（件數另外給全部）
+# 待辦事項的燈號（淞源 2026-11-26：今天的要有提醒、逾期的要醒目，用紅燈綠燈）。
+# 公司儀表板的行事曆列與手機行事曆頁共用 _office_lamp_level，兩邊不各寫一份
+LAMP_OVERDUE = 'overdue'            # 紅：日期已過、還沒完成
+LAMP_TODAY = 'today'                # 黃：今天
+LAMP_LATER = 'later'                # 綠：之後
 TIME_FORMAT = '%H:%M'
 DAY_LABEL_FORMAT = '%m/%d'
 WEEKDAY_LABELS = ('一', '二', '三', '四', '五', '六', '日')
@@ -94,8 +99,18 @@ class ConstructionCalendarEvent(models.Model):
     is_overdue = fields.Boolean(
         string='已過期未完成', compute='_compute_is_overdue', search='_search_is_overdue',
         help='待辦而且結束時間已過（不儲存：每次讀都以現在計算）')
+    is_today = fields.Boolean(
+        string='今天的待辦', compute='_compute_is_today',
+        help='待辦而且開始日期（台灣日期）是今天（不儲存；後台清單用它把今天的列標成黃色）')
 
-    # ── 計算 ──────────────────────────────────────────────────────────────
+    # ── 計算 ────────────────────────────────────────────────────────────
+    @api.depends('start', 'state')
+    def _compute_is_today(self):
+        today = local_today()
+        for event in self:
+            event.is_today = bool(event.state == STATE_PLANNED and event.start
+                                  and utc_to_local(event.start).date() == today)
+
     @api.depends('stop', 'state')
     def _compute_is_overdue(self):
         now = fields.Datetime.now()
@@ -169,12 +184,21 @@ class ConstructionCalendarEvent(models.Model):
         return domain
 
     @api.model
+    def _office_lamp_level(self, day, today=None):
+        """待辦事項的燈號：day＝事項的台灣日期。日期已過＝紅（LAMP_OVERDUE）、今天＝黃、之後＝綠。
+        只給待辦事項用：已完成、取消的不在清單上，不亮燈。"""
+        today = today or local_today()
+        if day < today:
+            return LAMP_OVERDUE
+        return LAMP_TODAY if day == today else LAMP_LATER
+
+    @api.model
     def _office_upcoming(self, days=UPCOMING_DAYS, limit=UPCOMING_LIMIT):
         """近期的待辦事項（以呼叫者自己的權限讀），由早到晚。
 
         回傳 {'today', 'days', 'count'（不受 limit 影響）, 'items': [{'id', 'name', 'event_type', 'type_label',
-              'day'（ISO）, 'day_label'（11/14（五））, 'when', 'is_today', 'overdue', 'responsible', 'project_name',
-              'location'}]}
+              'day'（ISO）, 'day_label'（11/14（五））, 'when', 'is_today', 'overdue', 'level'（燈號，見
+              _office_lamp_level）, 'responsible', 'project_name', 'location'}]}
         """
         today = local_today()
         domain = self._office_upcoming_domain(days)
@@ -200,6 +224,7 @@ class ConstructionCalendarEvent(models.Model):
                 'when': when,
                 'is_today': day == today,
                 'overdue': day < today,
+                'level': self._office_lamp_level(day, today),
                 'responsible': user_names.get(responsible_id, ''),
                 'project_name': project_names.get(project_id, ''),
                 'location': event.location or '',
