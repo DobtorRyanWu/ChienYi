@@ -39,6 +39,7 @@ $o-dash-tab-underline: 3px;
 $o-dash-days-number: 30px;
 $o-dash-days-number-narrow: 26px;
 $o-dash-days-cell-min-width: 78px;
+$o-dash-card-label: 12px;                   // 手機卡片版每一格上方的欄位名稱
 
 // 頁面根節點照核心 view 的結構：.o_action（直式 flex、填滿動作區）> ControlPanel + .o_content（自己捲動）。
 // 少了這層，.o_content 會撐開到動作區外面而動作區 overflow hidden → 整頁不能上下捲（使用者 11-08 回報）
@@ -362,4 +363,22 @@ $o-dash-days-cell-min-width: 78px;
 // 手機寬度：三張大卡上下排
 @media (max-width: $o-dash-phone) {
     .o_dash_page .o_dash_kpis_big { grid-template-columns: 1fr; }
+    // 各工程現況：桌機是 8 欄的橫表（最小寬度 1260px），手機上只能左右滑、一眼看不到一整列。
+    // 手機寬度改成一個工程一張卡：名稱與進度各佔一列，其餘四格兩兩並排、格子上方帶欄位名稱（data-label），
+    // 最近一期估驗佔一列；小 S 曲線不放（點進單一工程頁看）。老闆 2026-11-25：「這個東西你在手機上怎麼看」
+    .o_dash_page, .o_dash_page.o_dash_overview {
+        .o_dash_tbl_wrap { overflow-x: visible; }
+        .o_dash_tbl { min-width: 0; padding: 0 6px 6px; }
+        .o_dash_tr_head { display: none; }
+        .o_dash_tr.o_dash_tr_p {
+            grid-template-columns: 1fr 1fr; gap: 10px 14px; align-items: start; min-height: 0;
+            padding: 12px; margin-top: 8px; border: 1px solid $o-dash-line; border-radius: $o-dash-radius;
+            > .o_dash_pn, > .o_dash_bars, > .o_dash_est { grid-column: 1 / -1; }
+            > .o_dash_scurve_wrap { display: none; }
+            > [data-label]::before {
+                content: attr(data-label); display: block; margin-bottom: 2px;
+                font-size: $o-dash-card-label; font-weight: 400; color: $o-dash-mute;
+            }
+        }
+    }
 }

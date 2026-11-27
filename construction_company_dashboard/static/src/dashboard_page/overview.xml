@@ -151,28 +151,28 @@
                                                 <span t-else="" class="o_dash_mute">—</span>
                                             </div>
                                             <!-- 今日日誌 -->
-                                            <div>
+                                            <div data-label="今日日誌">
                                                 <span t-if="!row.log.ok" class="o_dash_bad" t-esc="row.log.message"/>
                                                 <span t-else="" class="o_dash_pill" t-att-class="'o_dash_pill_' + row.log.pill" t-att-title="row.log.label" t-esc="row.log.shortLabel"/>
                                             </div>
                                             <!-- 今日照片 -->
-                                            <div class="o_dash_mute">
+                                            <div class="o_dash_mute" data-label="今日照片">
                                                 <span t-if="!row.photos.ok" class="o_dash_bad" t-esc="row.photos.message"/>
                                                 <t t-elif="!row.photos.count">今日無照片</t>
                                                 <t t-else="">今日 <b class="o_dash_ink" t-esc="row.photos.count"/> 張</t>
                                             </div>
                                             <!-- 待改缺失 -->
-                                            <div class="o_dash_num">
+                                            <div class="o_dash_num" data-label="待改缺失">
                                                 <span t-if="!row.defects.ok" class="o_dash_bad o_dash_small" t-esc="row.defects.message"/>
                                                 <t t-else=""><t t-esc="row.defects.open"/><small t-if="row.defects.overdue">逾期 <t t-esc="row.defects.overdue"/></small><small t-else="" class="o_dash_mute">無逾期</small></t>
                                             </div>
                                             <!-- 檢驗待補 -->
-                                            <div class="o_dash_num">
+                                            <div class="o_dash_num" data-label="檢驗待補">
                                                 <span t-if="!row.tests.ok" class="o_dash_bad o_dash_small" t-esc="row.tests.message"/>
                                                 <t t-else="" t-esc="row.tests.count"/>
                                             </div>
                                             <!-- 最近一期估驗 -->
-                                            <div class="o_dash_est">
+                                            <div class="o_dash_est" data-label="最近一期估驗">
                                                 <span t-if="!row.estimate.ok" class="o_dash_bad o_dash_small" t-esc="row.estimate.message"/>
                                                 <t t-elif="!row.estimate.latest"><span class="o_dash_mute">尚無估驗</span></t>
                                                 <t t-else="">
