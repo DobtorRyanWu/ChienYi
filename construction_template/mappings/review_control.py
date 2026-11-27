@@ -45,6 +45,18 @@ def _mark(value):
     return YES if value else ''
 
 
+# 審查結果欄（final_review_result）怎麼印。淞源 2026-11-26：條件式通過不要印成叉。
+# 使用者 2026-11-27 選「△」（那一欄很窄，放不下「條件式通過」五個字）。樣板上的說明只寫「是ˇ、否X」，
+# △ 的意思要靠看表的人知道；要在樣板加說明得重新上傳樣板。
+CONDITIONAL = '△'
+RESULT_MARKS = {'pass': YES, 'conditional': CONDITIONAL, 'fail': NO}
+
+
+def _result_mark(result):
+    """合格 ˇ、條件式通過 △、不合格 X；還沒審（沒有值）留白——修前不是合格的一律印 X，連還沒審的也是。"""
+    return RESULT_MARKS.get(result, '')
+
+
 def _item(app, seq):
     """seq：列出順序（1 起）。送審單沒填編號時「項次」印流水號。
 
@@ -70,8 +82,9 @@ def _item(app, seq):
         'finalReviewDate': roc_date(app.final_review_date),
         'factoryInspectionDate': roc_date(app.factory_inspection_date),
         'doneDate': roc_date(app.done_date),
-        # 原系統這欄是打勾不是文字：finalReviewResult ? 'ˇ' : 'X'
-        'finalReviewResult': _flag(app.final_review_result == 'pass'),
+        # 原系統這欄是打勾不是文字（finalReviewResult ? 'ˇ' : 'X'，只有通過與否兩種）；
+        # 我們的審查結果有三種，條件式通過另外印 △、還沒審留白（_result_mark）
+        'finalReviewResult': _result_mark(app.final_review_result),
         'archiveNumber': app.archive_number or '',
         'note': app.archive_note or '',
     }

@@ -381,6 +381,18 @@ class TestControlMappings(TransactionCase):
         self.assertEqual(item['no'], '3')
         self.assertEqual(item['name'], '混凝土取樣(210)')
 
+    def test_review_control_final_result_marks(self):
+        """送審管制總表「審查結果」：合格 ˇ、條件式通過 △、不合格 X、還沒審留白。
+        淞源 2026-11-26：條件式通過不要印成叉（修前：不是合格的一律印 X，連還沒審的也是）"""
+        from ..mappings import review_control
+        App = self.env['supervision.review.application']
+        marks = {result: review_control._item(App.new({'name': '材料', 'final_review_result': result}), 1)[
+            'finalReviewResult'] for result in ('pass', 'conditional', 'fail', False)}
+        self.assertEqual(marks, {'pass': 'ˇ', 'conditional': '△', 'fail': 'X', False: ''})
+        # 是／否欄（需試驗、需廠驗）照舊：是 ˇ、否 X
+        yes_no = review_control._item(App.new({'name': '材料', 'is_test': True, 'is_factory_inspection': False}), 1)
+        self.assertEqual((yes_no['isTest'], yes_no['isFactoryInspection']), ('ˇ', 'X'))
+
 
 
 @tagged('post_install', '-at_install', 'construction_template')
