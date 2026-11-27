@@ -177,7 +177,12 @@
                                                 <t t-elif="!row.estimate.latest"><span class="o_dash_mute">尚無估驗</span></t>
                                                 <t t-else="">
                                                     <b>第 <t t-esc="row.estimate.latest.no"/> 期</b>
-                                                    <span class="o_dash_pill" t-att-class="'o_dash_pill_' + row.estimate.latest.pill" t-esc="row.estimate.latest.stateLabel"/><br/>
+                                                    <span class="o_dash_pill" t-att-class="'o_dash_pill_' + row.estimate.latest.pill" t-esc="row.estimate.latest.stateLabel"/>
+                                                    <!-- 超量紅燈（老闆 2026-11-18：超估不擋，亮紅燈讓現場注意）；數字＝估驗單上方那行紅字 -->
+                                                    <span t-if="row.estimate.latest.overCount" class="o_dash_est_over"
+                                                          t-att-title="'最近一期估驗有 ' + row.estimate.latest.overCount + ' 個工項超過可估驗數量或契約數量（不擋存檔，請現場確認）'">
+                                                        <i class="o_dash_lamp o_dash_lamp_overdue" aria-hidden="true"/>超量 <t t-esc="row.estimate.latest.overCount"/> 項
+                                                    </span><br/>
                                                     <span class="o_dash_mute"><t t-esc="row.symbol"/> <t t-esc="formatAmount(row.estimate.latest.amount)"/>　累計 <t t-esc="formatAmount(row.estimate.cum)"/></span>
                                                 </t>
                                             </div>

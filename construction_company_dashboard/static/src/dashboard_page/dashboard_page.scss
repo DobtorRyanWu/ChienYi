@@ -209,6 +209,8 @@ $o-dash-days-cell-min-width: 78px;
     .o_dash_pill_bad { color: $o-dash-red; background: $o-dash-red-soft; }
     .o_dash_num { font-size: 18px; font-weight: 700; small { font-size: 11px; font-weight: 600; color: $o-dash-red; margin-left: 3px; } small.o_dash_mute { color: $o-dash-mute; font-weight: 400; } }
     .o_dash_est b { font-size: 14px; margin-right: 4px; }
+    // 最近一期估驗有工項超量（老闆 2026-11-18：超估不擋，亮紅燈）。燈用期限待辦那顆紅燈（deadlines.scss 的 .o_dash_lamp）
+    .o_dash_est_over { display: inline-flex; align-items: center; margin-left: 6px; color: $o-dash-red; font-weight: 700; font-size: 13px; white-space: nowrap; }
 
     // 總覽頁的「各工程現況」字放大（單一工程頁、統計圖表、標案地圖共用 .o_dash_page，不跟著變）
     &.o_dash_overview {

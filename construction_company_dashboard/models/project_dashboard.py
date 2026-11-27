@@ -258,6 +258,10 @@ class ProjectProject(models.Model):
     dash_latest_estimate_id = fields.Many2one(
         'payment.estimate', string='最近一期估驗', compute='_compute_dash_indicators', compute_sudo=False,
         help='草稿以外期數最大的一期（合約 §0b-17）')
+    dash_latest_estimate_over_count = fields.Integer(
+        string='最近一期估驗超量項數', compute='_compute_dash_indicators', compute_sudo=False,
+        help='最近一期估驗裡，累計估驗數量超過可估驗數量或契約數量的工項數（老闆 2026-11-18：超估不擋，亮紅燈）。'
+             '算超量要讀施工日誌累計；看的人讀不到時是 0（不亮燈）')
     dash_estimate_cum_amount = fields.Monetary(
         string='累計估驗金額', currency_field='currency_id', compute='_compute_dash_indicators',
         compute_sudo=False, help='草稿以外各期的本次估驗總金額加總（合約 §0b-14，比照舊系統「總計估驗金額」）')
@@ -299,8 +303,8 @@ class ProjectProject(models.Model):
         if group == 'test':
             return {'dash_pending_test_count': 0}
         if group == 'estimate':
-            return {'dash_latest_estimate_id': False, 'dash_estimate_cum_amount': 0.0,
-                    'dash_estimate_month_amount': 0.0}
+            return {'dash_latest_estimate_id': False, 'dash_latest_estimate_over_count': 0,
+                    'dash_estimate_cum_amount': 0.0, 'dash_estimate_month_amount': 0.0}
         if group == 'progress':
             return {'dash_progress_planned': 0.0, 'dash_progress_actual': 0.0, 'dash_progress_variance': 0.0,
                     'dash_has_schedule': False, 'dash_progress_svg': False}
@@ -463,9 +467,26 @@ class ProjectProject(models.Model):
                                                              ('state', 'not in', ESTIMATE_EXCLUDED_STATES)],
                                                             order=ESTIMATE_LATEST_ORDER):
             latest.setdefault(estimate.project_id.id, estimate.id)
+        over = self._dash_estimate_over_counts(self.env['payment.estimate'].browse(list(latest.values())))
         return {p.id: {'dash_latest_estimate_id': latest.get(p.id, False),
+                       'dash_latest_estimate_over_count': over.get(latest.get(p.id), 0),
                        'dash_estimate_cum_amount': cum[p.id], 'dash_estimate_month_amount': month[p.id]}
                 for p in self}
+
+    @api.model
+    def _dash_estimate_over_counts(self, estimates):
+        """{估驗 id: 超量的工項數}（老闆 2026-11-18：超估不擋，亮紅燈讓現場注意）。
+
+        判斷用估驗單自己的 over_qty_line_count（construction_payment；和表單上那行紅字同一個數字）。
+        算它要讀施工日誌累計與契約工項：看的人讀不到時那一張當 0（不亮燈），不讓整個估驗群組變成「無權限」
+        ——估驗本身他讀得到，期數與金額要照常顯示。"""
+        counts = {}
+        for estimate in estimates:
+            try:
+                counts[estimate.id] = estimate.over_qty_line_count
+            except AccessError:
+                counts[estimate.id] = 0
+        return counts
 
     def _dash_progress_on(self, today):
         """某一天的累計進度：回 (圖表資料, 那天的值)；沒有啟用過的進度表時值是 None。

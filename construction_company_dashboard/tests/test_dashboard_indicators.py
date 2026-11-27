@@ -408,6 +408,28 @@ class TestDashboardIndicators(DashIndicatorCase):
         self.assertAlmostEqual(pa.dash_estimate_month_amount, est['nov3'].subtotal)
 
     @freeze_time(FROZEN_NOW)
+    def test_latest_estimate_over_count(self):
+        """最近一期估驗的超量項數（老闆 2026-11-18：超估不擋，亮紅燈）：和估驗單自己的 over_qty_line_count
+        同一個數字；沒有估驗的工程是 0；看的人讀不到施工日誌而算不出來時也是 0，估驗的期數與金額照常顯示。"""
+        from unittest.mock import patch
+
+        from odoo.exceptions import AccessError
+        nov3 = self.est['nov3']
+        pa = self._as(self.sup, self.pa)
+        self.assertEqual(pa.dash_latest_estimate_id, nov3, '前提：最近一期是 11-03 那一張')
+        # 那一張唯一的明細本次估 1、沒有已確認的施工日誌可估 → 超量 1 項
+        self.assertEqual(nov3.over_qty_line_count, 1, '前提：這一期有 1 項超量')
+        self.assertEqual(pa.dash_latest_estimate_over_count, 1)
+        self.assertEqual(self._as(self.sup, self.pb).dash_latest_estimate_over_count, 0, '沒有估驗的工程')
+        with patch.object(type(self.env['payment.estimate']), '_over_qty_lines',
+                          side_effect=AccessError('讀不到施工日誌')):
+            self.env.invalidate_all()
+            pa = self._as(self.sup, self.pa)
+            self.assertEqual(pa.dash_latest_estimate_over_count, 0, '算不出來＝不亮燈')
+            self.assertEqual(pa.dash_latest_estimate_id, nov3, '估驗本身照常顯示')
+            self.assertNotIn('estimate', pa.dash_denied_keys or '')
+
+    @freeze_time(FROZEN_NOW)
     def test_latest_estimate_excludes_draft_both_ways(self):
         """最近一期排除草稿（合約 §0b-17）：11/04 是草稿 → 11/03；提出（待核定）後 → 11/04。卡片、單一工程頁同一份。"""
         est = self.est

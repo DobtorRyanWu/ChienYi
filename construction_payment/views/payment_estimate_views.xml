@@ -79,6 +79,12 @@
                            statusbar_visible="draft,pending_approval,approved,archived"/>
                 </header>
                 <sheet>
+                    <!-- 超量提醒（老闆 2026-11-18：超估不擋，亮紅燈讓現場注意）：有超量的明細才出現，改數量會跟著變 -->
+                    <field name="over_qty_line_count" invisible="1"/>
+                    <div class="alert alert-danger o_estimate_over_qty" role="alert" invisible="over_qty_line_count == 0">
+                        <i class="fa fa-exclamation-triangle me-1" title="超量"/>
+                        <field name="over_qty_note" nolabel="1" readonly="1"/>
+                    </div>
                     <div class="oe_title">
                         <h1>
                             <field name="name" placeholder="（自動產生）"/>

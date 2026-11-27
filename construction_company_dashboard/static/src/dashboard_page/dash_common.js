@@ -44,6 +44,7 @@ export const ROW_SPECIFICATION = {
     dash_overdue_defect_count: {},
     dash_pending_test_count: {},
     dash_latest_estimate_id: { fields: { display_name: {}, estimate_no: {}, state: {}, subtotal: {} } },
+    dash_latest_estimate_over_count: {},
     dash_estimate_cum_amount: {},
     dash_estimate_month_amount: {},
     dash_progress_planned: {},
@@ -205,6 +206,8 @@ export function shapeRow(record, labels) {
                       stateLabel: estimateLabels[latest.state] || latest.state || "",
                       pill: ESTIMATE_PILL[latest.state] || "muted",
                       amount: latest.subtotal || 0,
+                      // 超量的工項數（0＝沒有，或看的人讀不到施工日誌而算不出來）：有值時亮紅燈
+                      overCount: record.dash_latest_estimate_over_count || 0,
                   }
                 : null,
             cum: record.dash_estimate_cum_amount || 0,

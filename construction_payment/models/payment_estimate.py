@@ -10,6 +10,9 @@ from odoo.addons.construction_daily_log.models.project_task import (
     CONFIRMED_SHEET_STATES,
 )
 
+# 估驗單上方的超量提醒（%d＝幾項、%s＝工項編號）。只提醒，不擋存檔也不擋核定
+OVER_QTY_NOTE = '有 %d 個工項超過可估驗數量或契約數量：%s。系統不會擋，請確認數量。'
+
 
 class PaymentEstimate(models.Model):
     """
@@ -411,17 +414,43 @@ class PaymentEstimate(models.Model):
         """本次估驗後的累計超過可估驗數量（施工日誌累計）或契約數量的明細"""
         return self.mapped('line_ids').filtered('is_over_qty')
 
+    # 超量提醒（老闆 2026-11-18：「不綁系統，只做防呆」「有這個狀況就亮紅燈，現場自己要注意」）。
+    # 不擋存檔、不擋核定；表單上方一行紅字與公司儀表板「最近一期估驗」的紅燈都讀這兩個欄位。
+    over_qty_line_count = fields.Integer(
+        '超量項數', compute='_compute_over_qty_summary',
+        help='本次估驗後的累計超過可估驗數量（施工日誌累計）或契約數量的明細有幾項（非儲存）')
+    over_qty_note = fields.Char(
+        '超量提醒', compute='_compute_over_qty_summary',
+        help='超量的是哪幾項（工項編號）；沒有超量是空的（非儲存）')
+
+    @api.depends('line_ids.is_over_qty')
+    def _compute_over_qty_summary(self):
+        for estimate in self:
+            over = estimate._over_qty_lines()
+            estimate.over_qty_line_count = len(over)
+            estimate.over_qty_note = (
+                OVER_QTY_NOTE % (len(over), '、'.join(estimate._over_qty_item_nos(over))) if over else False)
+
+    @api.model
+    def _over_qty_item_nos(self, lines):
+        """超量明細的工項編號（照明細順序、不重複）；沒有編號的用名稱。核定確認視窗與表單提醒共用。"""
+        nos = []
+        # 表單上還沒存檔的明細，id 是 NewId（彼此不能比大小）：排序一律用原紀錄的 id，沒有的當 0，
+        # 同分的維持原本的順序（修前直接比 id，表單一改數量就 TypeError）
+        ordered = lines.sorted(lambda l: (l.estimate_id._origin.id or 0, l.sequence, l._origin.id or 0))
+        for line in ordered:
+            no = line.item_no or line.task_id.display_item_no or line.description or '?'
+            if no not in nos:
+                nos.append(no)
+        return nos
+
     def action_approve_with_check(self):
         """畫面上的「核定」按鈕。有超量的明細就先跳確認並列出工項編號，按確定才核定；
         沒有就直接核定。系統內部（匯入步驟 14）直接呼叫 action_approve，不經這裡。"""
         over = self._over_qty_lines()
         if not over:
             return self.action_approve()
-        nos = []
-        for line in over.sorted(lambda l: (l.estimate_id.id, l.sequence, l.id)):
-            no = line.item_no or line.task_id.display_item_no or line.description or '?'
-            if no not in nos:
-                nos.append(no)
+        nos = self._over_qty_item_nos(over)
         wiz = self.env['payment.estimate.approve.confirm'].create({
             'estimate_ids': [(6, 0, self.ids)],
             'message': '以下項目超過可估驗數量／契約數量：%s，確定核定？' % '、'.join(nos),
