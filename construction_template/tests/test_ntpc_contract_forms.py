@@ -112,3 +112,10 @@ class TestNtpcContractForms(TransactionCase):
         # 還沒編號（預設 '/'）印空白；沒有送審日期印回手填提示
         self.assertEqual(ctx['no'], '')
         self.assertIn('年', ctx['submitDate'])
+        # 送審日期印實際送審日期（review_date），不是審查日期（final_review_date）；沒有實際日才印預定日
+        app.write({'expected_review_date': date(2026, 10, 20), 'review_date': date(2026, 10, 22),
+                   'final_review_date': date(2026, 10, 30)})
+        build = template_render.get_mapping('material_review_record').build_context
+        self.assertEqual(build(app)['submitDate'], '115年10月22日')
+        app.write({'review_date': False})
+        self.assertEqual(build(app)['submitDate'], '115年10月20日')

@@ -68,15 +68,21 @@ class SupervisionReviewApplication(models.Model):
         help='舊系統欄位: number')
 
     # === 送審日期 (舊系統欄位) ===
+    # 🔴 兩個日期欄位的名稱容易看反，一律以舊系統（EAGLE）為準——舊資料照欄位名搬進來，管制表樣板也照這個意思印：
+    #      review_date（舊 reviewDate）            ＝實際送審日期（管制表「實際送審日期」欄）
+    #      final_review_date（舊 finalReviewDate） ＝審查日期（管制表「審查日期」欄，定義在下面「審查」那一段）
+    #    2026-01～2026-11-27 這兩個欄位的標籤是對調的（final_review_date 標成「送審-實際日期」），
+    #    延遲天數、逾期、期限待辦也跟著看錯欄位。2026-11-27 使用者決定只改回標籤、資料不搬：
+    #    那段期間在後台照舊標籤填的記錄，兩個日期會是反的。
     expected_review_date = fields.Date(
         string='送審-預定日期',
         tracking=True,
         help='舊系統欄位: expectedReviewDate')
 
-    final_review_date = fields.Date(
+    review_date = fields.Date(
         string='送審-實際日期',
         tracking=True,
-        help='舊系統欄位: finalReviewDate')
+        help='舊系統欄位: reviewDate（實際送審日期；管制表印在「實際送審日期」欄）')
 
     review_delay_days = fields.Integer(
         string='送審延遲天數',
@@ -84,11 +90,11 @@ class SupervisionReviewApplication(models.Model):
         store=True,
         help='實際送審日期與預定日期的差異天數，正數表示延遲')
 
-    @api.depends('expected_review_date', 'final_review_date')
+    @api.depends('expected_review_date', 'review_date')
     def _compute_review_delay_days(self):
         for record in self:
-            if record.expected_review_date and record.final_review_date:
-                delta = record.final_review_date - record.expected_review_date
+            if record.expected_review_date and record.review_date:
+                delta = record.review_date - record.expected_review_date
                 record.review_delay_days = delta.days
             else:
                 record.review_delay_days = 0
@@ -106,13 +112,13 @@ class SupervisionReviewApplication(models.Model):
         compute='_compute_is_overdue',
         help='今天減送審預定日期；沒逾期是 0')
 
-    @api.depends('expected_review_date', 'final_review_date', 'state')
+    @api.depends('expected_review_date', 'review_date', 'state')
     def _compute_is_overdue(self):
         today = fields.Date.context_today(self)
         for record in self:
             overdue = bool(
                 record.expected_review_date
-                and not record.final_review_date
+                and not record.review_date
                 and record.state == 'draft'
                 and record.expected_review_date < today)
             record.is_overdue = overdue
@@ -126,12 +132,12 @@ class SupervisionReviewApplication(models.Model):
         if (operator == '=') == bool(value):
             return [('expected_review_date', '!=', False),
                     ('expected_review_date', '<', today),
-                    ('final_review_date', '=', False),
+                    ('review_date', '=', False),
                     ('state', '=', 'draft')]
         return ['|', '|', '|',
                 ('expected_review_date', '=', False),
                 ('expected_review_date', '>=', today),
-                ('final_review_date', '!=', False),
+                ('review_date', '!=', False),
                 ('state', '!=', 'draft')]
 
     # === 送審資料 (舊系統欄位) ===
@@ -191,10 +197,10 @@ class SupervisionReviewApplication(models.Model):
             record.review_materials_summary = ', '.join(materials) if materials else '-'
 
     # === 審查 (舊系統欄位) ===
-    review_date = fields.Date(
+    final_review_date = fields.Date(
         string='審查日期',
         tracking=True,
-        help='舊系統欄位: reviewDate')
+        help='舊系統欄位: finalReviewDate（審查結果的日期；管制表印在「審查日期」欄）')
 
     final_review_result = fields.Selection([
         ('pass', '合格'),
@@ -293,7 +299,7 @@ class SupervisionReviewApplication(models.Model):
         要改只需改這個方法。
         """
         self.ensure_one()
-        date = self.final_review_date or self.expected_review_date
+        date = self.review_date or self.expected_review_date
         parts = [date.strftime('%Y%m%d') if date else '', (self.name or '').strip()]
         return ' '.join(p for p in parts if p) or f'送審 {self.id}'
 

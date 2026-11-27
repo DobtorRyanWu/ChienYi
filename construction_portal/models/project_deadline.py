@@ -49,10 +49,11 @@ DEADLINE_SOURCES = (
      'project_field': 'project_id', 'date_field': 'deadline_date',
      'open_domain': [('first_submit_date', '=', False)], 'user_field': None, 'title_fields': ('name',)},
     # 材料設備送審（淞源 2026-11-26：每份文件什麼時候要送、實際什麼時候送、有沒有逾期）：期限＝送審預定日期；
-    # 還沒辦完＝還沒填送審實際日期、狀態還是編輯中（和 supervision.review.application.is_overdue 同一個條件）
+    # 還沒辦完＝還沒填送審實際日期、狀態還是編輯中（和 supervision.review.application.is_overdue 同一個條件）。
+    # 送審實際日期是 review_date（舊系統 reviewDate）；final_review_date 是審查日期，不是這個
     {'key': 'review_application', 'model': 'supervision.review.application', 'label': '材料送審',
      'project_field': 'project_id', 'date_field': 'expected_review_date',
-     'open_domain': [('final_review_date', '=', False), ('state', '=', 'draft')], 'user_field': None,
+     'open_domain': [('review_date', '=', False), ('state', '=', 'draft')], 'user_field': None,
      'title_fields': ('name',)},
     {'key': 'document', 'model': 'supervision.document', 'label': '應交文件',
      'project_field': 'project_id', 'date_field': 'due_date',

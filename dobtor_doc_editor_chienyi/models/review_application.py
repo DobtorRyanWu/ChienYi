@@ -58,8 +58,10 @@ class SupervisionReviewApplication(models.Model):
             'quantity': self.number or '',
             'expected_date': self.expected_review_date.strftime('%Y-%m-%d')
                 if self.expected_review_date else '',
-            'final_date': self.final_review_date.strftime('%Y-%m-%d')
-                if self.final_review_date else '',
+            # 範本上 final_date 那一格的標題是「實際送審日」→ 給 review_date（舊系統 reviewDate＝實際送審日期）。
+            # final_review_date 是審查日期，2026-11-27 前這裡誤用它；代號名稱不改，資料庫裡的範本照舊可用
+            'final_date': self.review_date.strftime('%Y-%m-%d')
+                if self.review_date else '',
             'review_result': result_label,
             'review_items': '、'.join(items),
         }

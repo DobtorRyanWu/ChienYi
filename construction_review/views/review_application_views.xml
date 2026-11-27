@@ -15,7 +15,7 @@
                 <field name="name"/>
                 <field name="number"/>
                 <field name="expected_review_date"/>
-                <field name="final_review_date"/>
+                <field name="review_date"/>
                 <field name="review_delay_days" string="延遲天數" optional="show"/>
                 <field name="overdue_days" string="逾期天數" optional="show" decoration-danger="is_overdue"/>
                 <field name="is_overdue" column_invisible="1"/>
@@ -25,7 +25,7 @@
                 <field name="factory_inspection_date"/>
                 <field name="review_materials_summary"/>
                 <field name="final_review_result"/>
-                <field name="review_date"/>
+                <field name="final_review_date"/>
                 <field name="archive_number"/>
                 <field name="state" widget="badge" decoration-success="state == 'done'"/>
                 <field name="sequence_code" optional="hide"/>
@@ -82,8 +82,8 @@
                         </group>
                         <group string="送審日期">
                             <field name="expected_review_date"/>
-                            <!-- 2026-11-22 回復原版（清單 RV-06）：新建、還沒存檔時也能填最終審查日期（舊系統新增與編輯同一個視窗） -->
-                            <field name="final_review_date"/>
+                            <!-- 實際送審日期是 review_date（舊系統 reviewDate）；2026-11-27 前這裡放的是 final_review_date -->
+                            <field name="review_date"/>
                             <field name="review_delay_days" readonly="1"/>
                             <!-- 還沒送、預定日已過：顯示逾期幾天（紅字）；沒逾期不顯示 -->
                             <field name="is_overdue" invisible="1"/>
@@ -117,7 +117,8 @@
                         <page string="審查資訊" name="review_info">
                             <group string="審查結果">
                                 <group>
-                                    <field name="review_date"/>
+                                    <!-- 2026-11-22 回復原版（清單 RV-06）：新建、還沒存檔時也能填最終審查日期（舊系統新增與編輯同一個視窗） -->
+                                    <field name="final_review_date"/>
                                     <field name="final_review_result"/>
                                     <field name="review_document_no"
                                            placeholder="例：110某顧字第0000000001號"/>
@@ -195,7 +196,7 @@
                     <filter name="group_by_state" string="狀態" context="{'group_by': 'state'}"/>
                     <filter name="group_by_result" string="審查結果" context="{'group_by': 'final_review_result'}"/>
                     <filter name="group_by_expected_date" string="預定送審日" context="{'group_by': 'expected_review_date:month'}"/>
-                    <filter name="group_by_review_date" string="審查日期" context="{'group_by': 'review_date:month'}"/>
+                    <filter name="group_by_review_date" string="審查日期" context="{'group_by': 'final_review_date:month'}"/>
                 </group>
             </search>
         </field>

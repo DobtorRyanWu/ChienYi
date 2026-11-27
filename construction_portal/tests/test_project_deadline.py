@@ -259,8 +259,9 @@ class TestProjectDeadline(TransactionCase):
         late = Review.create({'name': 'DL 鋼筋送審', 'project_id': p3.id, 'expected_review_date': date(2026, 11, 3)})
         soon = Review.create({'name': 'DL 混凝土送審', 'project_id': p3.id,
                               'expected_review_date': date(2026, 11, 10)})
+        # 已送＝填了實際送審日期（review_date；final_review_date 是審查日期，2026-11-27 前這裡誤用它）
         Review.create({'name': 'DL 已送', 'project_id': p3.id, 'expected_review_date': date(2026, 11, 3),
-                       'final_review_date': date(2026, 11, 4)})
+                       'review_date': date(2026, 11, 4)})
         Review.create({'name': 'DL 沒填預定日', 'project_id': p3.id})
         Review.create({'name': 'DL 已完成', 'project_id': p3.id,
                        'expected_review_date': date(2026, 11, 3)}).action_done()

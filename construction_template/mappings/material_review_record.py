@@ -29,7 +29,9 @@ def build_context(app):
         'projectName': project.name or '',
         'no': '' if app.sequence_code in (False, UNNUMBERED) else app.sequence_code,
         'materialName': app.name or '',
-        'submitDate': roc_date_cn(app.final_review_date or app.expected_review_date) or BLANK_DATE,
+        # 送審日期＝實際送審日期（review_date，舊系統 reviewDate），沒有才用預定日期。
+        # final_review_date 是審查日期，2026-11-27 前這裡誤用它（當時它在畫面上被標成「送審-實際日期」）
+        'submitDate': roc_date_cn(app.review_date or app.expected_review_date) or BLANK_DATE,
         'boxFactory': _box(app.is_factory_inspection),
         'boxCatalog': _box(app.has_catalog or app.has_demo),
         'boxLab': _box(app.is_test),
