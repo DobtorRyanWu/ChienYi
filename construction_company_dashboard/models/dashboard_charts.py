@@ -13,6 +13,8 @@
 * 封存、終止工程底下的事項也算（與卡片合計相同，active_test=False）。
 * 兩支方法要列在 models/method_gate.py 的 DASHBOARD_METHODS，受限帳號才叫得到。
 """
+import base64
+import io
 import logging
 from datetime import date, timedelta
 
@@ -105,6 +107,22 @@ PROGRESS_LINE_MODEL = 'progress.schedule.line'
 PROGRESS_SCHEDULE_DRAFT = 'draft'
 PROGRESS_SCAN_LIMIT = 40           # 各工程進度最多算幾個工程（每個都要內插整條進度曲線；超過就只取前面這些）
 
+# 自主檢查統計表（淞源 2026-11-26 書面需求 3「施工自主檢查統計表」）：列＝檢查類型，欄＝檢查次數與各結果的件數。
+# 條件與「自主檢查次數（依檢查類型）」那張圖同一份；這張表不併「其他」，每個檢查類型都列。
+INSPECTION_STATS_TITLE = '施工自主檢查統計表'
+INSPECTION_STATS_DATASETS = ('inspection_type', 'inspection_result')     # 選到這兩個資料集時，畫面才出現「下載統計表」
+INSPECTION_STATS_EMPTY_TYPE = '未指定類型'
+INSPECTION_STATS_RESULT_KEYS = tuple(key for key, _role in INSPECTION_RESULT_ROLES)    # 合格／條件合格／不合格
+INSPECTION_STATS_COUNT_HEADER = '檢查次數'
+INSPECTION_STATS_RATE_HEADER = '合格率'
+INSPECTION_STATS_TYPE_HEADER = '施工項目（檢查類型）'
+INSPECTION_STATS_TOTAL_LABEL = '合計'
+INSPECTION_STATS_ALL_PROJECTS = '全部工程'
+INSPECTION_STATS_NO_PERIOD = '不限'
+INSPECTION_STATS_TYPE_COLUMN_WIDTH = 32
+INSPECTION_STATS_NUMBER_COLUMN_WIDTH = 12
+XLSX_MIMETYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
 
 class ProjectProjectDashCharts(models.Model):
     _inherit = 'project.project'
@@ -137,6 +155,9 @@ class ProjectProjectDashCharts(models.Model):
                       date_to=fields.Date.to_string(end) if end else False,
                       status=STATUS_OK, message=False, categories=[], series=[], total=None, note=False)
         del result['key']
+        # 畫面要不要出現「下載統計表」：只有自主檢查的資料集、而且看的人是後台人員
+        result['table_export'] = bool(dataset in INSPECTION_STATS_DATASETS
+                                      and (self.env.su or self.env.user._is_backend_staff()))
         blocked = self._dash_blocked_reason()
         if blocked:
             result.update(status=STATUS_NO_ACCESS, message=BLOCKED_MESSAGES[blocked])
@@ -249,6 +270,107 @@ class ProjectProjectDashCharts(models.Model):
             categories.append({'key': EMPTY_KEY, 'label': INSPECTION_RESULT_EMPTY_LABEL, 'role': ROLE_NEUTRAL})
             values.append(totals[False])
         return self._dash_chart_single_series(categories, values)
+
+    # ── 自主檢查統計表（匯出）──────────────────────────────────────────────
+    @api.model
+    def _dash_inspection_stats_rows(self, projects, limited, start, end):
+        """自主檢查統計表的列：[{'type_id', 'type_name', 'count', 'pass', 'conditional_pass', 'fail', 'none'}]，
+        檢查次數多的在前。條件與「自主檢查次數（依檢查類型）」那張圖相同（一般式＋預約式合併、不含草稿、
+        以看的人的權限讀），所以各列的檢查次數加起來＝那張圖的總數。none＝沒有整體結果（沒有檢查項目）。"""
+        rows = {}
+        for model in INSPECTION_MODELS:
+            domain = self._dash_chart_inspection_domain(model, projects, limited, start, end)
+            groups = self._dash_chart_model(model)._read_group(
+                domain, ['inspection_type_id', 'overall_result'], ['__count'])
+            for itype, result, count in groups:
+                row = rows.setdefault(itype.id or False, dict(
+                    {key: 0 for key in INSPECTION_STATS_RESULT_KEYS}, type_id=itype.id or False,
+                    type_name=itype.display_name or INSPECTION_STATS_EMPTY_TYPE, count=0, none=0))
+                row['count'] += count
+                row[result if result in INSPECTION_STATS_RESULT_KEYS else EMPTY_KEY] += count
+        return sorted(rows.values(), key=lambda row: (-row['count'], row['type_name'], row['type_id'] or 0))
+
+    @api.model
+    def get_dash_inspection_stats_xlsx(self, project_ids=None, date_from=None, date_to=None):
+        """統計圖表頁的「下載統計表」：自主檢查統計表的 Excel。
+
+        範圍（工程、期間）的意思與 get_dash_chart_data 相同。回傳 {'filename', 'mimetype', 'content'（base64）}；
+        不存成附件（不留暫存檔）。目前只給後台人員：唯讀的角色帳號要等「下載入口開不開」定案，
+        所以這支方法不列進 method_gate 的 DASHBOARD_METHODS，這裡也再擋一次。
+        """
+        if not (self.env.su or self.env.user._is_backend_staff()):
+            raise AccessError('自主檢查統計表目前只開放後台人員下載。')
+        start, end = self._dash_chart_period(date_from, date_to)
+        projects, limited = self._dash_chart_projects(project_ids)
+        rows = self._dash_inspection_stats_rows(projects, limited, start, end)
+        if limited:
+            project_label = '、'.join(projects.mapped('display_name')) or '（沒有看得到的工程）'
+        else:
+            project_label = INSPECTION_STATS_ALL_PROJECTS
+        period_label = '%s ～ %s' % (fields.Date.to_string(start) if start else INSPECTION_STATS_NO_PERIOD,
+                                    fields.Date.to_string(end) if end else INSPECTION_STATS_NO_PERIOD)
+        content = self._dash_inspection_stats_workbook(rows, project_label, period_label)
+        return {
+            'filename': '%s_%s.xlsx' % (INSPECTION_STATS_TITLE, fields.Date.to_string(local_today())),
+            'mimetype': XLSX_MIMETYPE,
+            'content': base64.b64encode(content).decode(),
+        }
+
+    @api.model
+    def _dash_inspection_stats_workbook(self, rows, project_label, period_label):
+        """把統計表寫成 xlsx（bytes）。版面：表名、工程、期間、製表日 → 表頭 → 各檢查類型 → 合計。"""
+        try:
+            import xlsxwriter
+        except ImportError:
+            raise UserError('系統缺少 xlsxwriter 套件，無法產生 Excel 檔案，請聯繫系統管理員。')
+        result_labels = self._dash_chart_selection_labels(INSPECTION_MODELS[0], 'overall_result')
+        headers = ([INSPECTION_STATS_TYPE_HEADER, INSPECTION_STATS_COUNT_HEADER]
+                   + [result_labels.get(key, key) for key in INSPECTION_STATS_RESULT_KEYS]
+                   + [INSPECTION_RESULT_EMPTY_LABEL, INSPECTION_STATS_RATE_HEADER])
+        number_keys = ('count',) + INSPECTION_STATS_RESULT_KEYS + (EMPTY_KEY,)
+        output = io.BytesIO()
+        workbook = xlsxwriter.Workbook(output, {'in_memory': True})
+        sheet = workbook.add_worksheet(INSPECTION_STATS_TITLE)
+        title_format = workbook.add_format({'bold': True, 'font_size': 14})
+        head_format = workbook.add_format({'bold': True, 'align': 'center', 'valign': 'vcenter', 'border': 1,
+                                           'bg_color': '#EDEFF2'})
+        text_format = workbook.add_format({'border': 1})
+        number_format = workbook.add_format({'border': 1, 'align': 'right'})
+        rate_format = workbook.add_format({'border': 1, 'align': 'right', 'num_format': '0.0%'})
+        total_text_format = workbook.add_format({'border': 1, 'bold': True})
+        total_number_format = workbook.add_format({'border': 1, 'bold': True, 'align': 'right'})
+        total_rate_format = workbook.add_format({'border': 1, 'bold': True, 'align': 'right', 'num_format': '0.0%'})
+        sheet.set_column(0, 0, INSPECTION_STATS_TYPE_COLUMN_WIDTH)
+        sheet.set_column(1, len(headers) - 1, INSPECTION_STATS_NUMBER_COLUMN_WIDTH)
+        sheet.write(0, 0, INSPECTION_STATS_TITLE, title_format)
+        sheet.write(1, 0, '工程：%s' % project_label)
+        sheet.write(2, 0, '檢查日期：%s' % period_label)
+        sheet.write(3, 0, '製表日期：%s　（一般式與預約式合併，不含草稿）' % fields.Date.to_string(local_today()))
+        head_row = 5
+        for col, header in enumerate(headers):
+            sheet.write(head_row, col, header, head_format)
+        totals = {key: 0 for key in number_keys}
+        line = head_row
+        for row in rows:
+            line += 1
+            sheet.write(line, 0, row['type_name'], text_format)
+            for col, key in enumerate(number_keys, 1):
+                sheet.write_number(line, col, row[key], number_format)
+                totals[key] += row[key]
+            sheet.write_number(line, len(headers) - 1, self._dash_inspection_pass_rate(row), rate_format)
+        line += 1
+        sheet.write(line, 0, INSPECTION_STATS_TOTAL_LABEL, total_text_format)
+        for col, key in enumerate(number_keys, 1):
+            sheet.write_number(line, col, totals[key], total_number_format)
+        sheet.write_number(line, len(headers) - 1, self._dash_inspection_pass_rate(totals), total_rate_format)
+        workbook.close()
+        return output.getvalue()
+
+    @api.model
+    def _dash_inspection_pass_rate(self, row):
+        """合格率＝合格 ÷ 有整體結果的次數（未判定的不算進分母）；沒有可算的是 0。"""
+        judged = sum(row[key] for key in INSPECTION_STATS_RESULT_KEYS)
+        return row[INSPECTION_STATS_RESULT_KEYS[0]] / judged if judged else 0.0
 
     @api.model
     def _dash_chart_defect_state(self, projects, limited, start, end):

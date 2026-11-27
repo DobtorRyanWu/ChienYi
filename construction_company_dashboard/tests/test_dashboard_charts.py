@@ -266,6 +266,50 @@ class TestDashboardCharts(DashIndicatorCase):
             self.assertEqual(gate_verdict(self.env(user=self.mgr), 'project.project', method), [],
                              f'營造廠主管要叫得到 {method}')
 
+    # ── 自主檢查統計表（匯出；淞源 2026-11-26 書面需求 3）──────────────────────────
+    def test_inspection_stats_rows_exact(self):
+        """列＝檢查類型，欄＝檢查次數／合格／條件合格／不合格／未判定；各列檢查次數加起來＝依類型那張圖的總數。"""
+        Project = self.env['project.project'].with_user(self.sup)
+        start, end = Project._dash_chart_period(*PERIOD)
+        rows = Project._dash_inspection_stats_rows(self.fixture_projects, True, start, end)
+        # 模板：PA 合格 1＋不合格 1、PB 合格 1、PR 合格 1；鋼筋：PA 沒有檢查項目 1、PS 合格 2（草稿、8 月那張不算）
+        self.assertEqual([(r['type_name'], r['count'], r['pass'], r['conditional_pass'], r['fail'], r['none'])
+                          for r in rows],
+                         [('DASHB 模板組立', 4, 3, 0, 1, 0), ('DASHB 鋼筋綁紮', 3, 2, 0, 0, 1)])
+        self.assertEqual(sum(r['count'] for r in rows), self._chart(self.sup, 'inspection_type')['total'])
+        # 合格率的分母不含未判定：鋼筋 2 ÷ 2
+        self.assertEqual([Project._dash_inspection_pass_rate(r) for r in rows], [0.75, 1.0])
+
+    def test_inspection_stats_xlsx_content(self):
+        import base64
+        import io
+
+        import openpyxl
+        Project = self.env['project.project'].with_user(self.sup)
+        result = Project.get_dash_inspection_stats_xlsx(self.fixture_projects.ids, *PERIOD)
+        self.assertTrue(result['filename'].endswith('.xlsx'))
+        sheet = openpyxl.load_workbook(io.BytesIO(base64.b64decode(result['content']))).active
+        table = [[cell.value for cell in row] for row in sheet.iter_rows(min_row=6)]
+        self.assertEqual(table[0], ['施工項目（檢查類型）', '檢查次數', '合格', '條件合格', '不合格', '未判定', '合格率'])
+        self.assertEqual(table[1], ['DASHB 模板組立', 4, 3, 0, 1, 0, 0.75])
+        self.assertEqual(table[2], ['DASHB 鋼筋綁紮', 3, 2, 0, 0, 1, 1])
+        self.assertEqual(table[3][:6], ['合計', 7, 5, 0, 1, 1])
+        self.assertAlmostEqual(table[3][6], 5 / 6)
+        self.assertIn(PERIOD[0], sheet['A3'].value)
+
+    def test_inspection_stats_export_is_backend_staff_only(self):
+        """唯讀的受限帳號不能下載（下載入口開不開還沒定）：方法本身擋、也不在方法閘門的放行清單；
+        畫面靠 table_export 決定要不要出現按鈕。"""
+        from odoo.exceptions import AccessError
+        with self.assertRaises(AccessError):
+            self.env['project.project'].with_user(self.mgr).get_dash_inspection_stats_xlsx(
+                self.fixture_projects.ids, *PERIOD)
+        self.assertNotIn(('project.project', 'get_dash_inspection_stats_xlsx'), DASHBOARD_METHODS)
+        self.assertTrue(self._chart(self.sup, 'inspection_type')['table_export'])
+        self.assertTrue(self._chart(self.sup, 'inspection_result')['table_export'])
+        self.assertFalse(self._chart(self.sup, 'defect_state')['table_export'], '只有自主檢查的資料集有統計表')
+        self.assertFalse(self._chart(self.mgr, 'inspection_type')['table_export'], '受限帳號不出現下載統計表')
+
     # ── 輸入檢查 ────────────────────────────────────────────────────────
     def test_invalid_inputs_raise_user_error(self):
         Project = self.env['project.project'].with_user(self.sup)

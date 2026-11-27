@@ -75,6 +75,12 @@
                             <button type="button" class="btn btn-sm btn-outline-secondary o_dash_chart_download" t-on-click="onDownload">
                                 <i class="fa fa-download me-1"/>下載圖片
                             </button>
+                            <!-- 自主檢查統計表（淞源 2026-11-26）：只有自主檢查的資料集、而且是後台人員才有（後端 table_export） -->
+                            <button t-if="data.table_export" type="button" class="btn btn-sm btn-outline-secondary o_dash_table_download ms-2"
+                                    t-att-disabled="state.tableBusy" t-on-click="onDownloadTable"
+                                    title="列＝檢查類型，欄＝檢查次數／合格／條件合格／不合格；範圍與上面選的工程、期間相同">
+                                <i class="fa fa-table me-1"/>下載統計表（Excel）
+                            </button>
                         </div>
                         <div class="o_dash_chart_box"><canvas t-ref="canvas" role="img" t-att-aria-label="data.label + '：' + subtitle"/></div>
                         <div t-if="data.note" class="o_dash_mute o_dash_chart_note" t-esc="data.note"/>

@@ -47,6 +47,16 @@ FIXTURE_REQUIRED_SUP = 5          # 施工中的 5 個（PN 未開始不算）
 FIXTURE_MISSING_MGR = 3           # A 的營造廠主管看不到 PB
 
 
+# 前端會叫、但刻意不放進方法閘門的方法（只給後台人員）。條件：畫面上的按鈕只在後端明講可以時才出現，
+# 而且方法自己會擋受限帳號。加進來之前兩個條件都要成立，不然受限帳號會看到一顆按了就報錯的按鈕。
+# * get_dash_inspection_stats_xlsx：統計圖表頁「下載統計表」。按鈕看 get_dash_chart_data 回的 table_export
+#   （後台人員才是 True）；方法開頭檢查 _is_backend_staff（test_dashboard_charts 的
+#   test_inspection_stats_export_is_backend_staff_only 鎖住這兩件事）。唯讀角色帳號的下載入口開不開還沒定。
+STAFF_ONLY_JS_METHODS = frozenset({
+    ('project.project', 'get_dash_inspection_stats_xlsx'),
+})
+
+
 @tagged('post_install', '-at_install', MODULE)
 class TestDashboardPage(DashIndicatorCase):
 
@@ -103,6 +113,10 @@ class TestDashboardPage(DashIndicatorCase):
                     if method in ORM_READ_API:
                         continue        # ORM 讀取 API 對任何模型都放行（閘門照名稱放行），模型是變數也沒關係
                     self.assertTrue(model, f'{name}: 解析不出 orm.call 的模型 {model_ref}')
+                    if (model, method) in STAFF_ONLY_JS_METHODS:
+                        # 只給後台人員的方法：不可以同時又在放行清單裡（那樣受限帳號就叫得到了）
+                        self.assertNotIn((model, method), DASHBOARD_METHODS, f'{name}: {model}.{method}')
+                        continue
                     self.assertIn((model, method), DASHBOARD_METHODS,
                                   f'{name}: {model}.{method} 不在 DASHBOARD_METHODS 也不是 ORM 讀取 API')
         self.assertGreaterEqual(len(found), 3, f'掃描器至少要掃到合計、下鑽、fields_get：{found}')

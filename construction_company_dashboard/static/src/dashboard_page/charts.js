@@ -74,6 +74,7 @@ const SCREEN_SCALE = 1;
 const OTHER_KEY = "other";
 const OTHER_LABEL = "其他";
 const EXPORT_PREFIX = "統計圖表";
+const TABLE_FAILED_MESSAGE = "統計表下載失敗，請稍後再試；一直失敗請洽系統管理者。";
 const PERCENT_UNIT = "%";
 
 const pad = (number) => String(number).padStart(2, "0");
@@ -149,6 +150,7 @@ export class CompanyDashboardCharts extends Component {
             customTo: isoDate(today),
             chartType: CHART_BAR,
             data: null,
+            tableBusy: false,       // 「下載統計表」產檔中（避免連按）
         });
         if (this.env.config && typeof this.env.config.setDisplayName === "function") {
             this.env.config.setDisplayName("統計圖表");   // 直接開網址時麵包屑不要顯示「未命名的」
@@ -625,6 +627,35 @@ export class CompanyDashboardCharts extends Component {
         document.body.appendChild(link);
         link.click();
         link.remove();
+    }
+
+    // ── 下載統計表（自主檢查，Excel）──────────────────────────────────────────
+    // 表由後端產生（get_dash_inspection_stats_xlsx，回 base64，不留附件）；範圍＝畫面上選的工程與期間
+    async onDownloadTable() {
+        if (this.state.tableBusy) {
+            return;
+        }
+        this.state.tableBusy = true;
+        const [dateFrom, dateTo] = this.period;
+        const projectIds = this.state.project === ALL_PROJECTS ? [] : [Number(this.state.project)];
+        try {
+            const file = await this.orm.call(PROJECT_MODEL, "get_dash_inspection_stats_xlsx",
+                                             [projectIds, dateFrom, dateTo]);
+            const bytes = Uint8Array.from(atob(file.content), (char) => char.charCodeAt(0));
+            const url = URL.createObjectURL(new Blob([bytes], { type: file.mimetype }));
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = file.filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+        } catch (error) {
+            console.error("自主檢查統計表下載失敗", error);
+            this.state.error = (error && error.data && error.data.message) || TABLE_FAILED_MESSAGE;
+        } finally {
+            this.state.tableBusy = false;
+        }
     }
 }
 
