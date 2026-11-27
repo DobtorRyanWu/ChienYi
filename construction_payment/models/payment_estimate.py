@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+from collections import defaultdict
+
 from odoo import api, fields, models, Command
 from odoo.exceptions import UserError
 from odoo.tools import float_compare
@@ -787,7 +789,8 @@ class PaymentEstimateLine(models.Model):
         digits=(16, 4),
         compute='_compute_available_qty',
         readonly=True,
-        help='施工日誌截至估驗日期的累計完成數量（即時計算，日誌更新後自動反映）'
+        help='本期的施工日誌完成數量：已確認日誌累計到本次估驗日，減掉累計到前一張估驗單的估驗日'
+             '（即時計算，日誌更新後自動反映）。不是從開工起的累計'
     )
     previous_approved_qty = fields.Float(
         '前期已核定累計數量',
@@ -848,21 +851,53 @@ class PaymentEstimateLine(models.Model):
     is_over_qty = fields.Boolean(
         '超量',
         compute='_compute_is_over_qty',
-        help='本次估驗後的累計估驗數量超過可估驗數量（施工日誌累計）或契約數量。不擋，只提醒。')
+        help='本次估驗後的累計估驗數量超過施工日誌累計到估驗日的完成數量，或超過契約數量。不擋，只提醒。')
 
-    @api.depends('cumulative_estimate_qty', 'available_qty', 'approved_qty', 'contract_qty',
-                 'is_summary_item', 'task_id.is_lump_sum', 'task_id.tax_misc_rate')
+    @api.depends('cumulative_estimate_qty', 'approved_qty', 'contract_qty', 'is_summary_item',
+                 'task_id', 'task_id.is_lump_sum', 'task_id.tax_misc_rate', 'estimate_id.estimate_date')
     def _compute_is_over_qty(self):
-        """彙總項（一式）、整包項、比例項的數量用不到，不判斷。"""
+        """彙總項（一式）、整包項、比例項的數量用不到，不判斷。
+
+        日誌那一邊是「累計對累計」：累計估驗數量 vs 已確認施工日誌累計到估驗日（_log_cumulative_qty_map）。
+        舊系統（EAGLE）擋的是「本次估驗數量 ≤ 日誌累計 − 上次估驗累計」，兩邊各加上次估驗累計就是這一條。
+
+        🔴 不可拿累計估驗數量去比 available_qty：那是「本期」的日誌完成量（本次估驗日累計 − 前一張估驗日累計）。
+           2026-11-20～27 是那樣寫的，第 2 期以後只要這個工項以前估過、累計比這一期做的多就被判超量
+           （dev 工程 524 第 6 期 76 項全是誤判：累計估驗 720＝日誌累計 720，本期只有 120）。
+        還沒填估驗日期時不知道日誌要算到哪一天，只比契約數量。
+        """
+        log_cumulative = self._log_cumulative_qty_map()
         for line in self:
             if line.is_summary_item or line.task_id.is_lump_sum or line.task_id.tax_misc_rate:
                 line.is_over_qty = False
                 continue
             cum = line.cumulative_estimate_qty or 0.0
             limit = line.approved_qty or line.contract_qty or 0.0
-            line.is_over_qty = bool(
-                float_compare(cum, line.available_qty or 0.0, precision_digits=4) > 0
-                or float_compare(cum, limit, precision_digits=4) > 0)
+            date = line.estimate_id.estimate_date
+            over_log = bool(date) and float_compare(
+                cum, log_cumulative.get((line.task_id.id, date), 0.0), precision_digits=4) > 0
+            line.is_over_qty = bool(over_log or float_compare(cum, limit, precision_digits=4) > 0)
+
+    def _log_cumulative_qty_map(self):
+        """{(工項 id, 估驗日期): 已確認施工日誌累計到那一天的完成數量}，這批明細用得到的一次查完。
+
+        口徑同 _get_cumulative_qty_at（只算已確認的日誌、加總本日完成數量），差別只在不逐列查：
+        一張估驗單動輒幾百列，公司儀表板又是一次看很多張。沒有日誌的工項不在回傳裡（當 0）。
+        """
+        task_ids_by_date = defaultdict(set)
+        for line in self:
+            date = line.estimate_id.estimate_date
+            if date and line.task_id and not line.is_summary_item:
+                task_ids_by_date[date].add(line.task_id.id)
+        result = {}
+        for date, task_ids in task_ids_by_date.items():
+            groups = self.env['daily.log.line']._read_group(
+                [('work_item_id', 'in', list(task_ids)), ('date', '<=', date),
+                 ('sheet_state', 'in', CONFIRMED_SHEET_STATES)],
+                ['work_item_id'], ['daily_qty:sum'])
+            for task, qty in groups:
+                result[(task.id, date)] = qty or 0.0
+        return result
 
     # === 備註 ===
     note = fields.Text('備註', readonly=True)

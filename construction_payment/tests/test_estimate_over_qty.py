@@ -5,11 +5,14 @@
 估驗單表頭的提醒（over_qty_line_count／over_qty_note：表單上方一行紅字、公司儀表板「最近一期估驗」的紅燈）。
 
 鎖住的行為：
-1. 本次估驗後的累計 > 可估驗數量（已確認施工日誌累計）→ 超量；剛好等於不算。
+1. 本次估驗後的累計 > 已確認施工日誌累計到估驗日 → 超量；剛好等於不算。
 2. 彙總項（一式）不判斷。
 3. 超量不擋存檔；畫面上的「核定」先跳確認，不直接核定。
 4. 估驗單表頭的超量項數與說明跟著明細變。
+5. 第 2 期以後比的是「累計對累計」，不是累計對本期（TestEstimateOverQtyLaterPeriod；2026-11-27 修）。
 """
+from datetime import timedelta
+
 from odoo import fields
 from odoo.tests.common import TransactionCase, tagged
 
@@ -101,3 +104,96 @@ class TestEstimateOverQty(TransactionCase):
         self.env.invalidate_all()
         self.assertEqual(self.estimate.over_qty_line_count, 0)
         self.assertFalse(self.estimate.over_qty_note)
+
+
+@tagged('post_install', '-at_install', 'construction_payment')
+class TestEstimateOverQtyLaterPeriod(TransactionCase):
+    """第 2 期以後的超量：累計估驗數量要和「施工日誌累計到估驗日」比，不是和本期的日誌完成量比。
+
+    修前（2026-11-20～27）拿累計估驗數量去比 available_qty（本期日誌完成量），以前估過的工項到了下一期
+    幾乎都被判超量：dev 工程 524 第 6 期 76 項全是誤判（累計估驗 720＝日誌累計 720，本期只有 120）。
+    舊系統（EAGLE）擋的是「本次估驗數量 ≤ 日誌累計 − 上次估驗累計」，等於累計對累計。
+    """
+
+    FIRST_DAYS_AGO = 10
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env.company
+        cls.today = fields.Date.today()
+        cls.first_day = cls.today - timedelta(days=cls.FIRST_DAYS_AGO)
+        cls.project = cls.env['project.project'].create({
+            'name': '估驗超量第二期測試工程', 'code': 'EST-OVER2', 'project_type': 'general', 'state': 'construction',
+            'company_id': cls.company.id,
+        })
+        cls.schedule = cls.env['progress.schedule'].create({
+            'project_id': cls.project.id, 'change_date': cls.first_day})
+        cls.schedule.write({'state': 'active'})
+        cls.employee = cls.env['hr.employee'].create({'name': '超量第二期測試員工', 'company_id': cls.company.id})
+        Task = cls.env['project.task']
+
+        def task(item_no, name):
+            return Task.create({'name': name, 'project_id': cls.project.id, 'item_no': item_no, 'unit': 'm3',
+                                'planned_qty': 100.0, 'unit_price': 10.0})
+
+        cls.task_keep_up = task('1', '兩期都估到和日誌一樣多')
+        cls.task_idle = task('2', '第一期估過、第二期沒做也沒估')
+        cls.task_really_over = task('3', '第二期估得比日誌多')
+        # 第一期：日誌 30／25／30，估 30／20／30，核定
+        cls._log(cls.first_day, ((cls.task_keep_up, 30.0), (cls.task_idle, 25.0), (cls.task_really_over, 30.0)))
+        cls.first = cls._estimate(cls.first_day, ((cls.task_keep_up, 30.0), (cls.task_idle, 20.0),
+                                                 (cls.task_really_over, 30.0)))
+        cls.first.action_approve()
+        # 第二期：日誌再加 10／0／5（累計 40／25／35），估 10／0／10（累計估驗 40／20／40）
+        cls._log(cls.today, ((cls.task_keep_up, 10.0), (cls.task_really_over, 5.0)))
+        cls.second = cls._estimate(cls.today, ((cls.task_keep_up, 10.0), (cls.task_idle, 0.0),
+                                               (cls.task_really_over, 10.0)))
+        cls.env.invalidate_all()
+
+    @classmethod
+    def _log(cls, day, task_qtys):
+        sheet = cls.env['daily.log.sheet'].create({
+            'supervision_project_id': cls.project.id, 'company_id': cls.company.id,
+            'employee_id': cls.employee.id, 'log_date': day})
+        for task, qty in task_qtys:
+            cls.env['daily.log.line'].create({
+                'sheet_id': sheet.id, 'work_item_id': task.id, 'entry_type': 'contract', 'daily_qty': qty,
+                'date': day})
+        sheet.action_mark_filled()
+
+    @classmethod
+    def _estimate(cls, day, task_qtys):
+        estimate = cls.env['payment.estimate'].create({'project_id': cls.project.id, 'estimate_date': day})
+        Line = cls.env['payment.estimate.line']
+        for sequence, (task, qty) in enumerate(task_qtys, start=1):
+            Line.create(dict(Line._prepare_line_vals(task, sequence), estimate_id=estimate.id, estimate_qty=qty))
+        return estimate
+
+    def _line(self, estimate, task):
+        return estimate.line_ids.filtered(lambda l: l.task_id == task)
+
+    def test_second_period_compares_cumulative_with_cumulative(self):
+        keep_up = self._line(self.second, self.task_keep_up)
+        idle = self._line(self.second, self.task_idle)
+        really_over = self._line(self.second, self.task_really_over)
+        # 前提：累計估驗 40／20／40；本期可估驗（本期日誌完成量）10／0／5
+        self.assertEqual((keep_up | idle | really_over).mapped('cumulative_estimate_qty'), [40.0, 20.0, 40.0])
+        self.assertEqual((keep_up | idle | really_over).mapped('available_qty'), [10.0, 0.0, 5.0])
+        # 日誌累計 40／25／35 → 只有第三項（40 > 35）超量。修前三項都是 True
+        self.assertEqual(
+            (keep_up.is_over_qty, idle.is_over_qty, really_over.is_over_qty), (False, False, True))
+        self.assertEqual(self.second.over_qty_line_count, 1)
+        self.assertIn('3', self.second.over_qty_note)
+
+    def test_without_estimate_date_only_contract_qty_counts(self):
+        """還沒填估驗日期：不知道日誌要算到哪一天，只比契約數量（不因為「日誌是 0」整張變紅）。"""
+        no_date = self.env['payment.estimate'].create({'project_id': self.project.id})
+        Line = self.env['payment.estimate.line']
+        within = Line.create(dict(Line._prepare_line_vals(self.task_idle, 1), estimate_id=no_date.id,
+                                  estimate_qty=5.0))
+        beyond = Line.create(dict(Line._prepare_line_vals(self.task_keep_up, 2), estimate_id=no_date.id,
+                                  estimate_qty=120.0))      # 契約 100（沒有估驗日期時前期累計也是 0）
+        self.env.invalidate_all()
+        self.assertFalse(no_date.estimate_date, '前提：沒有估驗日期')
+        self.assertEqual((within.is_over_qty, beyond.is_over_qty), (False, True))
