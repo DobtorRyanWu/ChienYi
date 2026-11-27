@@ -62,22 +62,43 @@ EXPECT_ROLE_PROJECT_LEVEL = {
     'supervision.project.member': 'project_id',
     'supervision.test.frequency.condition': 'standard_id.project_id',
     'daily.log.man.machine': 'project_id',
+    # A3（2026-11-27）：設定類清單裡掛在工程底下的
+    'defect.improvement.prefix.config': 'project_id',
+    'supervision.test.formula.variable': 'standard_id.project_id',
 }
 # 人機項目主檔的累計是全工程各營造廠加總、又帶單價：多營造廠共用的工程不給營造方看（A1）
 EXPECT_SINGLE_CONTRACTOR_ONLY = {'general.realtime.profit', 'general.realtime.profit.cost',
                                  'profit.loss.entry', 'cost.analysis', 'cost.analysis.line', 'daily.log.man.machine'}
 # A1 的另外三類（測試獨立寫一份）：跟著營造廠層級父單的明細；公司層級、只給老闆的；全域參考資料
 EXPECT_ROLE_CONTRACTOR_LINES = ('supervision.test.record.value',)
-EXPECT_ROLE_BOSS_COMPANY = ('construction.external.tender',)
+EXPECT_ROLE_BOSS_COMPANY = ('construction.external.tender',
+                            # A3：價格庫（選裝）——整個只給老闆、只看自己公司的
+                            'price.library.category', 'price.library.item', 'price.library.item.history',
+                            'price.library.item.source')
+# A3（2026-11-27）的另外三類（測試獨立寫一份）
+EXPECT_ROLE_SUPERVISION_ONLY = ('construction.visit.grant',)      # 參觀帳號授權：只有監造方，照工程範圍
+EXPECT_ROLE_GLOBAL_OR_COMPANY = ('supervision.test.formula.template', 'supervision.test.formula.template.variable')
+EXPECT_ROLE_DOCUMENT_TEMPLATE = 'document.template'
+GLOBAL_MARK = 'global'       # 公式範本：meta 第二格放這個＝全域可用（否則放所屬公司）
+DEFAULT_MARK = 'default'     # 文件樣板：meta 第二格放這個＝系統預設（否則放適用公司）
+# 樣板夾具的類型：同一家公司、同一種類型的非預設樣板只能有一份（唯一鍵 unique_default_type_company）。
+# 本類別的夾具被好幾個測試類別沿用，其中 test_company_isolation 的 S5 夾具會在同幾家公司上再建
+# daily_log_1／daily_log_2／defect_improvement／self_inspection／defect_control 的樣板——這裡一律避開那五種
+# （2026-11-27 全套測試實測：公司層級用 daily_log_1 時 TestCompanyIsolation 的 setUpClass 撞唯一鍵）。
+TEMPLATE_FIXTURE_TYPE = 'progress_report'
+# 專案樣板：P、PA、PB 都是 S1 的工程，所以每個工程用不同的類型（也避開上面公司層級那一種）
+TEMPLATE_PROJECT_TYPES = ('review_control', 'plan_control', 'test_control', 'estimate_report')
 EXPECT_ROLE_REFERENCE = ('supervision.photo.category', 'supervision.photo.tag',
                          'supervision.document.category')     # A2：文件分類（竣工打包的資料夾名、文件下載的分類篩選）
 # 有公司欄位的名稱清單：看得到沒有公司的、與公司在自己允許公司內的（人員機具設定，選裝）
 EXPECT_ROLE_REFERENCE_BY_COMPANY = ('personnel.type',)
 EXPECT_ROLE_ONLY_USER_ACL = {'construction.external.tender', 'supervision.project.member',
-                             'supervision.document.category'}      # A2：文件分類（內部使用者群組本來就有讀取 ACL）
+                             'supervision.document.category',      # A2：文件分類（內部使用者群組本來就有讀取 ACL）
+                             'document.template'}                  # A3：文件樣板（同上）
 EXPECT_ROLE_ONLY = (set(EXPECT_ROLE_PROJECT_LEVEL) | {'profit.loss.entry', 'cost.analysis', 'cost.analysis.line'}
                     | set(EXPECT_ROLE_CONTRACTOR_LINES) | set(EXPECT_ROLE_BOSS_COMPANY) | set(EXPECT_ROLE_REFERENCE)
-                    | set(EXPECT_ROLE_REFERENCE_BY_COMPANY))
+                    | set(EXPECT_ROLE_REFERENCE_BY_COMPANY) | set(EXPECT_ROLE_SUPERVISION_ONLY)
+                    | set(EXPECT_ROLE_GLOBAL_OR_COMPANY) | {EXPECT_ROLE_DOCUMENT_TEMPLATE})
 ROLE_WHITELIST = WHITELIST | EXPECT_ROLE_ONLY
 # 角色帳號的選單（測試獨立寫一份；成本分析是選裝模組）
 EXPECT_ROLE_MENUS = (
@@ -130,6 +151,26 @@ EXPECT_ROLE_MENUS = (
     'construction_batch.menu_completion_package',
     'construction_supervision_base.menu_supervision_attachment_download',
     'construction_photo.menu_photo_batch_download',
+    # A3（2026-11-27）：設定類清單（價格庫、樣板、人員機具設定、參觀帳號是選裝）
+    'construction_equipment.menu_personnel_type',
+    'construction_test.menu_test_standard',
+    'construction_test.menu_test_formula_template',
+    'construction_quality.menu_defect_improvement_prefix_config',
+    'construction_quality.menu_self_inspection_type',
+    'construction_quality.menu_self_inspection_type_library',
+    'construction_supervision_base.menu_document_category',
+    'construction_photo.menu_photo_category',
+    'construction_photo.menu_photo_tag',
+    'construction_price_library.menu_price_library_category',
+    'construction_price_library.menu_price_library_item',
+    'construction_price_library.menu_price_library_item_history',
+    'construction_office.menu_visit_grant',
+    'construction_template.menu_document_template_all',
+    'construction_template.menu_document_template_daily_log',
+    'construction_template.menu_document_template_inspection',
+    'construction_template.menu_document_template_defect',
+    'construction_template.menu_document_template_estimate',
+    'construction_template.menu_document_template_progress',
 )
 # 角色群組有「建、寫」ACL 的模型：只有 A2 的照片下載精靈與預覽頁（暫存模型；測試獨立寫一份）
 EXPECT_ROLE_WRITABLE_WIZARDS = {'supervision.photo.download.wizard', 'supervision.photo.download.preview'}
@@ -287,6 +328,9 @@ class RoleMatrixCase(DashScopeCase):
                 'name': f'ROLE 抗壓 {project.code}', 'material': '預拌混凝土', 'project_id': project.id})
             note_a1(env['supervision.test.frequency.condition'].create({
                 'standard_id': standard.id, 'condition_type': 'exempt_below', 'threshold_qty': 1.0}), project)
+            # A3：檢試驗項目自訂公式的變數（檢試驗項目表單上的明細）
+            note_a1(env['supervision.test.formula.variable'].create({
+                'standard_id': standard.id, 'name': 'role_x', 'value': 1.0}), project)
             if cls.has_review:
                 note_a1(env['supervision.review.application'].create({
                     'name': f'ROLE 送審 {project.code}', 'project_id': project.id}), project)
@@ -316,6 +360,7 @@ class RoleMatrixCase(DashScopeCase):
         # A2：文件分類（全域參考資料）
         cls.document_category = env['supervision.document.category'].create({'name': 'ROLE 文件分類 A2'})
         note_a1(cls.document_category, env['project.project'])
+        cls._a3_fixtures(note_a1)
         # 營造廠層級單據與明細：從 DashScopeCase 的夾具讀回 (工程, 歸屬)
         for (model, _company), records in cls.docs.items():
             for record in records:
@@ -334,6 +379,69 @@ class RoleMatrixCase(DashScopeCase):
             for schedule in project.with_context(active_test=False).schedule_ids:
                 note(schedule, project)
         env.registry.clear_cache()
+
+    @classmethod
+    def _a3_fixtures(cls, note_a1):
+        """A3（2026-11-27）設定類清單新開的模型。meta 的第二格：公司層級的放所屬公司；公式範本全域的放 GLOBAL_MARK；
+        文件樣板系統預設的放 DEFAULT_MARK。"""
+        env = cls.env
+        nothing = env['project.project']
+        # 缺失編號前綴：建工程時就各配了一筆
+        prefixes = env['defect.improvement.prefix.config'].search([('project_id', 'in', cls.all_projects.ids)])
+        for prefix in prefixes:
+            note_a1(prefix, prefix.project_id)
+        # 公式範本與變數：全域可用的一筆（公司故意放 B）；A、B、S1 各一筆不是全域的
+        Formula = env['supervision.test.formula.template']
+        for company, is_global in ((cls.co_b, True), (cls.co_a, False), (cls.co_b, False), (cls.co_s, False)):
+            formula = Formula.create({
+                'name': f'ROLE 公式範本 {company.name}{"（全域）" if is_global else ""}', 'custom_formula': 'role_x',
+                'company_id': company.id, 'is_global': is_global})
+            mark = GLOBAL_MARK if is_global else company
+            note_a1(formula, nothing, mark)
+            note_a1(env['supervision.test.formula.template.variable'].create({
+                'template_id': formula.id, 'name': 'role_x', 'value': 1.0}), nothing, mark)
+        # 文件樣板（construction_template，選裝）：庫裡既有的一份系統預設；A、B、S1 各一份公司層級；
+        # P、PA、PB、PS2 各一份專案層級
+        cls.has_templates = EXPECT_ROLE_DOCUMENT_TEMPLATE in env
+        if cls.has_templates:
+            Template = env[EXPECT_ROLE_DOCUMENT_TEMPLATE]
+            cls.default_template = Template.search([('is_default', '=', True)], limit=1)
+            if cls.default_template:
+                note_a1(cls.default_template, nothing, DEFAULT_MARK)
+            for company in (cls.co_a, cls.co_b, cls.co_s):
+                note_a1(Template.create({
+                    'name': f'ROLE 公司樣板 {company.name}', 'template_type': TEMPLATE_FIXTURE_TYPE,
+                    'scope_type': 'company', 'company_id': company.id}), nothing, company)
+            for project, template_type in zip((cls.p_shared, cls.p_a, cls.p_b, cls.p_s2), TEMPLATE_PROJECT_TYPES):
+                note_a1(Template.create({
+                    'name': f'ROLE 專案樣板 {project.code}', 'template_type': template_type,
+                    'scope_type': 'project', 'project_id': project.id, 'company_id': project.company_id.id}),
+                    project, project.company_id)
+        # 價格庫（construction_price_library，選裝）：A、B、S1、S2 各一組（分類、項目、變更歷史、價格來源）
+        cls.has_price_library = 'price.library.item' in env
+        if cls.has_price_library:
+            for company in (cls.co_a, cls.co_b, cls.co_s, cls.co_s2):
+                category = env['price.library.category'].create({'name': f'ROLE 價格分類 {company.name}',
+                                                                 'company_id': company.id})
+                item = env['price.library.item'].create({
+                    'name': f'ROLE 價格項目 {company.name}', 'company_id': company.id, 'category_id': category.id,
+                    'unit': '式', 'unit_price': 100.0})
+                history = env['price.library.item.history'].create({'item_id': item.id, 'change_date': fields.Date.today()})
+                source = env['price.library.item.source'].create({
+                    'library_item_id': item.id, 'project_id': cls.p_a.id, 'task_id': cls.tasks[cls.p_a].id,
+                    'unit_price': 100.0, 'created_date': fields.Date.today()})
+                for record in (category, item, history, source):
+                    note_a1(record, nothing, company)
+        # 參觀帳號的授權（construction_office，選裝）：同一個參觀帳號在 P、PA、PB、PS2 各一筆
+        cls.has_visit_grants = 'construction.visit.grant' in env
+        if cls.has_visit_grants:
+            from odoo.addons.construction_office.models.visit_grant import VISITOR_GROUP
+            visitor = env['res.users'].with_context(no_reset_password=True).create({
+                'name': 'ROLE 參觀帳號', 'login': 'role_visit_guest', 'groups_id': [(6, 0, [env.ref(VISITOR_GROUP).id])],
+                'company_id': cls.co_s.id, 'company_ids': [(6, 0, cls.co_s.ids)],
+                'portal_valid_until': fields.Date.add(fields.Date.today(), days=7)})
+            for project in (cls.p_shared, cls.p_a, cls.p_b, cls.p_s2):
+                note_a1(env['construction.visit.grant'].create({'user_id': visitor.id, 'project_id': project.id}), project)
 
     # ── 夾具工廠 ─────────────────────────────────────────────────────
     @classmethod
@@ -377,6 +485,14 @@ class RoleMatrixCase(DashScopeCase):
         if model in EXPECT_ROLE_BOSS_COMPANY:
             # A1：公司層級、只給老闆，而且只看自己公司的（營造方＝範圍公司 A；監造方＝監造公司 S1）。第二格是所屬公司
             return user in (self.cb | self.sb) and contractor == (self.co_a if is_contractor else self.co_s)
+        if model in EXPECT_ROLE_GLOBAL_OR_COMPANY:
+            # A3：全域可用的，或自己公司的（營造方＝範圍公司 A；監造方＝監造公司 S1）
+            return contractor == GLOBAL_MARK or contractor == (self.co_a if is_contractor else self.co_s)
+        if model == EXPECT_ROLE_DOCUMENT_TEMPLATE:
+            return self._expect_template_visible(user, project, contractor)
+        if model in EXPECT_ROLE_SUPERVISION_ONLY:
+            # A3：參觀帳號授權只有監造方看得到，照工程範圍（主管限被加入的工程）
+            return not is_contractor and project in self.expect_projects[user]
         if project not in self.expect_projects[user]:
             return False
         if not is_contractor:
@@ -388,6 +504,21 @@ class RoleMatrixCase(DashScopeCase):
                 return False
             return self._single_contractor(project)
         return True
+
+    def _expect_template_visible(self, user, project, company):
+        """A3 文件樣板（第二格：DEFAULT_MARK＝系統預設，否則是適用公司）。
+
+        本模組的條件：系統預設都看得到；專案層級看工程在不在範圍內；公司層級只給老闆、只看自己公司的
+        （營造方＝範圍公司 A、監造方＝監造公司 S1）。再 AND 核心原有的群組規則「只看目前公司」
+        （construction_template security.xml：樣板的公司或工程的公司＝帳號的目前公司）——四個角色帳號的目前公司都是 S1，
+        所以營造方看不到「A 的公司層級樣板」（目前公司不是 A）、也看不到掛在 S2 工程上的專案樣板。
+        目前公司就是自己營造廠的營造方老闆（一庫一客戶的站）另有一支測試。"""
+        if company == DEFAULT_MARK:
+            return True
+        if project:
+            return project in self.expect_projects[user] and project.company_id == user.company_id
+        own = self.co_a if user in self.contractor_roles else self.co_s
+        return user in (self.cb | self.sb) and company == own and company == user.company_id
 
     def _matrix_meta(self):
         """矩陣測試要比的全部夾具：meta（S1 起的）＋a1_meta（A1 新開的模型）。"""
@@ -856,7 +987,9 @@ class TestRoleAccounts(RoleMatrixCase):
                        # S2 fix2-W：意見回饋（construction_helpdesk 有裝才有 ACL）
                        | {rule_scope.ROLE_FEEDBACK_OWN} | set(rule_scope.ROLE_FEEDBACK_REFERENCE)
                        # A2：下載精靈是暫存模型（照片的兩支另給了角色群組 ACL），範圍由暫存模型那一段管
-                       | set(rule_scope.ROLE_DOWNLOAD_TRANSIENT))
+                       | set(rule_scope.ROLE_DOWNLOAD_TRANSIENT)
+                       # A3：公式範本（全域或自己公司的）；文件樣板的讀取 ACL 是內部使用者群組的，不在 readable 裡
+                       | set(rule_scope.ROLE_GLOBAL_OR_OWN_COMPANY))
         self.assertEqual(readable - categorized, set(), '有讀取 ACL 卻沒有範圍分類的模型')
         role_models = {m for m in EXPECT_ROLE_ONLY if m in self.env}
         # 外部標案、工程成員的讀取 ACL 是「內部使用者」群組本來就有的（角色群組隱含它），不必另給角色群組

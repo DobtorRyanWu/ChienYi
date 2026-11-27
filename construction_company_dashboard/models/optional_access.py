@@ -44,6 +44,14 @@ OPTIONAL_READ_ACCESS = (
     ('supervision.review.application', 'access_role_review_application', ROLE_MANAGER_GROUP_XMLID),
     # 人員機具設定（construction_equipment）：人機紀錄的顯示名稱要讀它的名稱；範圍見 rule_scope.ROLE_REFERENCE_BY_ALLOWED_COMPANY
     ('personnel.type', 'access_role_personnel_type', ROLE_MANAGER_GROUP_XMLID),
+    # A3（2026-11-27）：設定類清單。價格庫（construction_price_library，選裝）：只有老闆讀得到自己公司的
+    # （rule_scope.ROLE_BOSS_COMPANY_LEVEL）；參觀帳號授權（construction_office）：只有監造方讀得到
+    # （rule_scope.ROLE_SUPERVISION_ONLY_PROJECT_LEVEL）
+    ('price.library.category', 'access_role_price_library_category', ROLE_MANAGER_GROUP_XMLID),
+    ('price.library.item', 'access_role_price_library_item', ROLE_MANAGER_GROUP_XMLID),
+    ('price.library.item.history', 'access_role_price_library_item_history', ROLE_MANAGER_GROUP_XMLID),
+    ('price.library.item.source', 'access_role_price_library_item_source', ROLE_MANAGER_GROUP_XMLID),
+    ('construction.visit.grant', 'access_role_visit_grant', ROLE_MANAGER_GROUP_XMLID),
 )
 
 

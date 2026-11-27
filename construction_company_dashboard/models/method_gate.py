@@ -117,6 +117,16 @@ ROLE_NAV_METHODS = frozenset({
     ('supervision.test.record', 'action_view_attachments'),
     ('supervision.photo', 'action_view_on_map'),
     ('ir.attachment', 'action_open_attachment_source'),
+    # A3（2026-11-27）：設定類清單表單上的按鈕（同樣逐一讀過原始碼：只讀自己、回視窗動作或下載網址）
+    ('price.library.item', 'action_view_sources'),
+    ('price.library.item', 'action_view_history'),
+    ('price.library.category', 'action_view_items'),
+    ('self.inspection.type', 'action_view_inspections'),
+    ('supervision.test.standard', 'action_view_test_records'),
+    ('supervision.test.standard', 'action_view_statistics'),
+    ('supervision.document.category', 'action_view_documents'),
+    # 樣板表單的「下載樣板」：只回樣板附件的下載網址，讀不讀得到由附件自己的檢查決定（跟著樣板的讀取範圍）
+    ('document.template', 'action_download_template'),
 })
 # 本模組自己為了「收窄」而覆寫的公開方法（fix5，2026-11-11）：restricted_mail.py 的 message_post／message_notify
 # 只拿掉 sms 的「另外傳簡訊到這些號碼」參數、不放寬任何事。它們讓每個 mail.thread 模型的 MRO 都多一層本模組，

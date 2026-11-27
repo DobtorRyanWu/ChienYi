@@ -301,11 +301,13 @@ class TestRoleDownloads(RoleMatrixCase):
     # ── 6. 找樣板：唯讀帳號以 sudo 查樣板，後台人員照舊以本人身分查 ─────────────
     def test_template_lookup_uses_sudo_only_for_readonly_accounts(self):
         self.assertTrue(self.env['document.template'].sudo().search([], limit=1), '前提：庫裡有樣板')
+        # 只用電腦的營造廠主管一份樣板都讀不到（不 sudo 就找不到）。A3 起角色帳號讀得到一部分樣板（系統預設、自己範圍的），
+        # 但匯出要找的樣板可能是他讀不到的（例：監造公司的公司樣板），所以找樣板的 sudo 對所有唯讀帳號都要留著
         try:
-            visible = self._visible_ids(self.cb, 'document.template')
+            visible = self._visible_ids(self.mgr_a, 'document.template')
         except AccessError:
             visible = set()         # 連讀取 ACL 都沒有：同樣是讀不到
-        self.assertFalse(visible, '前提：唯讀帳號讀不到任何樣板（不 sudo 就找不到）')
+        self.assertFalse(visible, '前提：營造廠主管讀不到任何樣板')
         seen = []
 
         def fake_lookup(template_self, template_type, project_id=None, company_id=None):
@@ -327,8 +329,8 @@ class TestRoleDownloads(RoleMatrixCase):
             ]
         with patch.object(Template, 'get_template_for_report', fake_lookup):
             for label, call in lookups:
-                # 營造老闆、監造老闆都讀得到共用工程 P 的這張檢查；監造方後台人員當對照
-                for user, expect_su in ((self.cb, True), (self.sb, True), (self.sup, False)):
+                # 營造老闆、監造老闆、營造廠主管都讀得到共用工程 P 上 A 的這張檢查；監造方後台人員當對照
+                for user, expect_su in ((self.cb, True), (self.sb, True), (self.mgr_a, True), (self.sup, False)):
                     seen.clear()
                     with self.assertRaises(UserError, msg=f'{label} × {user.login}：樣板找不到要報錯'):
                         call(user)

@@ -3,8 +3,9 @@
 
 * 營造廠主管：只看得到「公司儀表板」「進度表圖表」與它們的上層選單（不給工程案件選單：工程表單的數量按鈕會讀到看不到的模型而報錯）。
 * 後台角色帳號：公司儀表板、估驗計價、成本分析、即時損益、契約工項、契約變更單、進度表／進度明細／進度表圖表／進度報告、
-  手機版（S2：回手機首頁）。2026-11-26 起分段開到和代操作員同一套選單（全部唯讀；A1＝現場資料、A2＝下載入口）。
-  有些選單自己限定「工程後台使用者」群組（進度明細、契約材料清單、外部標案）：角色帳號不帶那個群組，
+  手機版（S2：回手機首頁）。2026-11-26 起分段開到和代操作員同一套選單（全部唯讀；A1＝現場資料、A2＝下載入口、A3＝設定類清單）。
+  有些選單自己或上層限定「工程後台使用者」群組（進度明細、契約材料清單、外部標案；A3：整個「系統設定」、
+  檢試驗的「設定」、照片分類）：角色帳號不帶那個群組，
   改在 security/role_menu_groups.xml 把角色群組加到選單上（只加不拿掉，別的帳號看到的選單不變）。
   判斷排在營造廠主管之前（營造方角色帳號也帶營造廠主管群組）。
 選單 xmlid 先定成常數：沒裝的模組（成本分析是選裝）或還沒建的選單略過。
@@ -66,6 +67,26 @@ ROLE_MENU_XMLIDS = (
     'construction_batch.menu_completion_package',                   # 報表／下載 > 竣工打包
     'construction_supervision_base.menu_supervision_attachment_download',   # 檔案管理 > 文件管理 > 批次下載
     'construction_photo.menu_photo_batch_download',                 # 檔案管理 > 照片管理 > 批次下載照片
+    # ── A3（2026-11-27）：設定類清單，全部唯讀。只列葉節點——同一層的「從價格庫匯入工項」「開參觀帳號」不在清單裡，照舊看不到 ──
+    'construction_equipment.menu_personnel_type',                   # 工程管理 > 人機管理 > 人員機具設定（選裝）
+    'construction_test.menu_test_standard',                         # 品質安全 > 檢試驗管理 > 檢試驗項目設定
+    'construction_test.menu_test_formula_template',                 # 檢試驗管理 > 設定 > 公式範本庫
+    'construction_quality.menu_defect_improvement_prefix_config',   # 品質安全 > 缺失管理 > 編號前綴設定
+    'construction_quality.menu_self_inspection_type',               # 品質安全 > 自主檢查 > 自主檢查類型設定
+    'construction_quality.menu_self_inspection_type_library',       # 系統設定 > 樣板設定 > 自主檢查項目樣板庫
+    'construction_supervision_base.menu_document_category',         # 檔案管理 > 文件管理 > 設定 > 文件分類
+    'construction_photo.menu_photo_category',                       # 檔案管理 > 照片管理 > 照片分類
+    'construction_photo.menu_photo_tag',                            # 照片標籤
+    'construction_price_library.menu_price_library_category',       # 系統設定 > 價格庫（選裝；只有老闆讀得到自己公司的）
+    'construction_price_library.menu_price_library_item',
+    'construction_price_library.menu_price_library_item_history',
+    'construction_office.menu_visit_grant',                         # 系統設定 > 參觀帳號 > 已開的參觀帳號（選裝；只有監造方讀得到）
+    'construction_template.menu_document_template_all',             # 系統設定 > 樣板設定 > 全部樣板與依類型的五個
+    'construction_template.menu_document_template_daily_log',
+    'construction_template.menu_document_template_inspection',
+    'construction_template.menu_document_template_defect',
+    'construction_template.menu_document_template_estimate',
+    'construction_template.menu_document_template_progress',
 )
 
 

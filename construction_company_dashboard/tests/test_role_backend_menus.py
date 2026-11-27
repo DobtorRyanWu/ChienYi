@@ -47,6 +47,15 @@ EXPECT_NAV_METHODS = {
     ('supervision.test.record', 'action_view_attachments'),
     ('supervision.photo', 'action_view_on_map'),
     ('ir.attachment', 'action_open_attachment_source'),
+    # A3（2026-11-27）：設定類清單表單上的按鈕
+    ('price.library.item', 'action_view_sources'),
+    ('price.library.item', 'action_view_history'),
+    ('price.library.category', 'action_view_items'),
+    ('self.inspection.type', 'action_view_inspections'),
+    ('supervision.test.standard', 'action_view_test_records'),
+    ('supervision.test.standard', 'action_view_statistics'),
+    ('supervision.document.category', 'action_view_documents'),
+    ('document.template', 'action_download_template'),
 }
 # 這些按鈕的原始碼裡不可以出現的寫法：提權、換身分、寫入、直接下 SQL、發訊息
 FORBIDDEN_IN_NAV_SOURCE = re.compile(
@@ -60,12 +69,20 @@ STILL_BLOCKED_METHODS = (
     ('general.defect.improvement', 'action_verify_pass'),
     ('acceptance.final', 'action_export_acceptance_template'),      # 驗收紀錄匯出（A2 沒開；檢試驗的匯出 A2 已開，見 test_role_downloads）
     ('project.project', 'action_create_standard_folders'),
+    # A3 沒開的：樣板表單上會寫入或提權的按鈕、檢試驗項目上開精靈的按鈕
+    ('document.template', 'action_duplicate'),
+    ('document.template', 'action_open_in_editor'),
+    ('document.template', 'action_download_default_template'),
 )
 # 原本被選單自己的群組擋住的三個選單（進度明細早就在允許清單裡，卻一直看不到）
 GROUP_RESTRICTED_MENUS = (
     'construction_progress.menu_progress_schedule_line',
     'construction_daily_log.menu_contract_material',
     f'{MODULE}.menu_external_tender',
+    # A3（2026-11-27）：整個「系統設定」、檢試驗的「設定」、照片分類
+    'construction_supervision_base.menu_system_config_root',
+    'construction_test.menu_test_config',
+    'construction_photo.menu_photo_category',
 )
 # 只會寫入的四支精靈（模型；沒裝的略過）
 WRITE_ONLY_WIZARDS = (
@@ -79,6 +96,10 @@ A1_ROLE_ONLY_MODELS = (
     'construction.contract.material', 'supervision.review.application', 'supervision.project.member',
     'supervision.test.frequency.condition', 'daily.log.man.machine', 'supervision.test.record.value',
     'construction.external.tender', 'supervision.photo.category', 'supervision.photo.tag', 'personnel.type',
+    # A3（2026-11-27）：設定類清單新開的
+    'defect.improvement.prefix.config', 'supervision.test.formula.variable', 'supervision.test.formula.template',
+    'supervision.test.formula.template.variable', 'document.template', 'price.library.category',
+    'price.library.item', 'price.library.item.history', 'price.library.item.source', 'construction.visit.grant',
 )
 
 
@@ -184,15 +205,25 @@ class TestRoleBackendMenusA1(RoleMatrixCase):
 
     def test_project_form_count_fields_readable(self):
         """工程案件表單上的「初始設定」數量欄位會以本人身分去數幾個設定模型（人員機具設定、編號前綴…）；
-        角色帳號沒有其中幾個的讀取權——要算成 0，不能讓整張表單開不起來（真瀏覽器實測：修前 AccessError）。"""
+        沒有讀取權的要算成 0，不能讓整張表單開不起來（真瀏覽器實測：修前 AccessError）。
+        A3（2026-11-27）起角色帳號讀得到編號前綴設定：數到的是自己看得到的那個工程的筆數；
+        沒有讀取權的例子改用只用電腦的營造廠主管。"""
         names = ['init_equipment_count', 'init_inspection_count', 'init_test_count', 'init_template_count',
                  'init_prefix_count']
+        Prefix = self.env['defect.improvement.prefix.config']
         for user in self.roles:
             project = self._env_of(user)['project.project'].browse(self.expect_projects[user][:1].id)
             values = project.read(names)[0]
-            self.assertFalse(self._env_of(user)['defect.improvement.prefix.config'].has_access('read'),
-                             f'{user.login}：前提：編號前綴設定沒有讀取權')
-            self.assertEqual(values['init_prefix_count'], 0, user.login)
+            configured = Prefix.search_count([('project_id', '=', project.id)])
+            self.assertEqual(configured, 1, '前提：這個工程配了一筆編號前綴')
+            self.assertTrue(self._env_of(user)['defect.improvement.prefix.config'].has_access('read'), user.login)
+            self.assertEqual(values['init_prefix_count'], configured, user.login)
+        # 沒有讀取權的帳號（只用電腦的營造廠主管）：算成 0，表單照樣讀得出來
+        self.assertFalse(self._env_of(self.mgr_a)['defect.improvement.prefix.config'].has_access('read'),
+                         '前提：營造廠主管沒有編號前綴設定的讀取權')
+        visible = self._env_of(self.mgr_a)['project.project'].search([('id', 'in', self.all_projects.ids)], limit=1)
+        self.assertTrue(visible, '前提：營造廠主管至少讀得到一個測試工程')
+        self.assertEqual(visible.read(names)[0]['init_prefix_count'], 0)
         # 反證：有讀取權的監造方後台人員照常數得到（PD 建工程時配了一筆編號前綴）
         self.assertEqual(self.env['defect.improvement.prefix.config'].search_count(
             [('project_id', '=', self.p_draft.id)]), 1, '前提：PD 有一筆編號前綴設定')

@@ -12,4 +12,17 @@
     <record id="construction_daily_log.menu_contract_material" model="ir.ui.menu">
         <field name="groups_id" eval="[(4, ref('construction_company_dashboard.group_role_manager'))]"/>
     </record>
+    <!-- A3（2026-11-27）：設定類清單。
+         「系統設定」整個頂層限工程後台使用者：底下的價格庫、樣板設定、參觀帳號清單、自主檢查項目樣板庫都靠它才看得到。
+         加了群組之後角色帳號看得到的仍然只有允許清單裡的葉節點與它們的上層——同一層的「從價格庫匯入工項」「開參觀帳號」
+         不在允許清單裡，照舊看不到（tests 鎖住）。「檢試驗管理 > 設定」同理（底下只開公式範本庫）；照片分類是葉節點自己限群組。 -->
+    <record id="construction_supervision_base.menu_system_config_root" model="ir.ui.menu">
+        <field name="groups_id" eval="[(4, ref('construction_company_dashboard.group_role_manager'))]"/>
+    </record>
+    <record id="construction_test.menu_test_config" model="ir.ui.menu">
+        <field name="groups_id" eval="[(4, ref('construction_company_dashboard.group_role_manager'))]"/>
+    </record>
+    <record id="construction_photo.menu_photo_category" model="ir.ui.menu">
+        <field name="groups_id" eval="[(4, ref('construction_company_dashboard.group_role_manager'))]"/>
+    </record>
 </odoo>

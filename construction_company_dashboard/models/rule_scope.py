@@ -299,6 +299,11 @@ ROLE_PROJECT_LEVEL = {
     'supervision.project.member': 'project_id',
     'supervision.test.frequency.condition': 'standard_id.project_id',
     'daily.log.man.machine': 'project_id',
+    # A3（2026-11-27）：設定類清單裡掛在工程底下的——缺失編號前綴（一個工程一筆，只有前綴字串）、
+    # 檢試驗項目自訂公式的變數（檢試驗項目表單上的明細；欄位逐一讀模型確認：construction_quality/models/
+    # defect_improvement_prefix_config.py project_id；construction_test/models/test_formula_variable.py standard_id）
+    'defect.improvement.prefix.config': 'project_id',
+    'supervision.test.formula.variable': 'standard_id.project_id',
 }
 # 營造廠層級單據的明細裡只開給角色帳號的（A1）：模型 → (父單欄位, 父單模型)。跟著父單走（條件同 CONTRACTOR_LEVEL_LINES：
 # 營造方＝父單歸屬是範圍公司，監造方＝父單所屬工程在範圍內）。不放進 CONTRACTOR_LEVEL_LINES：那一張同時管前台營造帳號與
@@ -311,6 +316,13 @@ ROLE_CONTRACTOR_LEVEL_LINES = {
 # 主管不給：與 COMPANY_OWNED_LEVEL「沒掛工程的公司共通資料主管看不到」同一個原則。
 ROLE_BOSS_COMPANY_LEVEL = {
     'construction.external.tender': 'company_id',
+    # A3（2026-11-27）：價格庫（construction_price_library，選裝）。項目的「價格來源」是公司各工程的契約單價與金額，
+    # 工程名稱與代號又是存好的字（不經工程的讀取權）——主管只該看被加入的工程，所以整個價格庫只給老闆。
+    # 欄位逐一讀模型確認：分類、項目、來源各有 company_id（來源的是 stored related）；變更歷史沒有，走項目的公司
+    'price.library.category': 'company_id',
+    'price.library.item': 'company_id',
+    'price.library.item.source': 'company_id',
+    'price.library.item.history': 'item_id.company_id',
 }
 # 沒有公司、沒有業務內容的全域參考資料（名稱、代碼、顏色、順序），只開給角色帳號（A1）：照核心值讀。
 # 照片畫面的分類與標籤（清單的標籤、篩選、照片地圖都以本人身分讀它們）；照片數是以看的人的權限現算的。
@@ -329,9 +341,27 @@ ROLE_REFERENCE_BY_ALLOWED_COMPANY = {
 # 角色帳號照同方別也要看得到；手機頁以 sudo 讀，這裡讓後台範圍與手機一致（手機看得到的不比後台寬）。
 # 營造方（含營造方角色帳號）照舊落在「其他」＝拒。模型 → 到工程的欄位（construction_water_level：裝置的 project_id 是實體欄位，
 # 量測值的 project_id 是 related store）。
+# A3（2026-11-27）：參觀帳號的授權表（construction_office，選裝）。授權表上沒有「是哪一家開的」，多方共用的工程上
+# 會有監造方開給業主的帳號——營造方不給看（預設決定，等使用者確認）；監造方照工程範圍（主管限被加入的工程）。
 ROLE_SUPERVISION_ONLY_PROJECT_LEVEL = {
     'water.level.device': 'project_id',
     'water.level.reading': 'project_id',
+    'construction.visit.grant': 'project_id',
+}
+# A3（2026-11-27）：文件樣板（construction_template）。只開給角色帳號，看得到的是：
+#   系統預設的（所有公司共用的版面）；自己範圍內工程的專屬樣板（主管限被加入的工程）；
+#   老闆另外看得到自己公司的公司層級樣板（營造方＝範圍公司、監造方＝監造公司）——主管不給，
+#   與 COMPANY_OWNED_LEVEL「沒掛工程的公司共通資料主管看不到」同一個原則。
+# 營造方的允許公司含所承攬工程的監造公司，照一般公司規則會讀到監造公司的樣板檔，所以這裡自己收窄。
+# 條件與核心值取且：核心另有「只看目前公司」的群組規則，實際看得到的不會比這裡寬。
+# 匯出時找樣板不靠這一條（construction_template 的 _export_template_model 對唯讀帳號以 sudo 查）：
+# 營造廠主管、控台讀取帳號仍讀不到樣板，那個 sudo 不可以因為「角色帳號現在讀得到了」而拿掉。
+ROLE_DOCUMENT_TEMPLATE_MODEL = 'document.template'
+# A3：有「全域可用」旗標與公司欄位的參考資料，只開給角色帳號：模型 → (全域旗標欄位, 公司欄位)。
+# 看得到全域可用的、與自己公司的（營造方＝範圍公司、監造方＝監造公司）。公式範本只有公式文字與變數，沒有單價與個資。
+ROLE_GLOBAL_OR_OWN_COMPANY = {
+    'supervision.test.formula.template': ('is_global', 'company_id'),
+    'supervision.test.formula.template.variable': ('template_id.is_global', 'template_id.company_id'),
 }
 # 營造方只看「只有一家營造廠（就是自己）」的工程的那幾個（預設決定：多營造廠共用的工程，損益與成本不給營造方看）
 # A1：人機項目主檔的累計數量、時數是全工程各營造廠的日誌加總（stored compute、以 sudo 算），又帶單價——
@@ -630,7 +660,8 @@ class IrRule(models.Model):
     @api.model
     def _dash_role_category_domain(self, model_name, user, kind):
         """角色帳號才有的幾類（ROLE_PROJECT_LEVEL／ROLE_ESTIMATE_CHILD／ROLE_COST_ANALYSIS，A1 加的
-        ROLE_CONTRACTOR_LEVEL_LINES／ROLE_BOSS_COMPANY_LEVEL／ROLE_REFERENCE_READ／ROLE_REFERENCE_BY_ALLOWED_COMPANY）與監造方限定的
+        ROLE_CONTRACTOR_LEVEL_LINES／ROLE_BOSS_COMPANY_LEVEL／ROLE_REFERENCE_READ／ROLE_REFERENCE_BY_ALLOWED_COMPANY，A3 加的
+        ROLE_GLOBAL_OR_OWN_COMPANY／文件樣板 ROLE_DOCUMENT_TEMPLATE_MODEL）與監造方限定的
         ROLE_SUPERVISION_ONLY_PROJECT_LEVEL；不屬於這幾類回 None（營造方對監造方限定類也回 None＝拒）。"""
         contractor = kind == KIND_CONTRACTOR
         scope_id = user.sudo().dash_scope_company_id.id
@@ -644,6 +675,19 @@ class IrRule(models.Model):
                 return None
             companies = [scope_id] if contractor else user._role_supervision_company_ids()
             return [(ROLE_BOSS_COMPANY_LEVEL[model_name], 'in', companies)]
+        if model_name in ROLE_GLOBAL_OR_OWN_COMPANY:
+            global_field, company_field = ROLE_GLOBAL_OR_OWN_COMPANY[model_name]
+            companies = [scope_id] if contractor else user._role_supervision_company_ids()
+            return ['|', (global_field, '=', True), (company_field, 'in', companies)]
+        if model_name == ROLE_DOCUMENT_TEMPLATE_MODEL:
+            parts = [
+                [('is_default', '=', True)],
+                [('project_id', '!=', False)] + self._dash_project_condition('project_id.', user, kind),
+            ]
+            if user._role_level_raw() == ROLE_LEVEL_BOSS:
+                companies = [scope_id] if contractor else user._role_supervision_company_ids()
+                parts.append([('project_id', '=', False), ('company_id', 'in', companies)])
+            return expression.OR(parts)
         if model_name in ROLE_CONTRACTOR_LEVEL_LINES:
             parent_field, parent_model = ROLE_CONTRACTOR_LEVEL_LINES[model_name]
             project_field = CONTRACTOR_LEVEL[parent_model]
