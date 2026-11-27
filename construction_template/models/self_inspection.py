@@ -60,7 +60,8 @@ class SelfInspectionExportMixin(models.AbstractModel):
                 '檢查類型「%s」上傳的樣板「%s」讀不到檔案內容（可能已遺失）。\n'
                 '請到「自主檢查類型」重新上傳 Word 樣板。') % (itype.name or '', itype.template_filename))
 
-        template = self.env['document.template'].get_template_for_report(
+        # 唯讀帳號讀不到 document.template：用共用的那一份查（只查樣板版面；條件是樣板類型＋這張檢查的工程）
+        template = self._export_template_model().get_template_for_report(
             TEMPLATE_TYPE, project_id=self.project_id.id or None)
         if not template or not template.attachment_id:
             raise UserError(_(
@@ -141,6 +142,8 @@ class SelfInspectionExportMixin(models.AbstractModel):
     def action_export_inspection_form(self):
         """把本張檢查紀錄的資料填進樣板並下載。"""
         self.ensure_one()
+        # 唯讀帳號（A2，2026-11-27）：只能匯出讀得到的檢查紀錄（這個方法沒有樣板類型參數，固定一種）
+        self._restricted_export_guard(TEMPLATE_TYPE, (TEMPLATE_TYPE,), '自主檢查紀錄')
         content, out_name = self.render_inspection_form()
         attachment = self._create_export_attachment(out_name, content)
         return {

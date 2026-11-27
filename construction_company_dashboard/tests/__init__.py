@@ -63,3 +63,4 @@ from . import test_map_extras
 from . import test_office_write_guard_20261125
 # A1（2026-11-26）：角色帳號後台開到和代操作員同一套選單——跳清單的按鈕、唯讀、共用工程、外部標案、選單
 from . import test_role_backend_menus
+from . import test_role_downloads   # A2（2026-11-27）：下載入口與表單匯出只放範圍合格的角色帳號、下載不超出本人範圍

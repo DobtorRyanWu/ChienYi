@@ -95,7 +95,13 @@
     #        ③單一工程頁抬頭整列放大、分成兩行（工程名稱 26px、預定／實際百分比 26px、長條加粗、工期三格 36px）。
     #        要搭配 construction_portal（_cy_deadline_data 的 exclude_sources）與 construction_office
     #        （_office_upcoming 的 extra_domain、_office_recent_incoming）。沒有新欄位，不需 migration。
-    "version": "18.0.2.17.0",
+    #        2.18.0（2026-11-27，使用者 11-27 決定「A2 開」）：後台角色帳號（老闆／主管，唯讀）開下載入口——報表下載中心、
+    #        日誌批次下載、估驗批次下載、竣工打包、文件批次下載、照片批次下載六個選單，加上日誌、通報單、自主檢查、檢試驗
+    #        表單上的匯出按鈕。只放範圍合格的角色帳號（rule_scope.ROLE_DOWNLOAD_TRANSIENT：六支下載精靈可建可寫、不可刪；
+    #        method_gate.ROLE_DOWNLOAD_METHODS）；下載內容不超出本人讀得到的範圍。四支只會寫入的精靈（上傳、匯入、開帳號）
+    #        照舊擋住。文件分類開讀取（竣工打包的資料夾名）。營造廠主管、前台帳號、控台讀取帳號不變。
+    #        要搭配 construction_template 3.20.0、construction_batch 2.12.0、construction_photo 3.12.0。
+    "version": "18.0.2.18.0",
     "category": "Construction/Supervision",
     "summary": "公司儀表板：營造廠主管（唯讀）／監造主管／千溢內部各看各的；營造廠歸屬、工作天、指標",
     "description": """

@@ -3,7 +3,7 @@
 
 * 營造廠主管：只看得到「公司儀表板」「進度表圖表」與它們的上層選單（不給工程案件選單：工程表單的數量按鈕會讀到看不到的模型而報錯）。
 * 後台角色帳號：公司儀表板、估驗計價、成本分析、即時損益、契約工項、契約變更單、進度表／進度明細／進度表圖表／進度報告、
-  手機版（S2：回手機首頁）。2026-11-26 起分段開到和代操作員同一套選單（全部唯讀；A1＝現場資料）。
+  手機版（S2：回手機首頁）。2026-11-26 起分段開到和代操作員同一套選單（全部唯讀；A1＝現場資料、A2＝下載入口）。
   有些選單自己限定「工程後台使用者」群組（進度明細、契約材料清單、外部標案）：角色帳號不帶那個群組，
   改在 security/role_menu_groups.xml 把角色群組加到選單上（只加不拿掉，別的帳號看到的選單不變）。
   判斷排在營造廠主管之前（營造方角色帳號也帶營造廠主管群組）。
@@ -59,6 +59,13 @@ ROLE_MENU_XMLIDS = (
     'construction_equipment.menu_daily_log_man_machine_equipment',  # 機具使用統計
     'construction_company_dashboard.menu_external_tender',          # 工程管理 > 工程總覽 > 外部標案（只有老闆讀得到資料）
     'construction_contract_change.menu_contract_change_order_applied',      # 工程管理 > 契約管理 > 已套用變更單
+    # ── A2（2026-11-27，使用者明說「開」）：六個下載入口。只列葉節點——同一層的「上傳檔案」「批次上傳照片」不在清單裡，照舊看不到 ──
+    'construction_batch.menu_report_download_center',               # 報表／下載 > 批次下載（選裝）
+    'construction_batch.menu_daily_log_batch_download',             # 施工執行 > 施工日誌 > 批次下載（同一支精靈）
+    'construction_batch.menu_payment_batch_download',               # 計價請款 > 報表下載 > 批次下載（同一支精靈）
+    'construction_batch.menu_completion_package',                   # 報表／下載 > 竣工打包
+    'construction_supervision_base.menu_supervision_attachment_download',   # 檔案管理 > 文件管理 > 批次下載
+    'construction_photo.menu_photo_batch_download',                 # 檔案管理 > 照片管理 > 批次下載照片
 )
 
 

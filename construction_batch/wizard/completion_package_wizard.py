@@ -161,7 +161,8 @@ class CompletionPackageWizard(models.TransientModel):
         return dict({record_filter.CTX_FROM: date_from or False, record_filter.CTX_TO: date_to or False}, **extra)
 
     def _template(self, template_type):
-        template = self.env['document.template'].get_template_for_report(
+        # 唯讀帳號讀不到 document.template：用樣板匯出共用的那一份查（只查樣板版面；資料仍以本人身分讀）
+        template = self.env['document.template.export.mixin']._export_template_model().get_template_for_report(
             template_type, project_id=self.project_id.id)
         if not template:
             label = dict(self.env['document.template']._fields['template_type'].selection).get(
@@ -303,7 +304,10 @@ class CompletionPackageWizard(models.TransientModel):
         photos = Photo.search([('project_id', '=', self.project_id.id)] + self._date_domain('shot_date'),
                               order='shot_date, id')
         for photo in photos:
-            attachment = photo.attachment_id
+            # 照片的附件沒有掛單據（res_id 是 0），核心只讓上傳的人與系統管理者讀：代操作員、唯讀帳號以本人身分讀會
+            # AccessError，整包打不出來（A2 審查 F1，2026-11-27）。哪些照片會進來，上面的 search 已經以本人的權限決定；
+            # 這裡只對那幾張照片自己的附件用 sudo 讀檔名與內容（與照片批次下載精靈同一個做法）
+            attachment = photo.attachment_id.sudo()
             day = photo.shot_date
             folder = '%s/%s' % (FOLDER_PHOTO, day.strftime('%Y-%m') if day else '日期不明')
             stem = '%s_%s' % (fields.Date.to_string(day) if day else '日期不明', photo.id)

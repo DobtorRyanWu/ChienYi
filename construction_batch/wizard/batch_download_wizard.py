@@ -684,7 +684,8 @@ class BatchDownloadWizard(models.TransientModel):
     def _get_template(self, template_type, project):
         """依樣板優先序取得樣板：專案專屬 > 公司預設 > 系統預設"""
         self.ensure_one()
-        Template = self.env['document.template']
+        # 唯讀帳號讀不到 document.template：用樣板匯出共用的那一份查（只查樣板版面；資料仍以本人身分讀）
+        Template = self.env['document.template.export.mixin']._export_template_model()
         template = Template.get_template_for_report(
             template_type, project_id=project.id or None)
         if not template:
@@ -858,7 +859,9 @@ class BatchDownloadWizard(models.TransientModel):
             worksheet.write(row, 5, self._count_man_machine(log, 'personnel'), cell_format)
             worksheet.write(row, 6, self._count_man_machine(log, 'equipment'), cell_format)
             worksheet.write(row, 7, dict(log._fields['state'].selection).get(log.state, ''), cell_format)
-            worksheet.write(row, 8, log.employee_id.name or '', cell_format)
+            # 提交人只取姓名、以 sudo 讀：這張日誌本人讀得到，表單上本來就顯示提交人（核心顯示多對一的名稱也是 sudo）；
+            # 不 sudo 的話，唯讀帳號讀不到別家公司的員工資料，整份清單會匯不出來
+            worksheet.write(row, 8, log.employee_id.sudo().name or '', cell_format)
             worksheet.write(row, 9, log.notes or '', cell_format)
 
         worksheet.set_column(0, 0, 6)

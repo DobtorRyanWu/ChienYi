@@ -197,7 +197,10 @@ class SupervisionPhotoDownloadWizard(models.TransientModel):
         """
         self.ensure_one()
         if self.selected_photo_ids:
-            return self.selected_photo_ids
+            # 勾選的清單是畫面送進來的：還沒存檔時（onchange 算張數與大小）不會經過記錄規則，
+            # 這裡自己濾一次——下面算大小用 sudo 讀附件，不濾就能拿任意照片 id 探出大小與張數。
+            # 先取 _origin：還沒存檔的精靈，清單裡是「暫時紀錄」（NewId），核心對暫時紀錄不查讀取權
+            return self.selected_photo_ids._origin._filtered_access('read')
         if not self.project_id:
             return self.env['supervision.photo']
         return self.env['supervision.photo'].search(self._get_domain())

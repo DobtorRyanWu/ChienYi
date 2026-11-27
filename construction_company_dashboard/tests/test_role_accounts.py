@@ -69,10 +69,12 @@ EXPECT_SINGLE_CONTRACTOR_ONLY = {'general.realtime.profit', 'general.realtime.pr
 # A1 的另外三類（測試獨立寫一份）：跟著營造廠層級父單的明細；公司層級、只給老闆的；全域參考資料
 EXPECT_ROLE_CONTRACTOR_LINES = ('supervision.test.record.value',)
 EXPECT_ROLE_BOSS_COMPANY = ('construction.external.tender',)
-EXPECT_ROLE_REFERENCE = ('supervision.photo.category', 'supervision.photo.tag')
+EXPECT_ROLE_REFERENCE = ('supervision.photo.category', 'supervision.photo.tag',
+                         'supervision.document.category')     # A2：文件分類（竣工打包的資料夾名、文件下載的分類篩選）
 # 有公司欄位的名稱清單：看得到沒有公司的、與公司在自己允許公司內的（人員機具設定，選裝）
 EXPECT_ROLE_REFERENCE_BY_COMPANY = ('personnel.type',)
-EXPECT_ROLE_ONLY_USER_ACL = {'construction.external.tender', 'supervision.project.member'}
+EXPECT_ROLE_ONLY_USER_ACL = {'construction.external.tender', 'supervision.project.member',
+                             'supervision.document.category'}      # A2：文件分類（內部使用者群組本來就有讀取 ACL）
 EXPECT_ROLE_ONLY = (set(EXPECT_ROLE_PROJECT_LEVEL) | {'profit.loss.entry', 'cost.analysis', 'cost.analysis.line'}
                     | set(EXPECT_ROLE_CONTRACTOR_LINES) | set(EXPECT_ROLE_BOSS_COMPANY) | set(EXPECT_ROLE_REFERENCE)
                     | set(EXPECT_ROLE_REFERENCE_BY_COMPANY))
@@ -121,7 +123,16 @@ EXPECT_ROLE_MENUS = (
     'construction_equipment.menu_daily_log_man_machine_equipment',
     'construction_company_dashboard.menu_external_tender',
     'construction_contract_change.menu_contract_change_order_applied',
+    # A2（2026-11-27）：六個下載入口（construction_batch 是選裝）
+    'construction_batch.menu_report_download_center',
+    'construction_batch.menu_daily_log_batch_download',
+    'construction_batch.menu_payment_batch_download',
+    'construction_batch.menu_completion_package',
+    'construction_supervision_base.menu_supervision_attachment_download',
+    'construction_photo.menu_photo_batch_download',
 )
+# 角色群組有「建、寫」ACL 的模型：只有 A2 的照片下載精靈與預覽頁（暫存模型；測試獨立寫一份）
+EXPECT_ROLE_WRITABLE_WIZARDS = {'supervision.photo.download.wizard', 'supervision.photo.download.preview'}
 # A1 之後仍然不開的四個「只會寫入」的入口（上傳檔案、批次上傳照片、從價格庫匯入工項、開參觀帳號；後三個是選裝或可能沒裝）
 EXPECT_WRITE_ONLY_MENUS = (
     'construction_supervision_base.menu_supervision_folder_upload',
@@ -302,6 +313,9 @@ class RoleMatrixCase(DashScopeCase):
         cls.photo_tag = env['supervision.photo.tag'].create({'name': 'ROLE 照片標籤 A1'})
         note_a1(cls.photo_category, env['project.project'])
         note_a1(cls.photo_tag, env['project.project'])
+        # A2：文件分類（全域參考資料）
+        cls.document_category = env['supervision.document.category'].create({'name': 'ROLE 文件分類 A2'})
+        note_a1(cls.document_category, env['project.project'])
         # 營造廠層級單據與明細：從 DashScopeCase 的夾具讀回 (工程, 歸屬)
         for (model, _company), records in cls.docs.items():
             for record in records:
@@ -652,6 +666,14 @@ class TestRoleAccounts(RoleMatrixCase):
             'construction_photo.menu_supervision_photo', 'construction_supervision_base.menu_supervision_attachment_all',
             'construction_progress.menu_progress_schedule_line', 'construction_daily_log.menu_contract_material',
             f'{MODULE}.menu_external_tender']
+        # A2（2026-11-27）：下載入口要看得到（文件與照片的批次下載一定有裝；construction_batch 的四個是選裝）
+        must_see_xmlids += [
+            'construction_supervision_base.menu_supervision_attachment_download',
+            'construction_photo.menu_photo_batch_download']
+        must_see_xmlids += [xmlid for xmlid in (
+            'construction_batch.menu_report_download_center', 'construction_batch.menu_daily_log_batch_download',
+            'construction_batch.menu_payment_batch_download', 'construction_batch.menu_completion_package',
+        ) if self.env.ref(xmlid, raise_if_not_found=False)]
         must_see = [self.env.ref(x).id for x in must_see_xmlids]
         must_not_see = [menu.id for menu in (self.env.ref(x, raise_if_not_found=False) for x in EXPECT_WRITE_ONLY_MENUS)
                         if menu]
@@ -832,7 +854,9 @@ class TestRoleAccounts(RoleMatrixCase):
                        | set(rule_scope.NARROW_BY_COMPANY) | set(rule_scope.COMPANY_OWNED_LEVEL)
                        | {rule_scope.NARROW_USERS, rule_scope.NARROW_PARTNERS} | set(rule_scope.FRAMEWORK_READ)
                        # S2 fix2-W：意見回饋（construction_helpdesk 有裝才有 ACL）
-                       | {rule_scope.ROLE_FEEDBACK_OWN} | set(rule_scope.ROLE_FEEDBACK_REFERENCE))
+                       | {rule_scope.ROLE_FEEDBACK_OWN} | set(rule_scope.ROLE_FEEDBACK_REFERENCE)
+                       # A2：下載精靈是暫存模型（照片的兩支另給了角色群組 ACL），範圍由暫存模型那一段管
+                       | set(rule_scope.ROLE_DOWNLOAD_TRANSIENT))
         self.assertEqual(readable - categorized, set(), '有讀取 ACL 卻沒有範圍分類的模型')
         role_models = {m for m in EXPECT_ROLE_ONLY if m in self.env}
         # 外部標案、工程成員的讀取 ACL 是「內部使用者」群組本來就有的（角色群組隱含它），不必另給角色群組
@@ -840,7 +864,13 @@ class TestRoleAccounts(RoleMatrixCase):
         for model in EXPECT_ROLE_ONLY_USER_ACL:
             for user in self.roles:
                 self.assertTrue(self.env[model].with_user(user).has_access('read'), f'{user.login} × {model}')
-        self.assertFalse(acls.filtered(lambda a: a.perm_write or a.perm_create or a.perm_unlink))
+        # 角色群組沒有任何業務模型的寫建刪 ACL。唯一的例外是 A2 的照片下載精靈與預覽頁（暫存模型：別的下載精靈本來就給
+        # 所有內部帳號，這兩支沒有，要另外給角色群組「建、寫」才開得起來；刪除不給）
+        writable = acls.filtered(lambda a: a.perm_write or a.perm_create or a.perm_unlink)
+        self.assertEqual(set(writable.mapped('model_id.model')), EXPECT_ROLE_WRITABLE_WIZARDS)
+        self.assertFalse(writable.filtered('perm_unlink'), '刪除一律不給')
+        for acl in writable:
+            self.assertTrue(self.env[acl.model_id.model]._transient, f'{acl.model_id.model} 必須是暫存模型')
 
 
     # ── fix1-G：「受限帳號」判斷只有一份 ──────────────────────────────────

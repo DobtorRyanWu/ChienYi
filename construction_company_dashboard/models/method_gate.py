@@ -163,6 +163,38 @@ def custom_implementations(model_class, method):
     return modules
 
 
+# 只放範圍合格的後台角色帳號的下載與匯出（A2，2026-11-27，使用者明說開下載入口）。
+# 精靈的按鈕：取件都以本人身分（讀不到的不會被打包），結果檔寫在本人建的精靈紀錄上；精靈能不能建由 rule_scope 的
+#   ROLE_DOWNLOAD_TRANSIENT 決定，兩邊要一起看。
+# 表單上的匯出按鈕：方法裡另有守衛（construction_template 的 _restricted_export_guard）——唯讀帳號只能匯出讀得到的單據、
+#   樣板類型只准表單上那幾顆按鈕；套印資料以本人身分讀、匯出檔不掛在單據上（template_export_mixin.py 檔頭）。
+# 會寫入業務資料的精靈與流程按鈕不在這裡；tests/test_role_downloads.py 逐一對帳。
+ROLE_DOWNLOAD_METHODS = frozenset({
+    ('batch.download.wizard', 'action_preview'),
+    ('batch.download.wizard', 'action_download'),
+    ('batch.download.wizard', 'action_reset'),
+    ('batch.download.preview', 'action_back'),
+    ('completion.package.wizard', 'action_build'),
+    ('completion.package.wizard', 'action_reset'),
+    ('supervision.attachment.download.wizard', 'action_preview'),
+    ('supervision.attachment.download.wizard', 'action_download'),
+    ('supervision.photo.download.wizard', 'action_preview'),
+    ('supervision.photo.download.wizard', 'action_download'),
+    ('supervision.photo.download.wizard', 'action_clear_selection'),
+    ('supervision.photo.download.wizard', 'action_reset'),
+    ('supervision.photo.download.preview', 'action_back'),
+    ('supervision.photo.download.preview', 'action_download'),
+    # 檔案總覽清單勾選後的「下載」：替勾選的附件開文件批次下載精靈（附件讀不讀得到由核心 ir.attachment 的檢查決定）
+    ('ir.attachment', 'action_download_selected'),
+    # 表單上的匯出按鈕
+    ('daily.log.sheet', 'action_export_daily_log_template'),
+    ('reservation.notification.slip', 'action_export_slip_template'),
+    ('general.self.inspection', 'action_export_inspection_form'),
+    ('reservation.self.inspection', 'action_export_inspection_form'),
+    ('supervision.test.record', 'action_export_test_template'),
+})
+
+
 def gate_verdict(env, model_name, method):
     """env.user 呼叫 model_name.method 會不會被閘門拒：拒回自訂實作的模組清單，放行回空清單。"""
     if env.su or not isinstance(model_name, str) or not isinstance(method, str):
@@ -173,8 +205,9 @@ def gate_verdict(env, model_name, method):
         return []
     if (model_name, method) in ROLE_ONLY_METHODS and env.user._is_role_account():
         return []
-    # 跳清單的按鈕另外要求範圍合格：設定不合格的角色帳號（組合不合法、沒開兩步驟驗證而被要求時）照舊什麼自訂方法都叫不到
-    if (model_name, method) in ROLE_NAV_METHODS and env.user._is_role_account() and env.user._dash_scope_ok():
+    # 跳清單的按鈕、下載與匯出（A2）另外要求範圍合格：設定不合格的角色帳號（組合不合法、沒開兩步驟驗證而被要求時）照舊什麼自訂方法都叫不到
+    if ((model_name, method) in ROLE_NAV_METHODS or (model_name, method) in ROLE_DOWNLOAD_METHODS) \
+            and env.user._is_role_account() and env.user._dash_scope_ok():
         return []
     model_class = env.registry.get(model_name)
     if model_class is None:

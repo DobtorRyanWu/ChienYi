@@ -5,7 +5,8 @@
 找樣板 → 套印 → 建下載附件 → 回傳下載動作。抽成 mixin 避免每個模型重寫一次。
 
 唯讀帳號（res.users._dash_is_restricted_internal()：營造廠主管、控台讀取、後台角色帳號；S1 fix2-X 起後台角色帳號可以
-匯出估驗的四份文件，其餘仍被公司儀表板的方法閘門擋在外面）走同一套流程，差別：
+匯出估驗的四份文件，A2（2026-11-27）起另外可以匯出施工日誌、通報單、自主檢查表、檢試驗表單上的文件；
+其餘仍被公司儀表板的方法閘門擋在外面）走同一套流程，差別：
 * 套印資料一律以本人身分讀（record 就是呼叫者 env 裡的紀錄，各對照表的 search 也用 record.env），範圍規則照套——
   多營造廠共用的工程上，營造方只讀得到自家的照片、日誌、估驗明細。
 * 以 sudo 讀的只有「樣板」本身（document.template 與它的空白檔）：樣板是版面、不是業務資料；查找條件是樣板類型＋
@@ -21,7 +22,7 @@ import logging
 from datetime import timedelta
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 
 from ..utils import template_render
 
@@ -52,12 +53,32 @@ class TemplateExportMixin(models.AbstractModel):
             return self
         return self.project_id if 'project_id' in self._fields else self.env['project.project']
 
+    @api.model
+    def _export_template_model(self):
+        """查樣板用的 document.template。唯讀帳號讀不到樣板（範圍規則「其他」類），以 sudo 查——只查樣板（版面），
+        套印資料仍以本人身分讀（見檔頭）。批次下載、竣工打包、自主檢查表找系統預設樣板也用這一份，不各寫一次。"""
+        Template = self.env['document.template']
+        return Template.sudo() if self.env.user._dash_is_restricted_internal() else Template
+
+    def _restricted_export_guard(self, template_type, allowed_types, what):
+        """唯讀帳號匯出前的兩道守衛（與估驗匯出同一套，payment_estimate.py；其他帳號不受影響）：
+
+        1. template_type 只准 allowed_types（表單上那幾顆按鈕）：RPC 直接帶別的樣板類型一律拒；
+        2. 只能匯出自己讀得到的單據：範圍外的 id 在任何套印、寫入之前就拒，不靠「套印時剛好讀到被擋的欄位」。
+        what＝單據的說法（錯誤訊息用）。公司儀表板的方法閘門只放範圍合格的後台角色帳號進來（A2，2026-11-27）。
+        """
+        self.ensure_one()
+        if not self.env.user._dash_is_restricted_internal():
+            return
+        if template_type not in allowed_types:
+            raise AccessError(_('唯讀帳號只能匯出%s表單上的文件。') % what)
+        if not self._filtered_access('read'):
+            raise AccessError(_('唯讀帳號只能匯出自己讀得到的%s。') % what)
+
     def _export_document_template(self, template_type):
         """套印指定類型的樣板並回傳下載動作。"""
         self.ensure_one()
-        Template = self.env['document.template']
-        if self.env.user._dash_is_restricted_internal():
-            Template = Template.sudo()   # 只查樣板（版面）；資料仍以本人身分讀（見檔頭）
+        Template = self._export_template_model()
         project = self._template_project()
 
         template = Template.get_template_for_report(

@@ -58,7 +58,7 @@ STILL_BLOCKED_METHODS = (
     ('general.self.inspection', 'action_confirm'),
     ('reservation.notification.slip', 'action_start'),
     ('general.defect.improvement', 'action_verify_pass'),
-    ('supervision.test.record', 'action_export_test_template'),
+    ('acceptance.final', 'action_export_acceptance_template'),      # 驗收紀錄匯出（A2 沒開；檢試驗的匯出 A2 已開，見 test_role_downloads）
     ('project.project', 'action_create_standard_folders'),
 )
 # 原本被選單自己的群組擋住的三個選單（進度明細早就在允許清單裡，卻一直看不到）

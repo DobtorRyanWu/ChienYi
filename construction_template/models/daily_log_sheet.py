@@ -10,6 +10,9 @@ from ..utils import progress
 _logger = logging.getLogger(__name__)
 
 DEFAULT_TEMPLATE_TYPE = 'daily_log_1'
+# 日誌表單上的四顆匯出按鈕（views/daily_log_export_views.xml，差在 context 的 template_type）。
+# 唯讀帳號只准這四種（A2，2026-11-27）：RPC 直接帶別的樣板類型一律拒
+DAILY_LOG_EXPORT_TEMPLATE_TYPES = ('daily_log_1', 'daily_log_2', 'daily_log_c1', 'daily_log_c2')
 
 
 class DailyLogSheet(models.Model):
@@ -48,5 +51,6 @@ class DailyLogSheet(models.Model):
           daily_log_c2  營造版 公共工程施工日誌 第二聯
         """
         self.ensure_one()
-        return self._export_document_template(
-            self.env.context.get('template_type', DEFAULT_TEMPLATE_TYPE))
+        template_type = self.env.context.get('template_type', DEFAULT_TEMPLATE_TYPE)
+        self._restricted_export_guard(template_type, DAILY_LOG_EXPORT_TEMPLATE_TYPES, '施工日誌')
+        return self._export_document_template(template_type)

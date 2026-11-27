@@ -232,6 +232,21 @@ SELF_SERVICE_TRANSIENT = frozenset({
     'res.users.apikeys.description',    # 我的偏好 →「新增 API 金鑰」（控台讀取帳號要在這裡建金鑰）
     'change.password.own',              # 我的偏好 →「變更密碼」
 })
+# 範圍合格的後台角色帳號另外可以建立、修改的暫存模型（A2，2026-11-27，使用者明說開下載入口）：六個下載入口的精靈與預覽頁。
+# 放得進來的條件（逐一讀過原始碼）：只把「本人讀得到的資料」打包——取件都用呼叫者自己的 env（search 或本人勾選的清單），
+# 沒有 related／compute_sudo 欄位（11-06 抗辯：精靈的 related 欄位以 sudo 算，填範圍外的 id 就讀得到別家的資料；
+# tests/test_role_downloads.py 掃這六個模型的欄位鎖住）。讀取照舊只看得到自己建的；刪除不放（過期的由系統清）。
+# 營造廠主管、控台讀取、前台營造帳號照舊拒；會寫入業務資料的精靈（上傳檔案、批次上傳照片、從價格庫匯入工項、開參觀帳號）
+# 絕不可以加進來。
+ROLE_DOWNLOAD_TRANSIENT = frozenset({
+    'batch.download.wizard',                    # 批次下載（三個選單同一支；construction_batch，選裝）
+    'batch.download.preview',                   # 批次下載的預覽頁
+    'completion.package.wizard',                # 竣工打包（construction_batch）
+    'supervision.attachment.download.wizard',   # 文件批次下載（construction_supervision_base）
+    'supervision.photo.download.wizard',        # 照片批次下載（construction_photo）
+    'supervision.photo.download.preview',       # 照片批次下載的預覽頁
+})
+ROLE_DOWNLOAD_TRANSIENT_MODES = ('create', 'write')
 
 # 框架照舊類的收窄（模型 → 讀取條件／寫建刪條件；條件與核心值取且）。
 # 公開頻道：千溢／監造方內部在用（#general 等），使用者 11-06 決定營造方與控台讀取帳號看不到、也改不了（§0b-25）；
@@ -299,7 +314,10 @@ ROLE_BOSS_COMPANY_LEVEL = {
 }
 # 沒有公司、沒有業務內容的全域參考資料（名稱、代碼、顏色、順序），只開給角色帳號（A1）：照核心值讀。
 # 照片畫面的分類與標籤（清單的標籤、篩選、照片地圖都以本人身分讀它們）；照片數是以看的人的權限現算的。
-ROLE_REFERENCE_READ = frozenset({'supervision.photo.category', 'supervision.photo.tag'})
+# A2：文件分類（名稱、代碼、上下層；沒有公司也沒有工程）——竣工打包用分類名稱當資料夾名、文件批次下載的分類篩選欄位
+# 都以本人身分讀它。
+ROLE_REFERENCE_READ = frozenset({'supervision.photo.category', 'supervision.photo.tag',
+                                 'supervision.document.category'})
 # 有公司欄位、但只是名稱清單的參考資料，只開給角色帳號（A1）：模型 → 公司欄位。看得到「沒有公司的」與「公司在自己允許公司內的」。
 # 人員機具設定（construction_equipment，選裝）：人機紀錄的顯示名稱以本人身分讀它的名稱，讀不到整張表單開不起來
 # （真瀏覽器實測）。營造方看得到的人機紀錄掛在監造公司的工程上、用的是監造公司建的名稱，所以這裡照允許公司
@@ -408,8 +426,10 @@ class IrRule(models.Model):
             return super()._compute_domain(model_name, mode)
         if model._transient:
             # 精靈：只看得到、改得到自己建的（Odoo 18 核心不限建立者：別人建的精靈以 id 就讀得到，related 欄位
-            # 又是 sudo 算的）；建寫刪只放帳號自助白名單（見 SELF_SERVICE_TRANSIENT）
-            if mode != 'read' and model_name not in SELF_SERVICE_TRANSIENT:
+            # 又是 sudo 算的）；建寫刪只放帳號自助白名單（見 SELF_SERVICE_TRANSIENT），
+            # 另外範圍合格的後台角色帳號可以建、寫下載精靈（見 ROLE_DOWNLOAD_TRANSIENT）
+            if (mode != 'read' and model_name not in SELF_SERVICE_TRANSIENT
+                    and not self._dash_role_download_transient(model_name, mode)):
                 return list(DENY_DOMAIN)
             return self._dash_and(super()._compute_domain(model_name, mode), [('create_uid', '=', self.env.user.id)])
 
@@ -437,6 +457,14 @@ class IrRule(models.Model):
             return list(DENY_DOMAIN)
         extra = self._dash_with_odoobot(model_name, user, extra)
         return expression.AND([core, extra]) if core else extra
+
+    @api.model
+    def _dash_role_download_transient(self, model_name, mode):
+        """A2：這個暫存模型是不是「範圍合格的後台角色帳號可以建立、修改」的下載精靈。"""
+        if mode not in ROLE_DOWNLOAD_TRANSIENT_MODES or model_name not in ROLE_DOWNLOAD_TRANSIENT:
+            return False
+        user = self.env.user
+        return bool(user._is_role_account() and user._dash_scope_ok())
 
     @api.model
     def _dash_with_odoobot(self, model_name, user, extra):
