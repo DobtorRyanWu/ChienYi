@@ -178,7 +178,9 @@ class TestDashboardDeadlines(DashIndicatorCase):
             expected['soon'] += 1           # 營造 A 的送件期限剩 5 天
         expected['total'] = sum(expected.values())
         self.assertEqual(result['counts'], expected)
-        self.assertEqual(result['denied'], [])
+        # 材料設備送審（2026-11-27 起是期限來源）只開給角色帳號（rule_scope.ROLE_PROJECT_LEVEL，A1）：
+        # 只用電腦的營造廠主管讀不到，清單照實標「沒有權限查看」，不補算、不當成 0
+        self.assertEqual(result['denied'], ['材料送審'] if self.has_review else [])
         self.assertEqual(len(result['items']), expected['total'])
         self.assertEqual(self._listed(result, DOCUMENT_MODEL), set(self.doc_pa.ids))
         if self.has_review:

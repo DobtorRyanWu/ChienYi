@@ -93,6 +93,47 @@ class SupervisionReviewApplication(models.Model):
             else:
                 record.review_delay_days = 0
 
+    # 已逾期：預定日過了還沒送（淞源 2026-11-26：每份文件什麼時候要送、實際什麼時候送、有沒有逾期，查核會檢查）。
+    # 延遲天數要兩個日期都填才算得出來，「還沒送」的看不出逾期，所以另外給這兩個欄位。
+    # 逾期會隨「今天」變動，store 起來就會過期，所以不 store、改提供 search（同計畫書管制的 is_overdue）。
+    is_overdue = fields.Boolean(
+        string='送審已逾期',
+        compute='_compute_is_overdue',
+        search='_search_is_overdue',
+        help='已過送審預定日期、還沒填送審實際日期，而且狀態還是編輯中')
+    overdue_days = fields.Integer(
+        string='逾期天數',
+        compute='_compute_is_overdue',
+        help='今天減送審預定日期；沒逾期是 0')
+
+    @api.depends('expected_review_date', 'final_review_date', 'state')
+    def _compute_is_overdue(self):
+        today = fields.Date.context_today(self)
+        for record in self:
+            overdue = bool(
+                record.expected_review_date
+                and not record.final_review_date
+                and record.state == 'draft'
+                and record.expected_review_date < today)
+            record.is_overdue = overdue
+            record.overdue_days = (today - record.expected_review_date).days if overdue else 0
+
+    def _search_is_overdue(self, operator, value):
+        if operator not in ('=', '!='):
+            raise UserError('「送審已逾期」只支援等於／不等於的搜尋條件')
+        today = fields.Date.context_today(self)
+        # operator 與 value 一起決定要找逾期的還是沒逾期的
+        if (operator == '=') == bool(value):
+            return [('expected_review_date', '!=', False),
+                    ('expected_review_date', '<', today),
+                    ('final_review_date', '=', False),
+                    ('state', '=', 'draft')]
+        return ['|', '|', '|',
+                ('expected_review_date', '=', False),
+                ('expected_review_date', '>=', today),
+                ('final_review_date', '!=', False),
+                ('state', '!=', 'draft')]
+
     # === 送審資料 (舊系統欄位) ===
     has_catalog = fields.Boolean(
         string='型錄',

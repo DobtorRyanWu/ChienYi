@@ -8,13 +8,17 @@
         <field name="name">supervision.review.application.tree</field>
         <field name="model">supervision.review.application</field>
         <field name="arch" type="xml">
-            <list string="送審管制" decoration-success="state == 'done'">
+            <!-- 逾期（預定日過了還沒送）整列變紅：淞源 2026-11-26「有沒有逾期」 -->
+            <list string="送審管制" decoration-success="state == 'done'" decoration-danger="is_overdue">
                 <field name="project_id"/>
                 <field name="no"/>
                 <field name="name"/>
                 <field name="number"/>
                 <field name="expected_review_date"/>
                 <field name="final_review_date"/>
+                <field name="review_delay_days" string="延遲天數" optional="show"/>
+                <field name="overdue_days" string="逾期天數" optional="show" decoration-danger="is_overdue"/>
+                <field name="is_overdue" column_invisible="1"/>
                 <field name="is_test"/>
                 <field name="test_unit"/>
                 <field name="is_factory_inspection"/>
@@ -81,6 +85,9 @@
                             <!-- 2026-11-22 回復原版（清單 RV-06）：新建、還沒存檔時也能填最終審查日期（舊系統新增與編輯同一個視窗） -->
                             <field name="final_review_date"/>
                             <field name="review_delay_days" readonly="1"/>
+                            <!-- 還沒送、預定日已過：顯示逾期幾天（紅字）；沒逾期不顯示 -->
+                            <field name="is_overdue" invisible="1"/>
+                            <field name="overdue_days" readonly="1" invisible="not is_overdue" class="text-danger fw-bold"/>
                         </group>
                     </group>
 
@@ -170,6 +177,7 @@
                 <field name="no" string="契約項次"/>
                 <field name="archive_number" string="歸檔編號"/>
                 <separator/>
+                <filter name="filter_overdue" string="送審已逾期" domain="[('is_overdue', '=', True)]"/>
                 <filter name="filter_draft" string="編輯中" domain="[('state', '=', 'draft')]"/>
                 <filter name="filter_done" string="已完成" domain="[('state', '=', 'done')]"/>
                 <separator/>

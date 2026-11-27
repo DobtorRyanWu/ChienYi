@@ -7,7 +7,7 @@
 系統裡「有期限、還沒辦完」的東西散在好幾張表。這裡把它們排成同一張清單，
 公司儀表板（C5）、手機首頁與每日提醒（C8）都讀這一份，不各算各的。
 
-* 來源見 DEADLINE_SOURCES：送審管制的限定提送日、應交文件的應上傳日期、缺失的改善期限、
+* 來源見 DEADLINE_SOURCES：送審管制的限定提送日、材料送審的送審預定日、應交文件的應上傳日期、缺失的改善期限、
   公文的辦理期限、行事曆裡類型是「送件期限」的待辦事項。模型以「在不在」判斷（選裝模組沒裝就略過）。
 * 期限欄位是 Datetime 的來源（行事曆）：以台灣時間換成日期再比，不是 UTC 日期。
 * 以呼叫者自己的權限讀（不 sudo）：讀不到的來源略過並記在 denied，不補算、不當成 0。
@@ -48,6 +48,12 @@ DEADLINE_SOURCES = (
     {'key': 'plan_control', 'model': 'supervision.plan.control', 'label': '送審管制',
      'project_field': 'project_id', 'date_field': 'deadline_date',
      'open_domain': [('first_submit_date', '=', False)], 'user_field': None, 'title_fields': ('name',)},
+    # 材料設備送審（淞源 2026-11-26：每份文件什麼時候要送、實際什麼時候送、有沒有逾期）：期限＝送審預定日期；
+    # 還沒辦完＝還沒填送審實際日期、狀態還是編輯中（和 supervision.review.application.is_overdue 同一個條件）
+    {'key': 'review_application', 'model': 'supervision.review.application', 'label': '材料送審',
+     'project_field': 'project_id', 'date_field': 'expected_review_date',
+     'open_domain': [('final_review_date', '=', False), ('state', '=', 'draft')], 'user_field': None,
+     'title_fields': ('name',)},
     {'key': 'document', 'model': 'supervision.document', 'label': '應交文件',
      'project_field': 'project_id', 'date_field': 'due_date',
      'open_domain': [('state', '=', 'draft')], 'user_field': None, 'title_fields': ('name',),

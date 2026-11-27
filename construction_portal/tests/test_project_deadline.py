@@ -26,6 +26,7 @@ FOUND_DATE = date(2026, 10, 1)           # 缺失發現日（期限不得早於�
 DEFECT_MODEL = 'general.defect.improvement'
 DOCUMENT_MODEL = 'supervision.document'
 EVENT_MODEL = 'construction.calendar.event'   # construction_office（選裝）
+REVIEW_MODEL = 'supervision.review.application'   # construction_review（選裝）
 PLENTY = 500
 
 
@@ -247,6 +248,31 @@ class TestProjectDeadline(TransactionCase):
 
     # ── 讀不到的來源 ────────────────────────────────────────────────────
     @freeze_time(FROZEN_NOW)
+    @freeze_time(FROZEN_NOW)
+    def test_material_review_is_a_source(self):
+        """材料設備送審（淞源 2026-11-26：預定送、實際送、有沒有逾期）：預定日過了還沒送＝逾期；
+        已填實際送審日、已完成、沒填預定日的都不是待辦。用另一個工程，不動上面那張精確清單。"""
+        if REVIEW_MODEL not in self.env:
+            self.skipTest('construction_review 沒有安裝')
+        p3 = self._project('DL 工程三', 'DL-P3')
+        Review = self.env[REVIEW_MODEL]
+        late = Review.create({'name': 'DL 鋼筋送審', 'project_id': p3.id, 'expected_review_date': date(2026, 11, 3)})
+        soon = Review.create({'name': 'DL 混凝土送審', 'project_id': p3.id,
+                              'expected_review_date': date(2026, 11, 10)})
+        Review.create({'name': 'DL 已送', 'project_id': p3.id, 'expected_review_date': date(2026, 11, 3),
+                       'final_review_date': date(2026, 11, 4)})
+        Review.create({'name': 'DL 沒填預定日', 'project_id': p3.id})
+        Review.create({'name': 'DL 已完成', 'project_id': p3.id,
+                       'expected_review_date': date(2026, 11, 3)}).action_done()
+        data = self._data(projects=p3)
+        self.assertEqual(self._brief(data), [
+            (REVIEW_MODEL, late.id, '2026-11-03', -2, 'overdue'),
+            (REVIEW_MODEL, soon.id, '2026-11-10', 5, 'soon'),
+        ])
+        self.assertEqual({key: data['items'][0][key] for key in ('source', 'source_label', 'title', 'project_name')},
+                         {'source': 'review_application', 'source_label': '材料送審', 'title': 'DL 鋼筋送審',
+                          'project_name': 'DL 工程三'})
+
     def test_unreadable_source_is_marked_not_zero(self):
         """只有內部使用者群組的帳號讀不到缺失：標在 denied、清單裡沒有缺失、不報錯。"""
         self.assertFalse(self.env[DEFECT_MODEL].with_user(self.plain).has_access('read'), '前提：這個帳號讀不到缺失')
