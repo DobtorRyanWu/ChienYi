@@ -67,6 +67,29 @@ class TestDefectImprovementTokens(TransactionCase):
         self.assertEqual(rec['recheckAt'], '115.10.08')
         self.assertEqual((rec['doneBox'], rec['undoneBox']), ('■', '□'))
 
+    def test_control_table_occurred_date_location_recheck(self):
+        """管制表（defect_control）「發生日期」欄印發現日，不是通知日；另給位置、複查日期、通知日的 token。
+        淞源 2026-11-26 書面需求（表 8-4 施工不合格品管制表）：發生日期、位置。樣板版面等淞源的原表，這裡只管資料。"""
+        from odoo.addons.construction_template.mappings import defect_control
+        defect = self._defect(
+            found_date=fields.Date.to_date('2026-10-01'),
+            notification_date=fields.Date.to_date('2026-10-03'),
+            defect_location='北側護岸 0K+120',
+            recheck_date=fields.Date.to_date('2026-10-08'),
+            defect_description='管制表：發生日期',
+        )
+        rec = defect_control._record(defect, '測試營造')
+        # 既有樣板「發生日期」那一欄用的 token 是 notifiedAt：值改成發現日（修前印的是通知日 115年10月3日）
+        self.assertEqual(rec['notifiedAt'], '115年10月1日')
+        self.assertEqual(rec['occurredAt'], '115年10月1日')
+        self.assertEqual(rec['noticeAt'], '115年10月3日')
+        self.assertEqual(rec['location'], '北側護岸 0K+120')
+        self.assertEqual(rec['recheckAt'], '115年10月8日')
+        # 整張表的 context 也帶得到（每頁的 errorRecords）
+        ctx = defect_control.build_context(self.project)
+        rows = [r for page in ctx['pages'] for r in page['errorRecords'] if r['no'] == (defect.defect_no or defect.name)]
+        self.assertEqual([(r['occurredAt'], r['location']) for r in rows], [('115年10月1日', '北側護岸 0K+120')])
+
     def test_recheck_boxes(self):
         failed = self._defect(recheck_result='fail', defect_description='鋼筋保護層不足')
         pending = self._defect(recheck_result='pending', defect_description='排水不良')

@@ -36,11 +36,22 @@ ROWS_PER_PAGE = 13
 
 
 def _record(defect, contractor):
+    # 「發生日期」＝發現日期（淞源 2026-11-26 書面需求，表 8-4 施工不合格品管制表）。修前印的是通知改善日期：
+    # 原系統只有一個日期，我們的缺失多了發現日期，兩個日期不同時「發生日期」欄就印錯了。
+    # 發現日期是必填；萬一沒有（舊資料）才退回通知日期。
+    occurred = roc_date_cn(defect.found_date or defect.notification_date)
     return {
         'no': defect.defect_no or defect.name or '',
         'projectContractor': contractor,
-        # 管制表的日期是民國「年月日」，與 xlsx 的點格式不同（原系統即如此）
-        'notifiedAt': roc_date_cn(defect.notification_date),
+        # 管制表的日期是民國「年月日」，與 xlsx 的點格式不同（原系統即如此）。
+        # notifiedAt 是既有樣板「發生日期」那一欄用的 token（名字沿用原系統），所以值跟 occurredAt 一樣；
+        # 各站資料庫裡的樣板升級時不會被覆蓋，改 token 名字的話舊樣板那一欄會變空白。
+        'notifiedAt': occurred,
+        'occurredAt': occurred,
+        'noticeAt': roc_date_cn(defect.notification_date),      # 真正的「通知改善日期」
+        'foundAt': roc_date_cn(defect.found_date),
+        'location': defect.defect_location or '',
+        'recheckAt': roc_date_cn(defect.recheck_date),
         'description': defect.defect_description or '',
         'result': defect.improvement_result or '',
         'finishedAt': roc_date_cn(defect.improvement_date),
