@@ -8,7 +8,7 @@
 """
 
 from odoo import fields
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
 
@@ -152,3 +152,34 @@ class TestResultLayout(TransactionCase):
         std = self._insp(self.t_std)
         with self.assertRaises(ValidationError):
             self._item(std, 'general.self.inspection.item', mark='yes')
+
+
+    # ── B1（2026-11-28）：勾選樣式下，RPC 直接寫 check_result 不能和勾選換算出的不同 ──
+    # （否則「勾不足」的題目可被直接寫成合格，報表、缺失精靈、合格率都被騙）
+
+    def test_direct_write_contradicting_mark_is_refused(self):
+        insp = self._insp(self.t_eco)
+        Item = 'general.self.inspection.item'
+        partial = self._item(insp, Item, mark='partial')
+        self.assertEqual(partial.check_result, 'defect')
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            partial.write({'check_result': 'pass'})
+        self.assertEqual(partial.check_result, 'defect', '被拒之後值不變')
+        # 預約式同一個混入
+        rec = self._insp(self.t_eco, 'reservation.self.inspection')
+        r_item = self._item(rec, 'reservation.self.inspection.item', mark='no')
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            r_item.write({'check_result': 'pass'})
+
+    def test_direct_write_matching_mark_and_mark_changes_still_work(self):
+        insp = self._insp(self.t_eco)
+        Item = 'general.self.inspection.item'
+        item = self._item(insp, Item, mark='partial')
+        item.write({'check_result': 'defect'})          # 與換算結果相同：放行
+        item.write({'mark': 'yes'})                      # 正常改勾選
+        self.assertEqual(item.check_result, 'pass')
+        item.write({'mark': 'no', 'check_result': 'defect'})   # 同時寫兩個：以勾選為準，一致
+        # 標準樣式照舊：check_result 直接寫
+        std = self._item(self._insp(self.t_std), Item)
+        std.write({'check_result': 'defect'})
+        self.assertEqual(std.check_result, 'defect')

@@ -83,9 +83,21 @@ class SelfInspectionItemMarkMixin(models.AbstractModel):
                     vals['check_result'] = result
         return super().create(vals_list)
 
+    def _check_result_matches_mark(self, new_result):
+        """勾選樣式下 check_result 只能由勾選換算（2026-11-28，B1）：直接寫的值和換算結果不同就拒。
+        標準樣式（沒有換算）不受影響；只有 check_result 被單獨寫入時才會走到這裡（改勾選或改題目本來就會重算）。"""
+        for item in self:
+            expected = result_for_mark(item.inspection_id.inspection_type_id.result_layout,
+                                       item.mark, item.type_item_id.reverse_question)
+            if expected is not None and (new_result or False) != expected:
+                raise ValidationError(_(
+                    '「%(item)s」的檢查結果由勾選換算，不能直接修改；請改「勾選」。', item=item.check_item or ''))
+
     def write(self, vals):
         # 改勾選、或改對應的題目（反向題會影響換算）都要重算（2026-11-25，E2-2：原本只看 mark，改題目不重算）
         if 'mark' not in vals and 'type_item_id' not in vals:
+            if 'check_result' in vals:
+                self._check_result_matches_mark(vals['check_result'])
             return super().write(vals)
         # 不同張檢查可能是不同類型：逐筆換算；題目與勾選都以「寫入後」的值為準
         for item in self:
