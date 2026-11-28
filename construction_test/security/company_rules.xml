@@ -6,11 +6,11 @@
 -->
 <odoo>
     <data>
-        <!-- 工程空白＝共用項目，放行（S4 規格）。注意：project_id 目前必填、資料庫 NOT NULL，這一段實際上用不到 -->
+        <!-- project_id 必填、資料庫 NOT NULL，不需要「工程空白放行」（S4-a，2026-11-28 拿掉用不到的那一段） -->
         <record id="rule_company_global_supervision_test_standard" model="ir.rule">
             <field name="name">檢試驗項目 - 公司隔離（全域，S4）</field>
             <field name="model_id" ref="model_supervision_test_standard"/>
-            <field name="domain_force">['|', ('project_id', '=', False), ('project_id.company_id', 'in', company_ids)]</field>
+            <field name="domain_force">[('project_id.company_id', 'in', company_ids)]</field>
         </record>
         <!-- SQL 檢視（_auto=False，寫不了）：project_id 由 JOIN project_project 而來，不會空 -->
         <record id="rule_company_global_supervision_test_task_statistics" model="ir.rule">
@@ -28,11 +28,11 @@
             <field name="model_id" ref="model_supervision_test_warning"/>
             <field name="domain_force">[('project_id.company_id', 'in', company_ids)]</field>
         </record>
-        <!-- 沿檢試驗項目；項目工程空白＝共用，放行（同上，目前用不到） -->
+        <!-- 沿檢試驗項目（工程欄位 NOT NULL，同上不需要放行空白） -->
         <record id="rule_company_global_supervision_test_frequency_condition" model="ir.rule">
             <field name="name">檢試驗頻率條件 - 公司隔離（全域，S4）</field>
             <field name="model_id" ref="model_supervision_test_frequency_condition"/>
-            <field name="domain_force">['|', ('standard_id.project_id', '=', False), ('standard_id.project_id.company_id', 'in', company_ids)]</field>
+            <field name="domain_force">[('standard_id.project_id.company_id', 'in', company_ids)]</field>
         </record>
     </data>
 </odoo>

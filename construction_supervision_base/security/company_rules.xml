@@ -51,11 +51,11 @@
 
         <!-- ── S4（2026-11-12）── -->
         <!-- 工程資料夾：原本內部帳號沒有任何規則、Internal User 有讀取 ACL（連一般內部帳號都讀得到別家工程的資料夾）。
-             工程空白放行（S4 規格）；注意 project_id 目前必填、資料庫 NOT NULL，這一段實際上用不到 -->
+             project_id 必填、資料庫 NOT NULL，不需要「工程空白放行」（S4-a，2026-11-28 拿掉用不到的那一段） -->
         <record id="rule_company_global_supervision_folder" model="ir.rule">
             <field name="name">工程資料夾 - 公司隔離（全域，S4）</field>
             <field name="model_id" ref="model_supervision_folder"/>
-            <field name="domain_force">['|', ('project_id', '=', False), ('project_id.company_id', 'in', company_ids)]</field>
+            <field name="domain_force">[('project_id.company_id', 'in', company_ids)]</field>
         </record>
         <!-- 工程成員：原本沒有任何規則、Internal User 有讀取 ACL（誰參與別家公司哪個工程）。project_id 必填 -->
         <record id="rule_company_global_supervision_project_member" model="ir.rule">
@@ -64,11 +64,11 @@
             <field name="domain_force">[('project_id.company_id', 'in', company_ids)]</field>
         </record>
         <!-- 工程文件：不用紀錄自己的 company_id（獨立欄位，dev 與工程公司不一致 128 筆）。
-             工程空白放行（S4 規格）；project_id 目前必填、資料庫 NOT NULL，這一段實際上用不到 -->
+             project_id 必填、資料庫 NOT NULL，不需要「工程空白放行」（S4-a，2026-11-28 拿掉用不到的那一段） -->
         <record id="rule_company_global_supervision_document" model="ir.rule">
             <field name="name">工程文件 - 公司隔離（全域，S4）</field>
             <field name="model_id" ref="model_supervision_document"/>
-            <field name="domain_force">['|', ('project_id', '=', False), ('project_id.company_id', 'in', company_ids)]</field>
+            <field name="domain_force">[('project_id.company_id', 'in', company_ids)]</field>
         </record>
         <!-- 契約工項／任務（核心熱表）：核心全域規則 85（company_id in company_ids + [False]）保留不動，這條再 AND 上去——
              工項自己的 company_id 空白時核心放行（dev 有 2924 筆是別家公司工程的工項）。沒有工程的工項（私人任務）
