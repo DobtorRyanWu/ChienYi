@@ -3,12 +3,14 @@
 
 H1：_check_company_allowed 原本只要 vals 帶 company_id 就檢查，不比新舊值——RPC 或匯入帶「沒改的」company_id
     （例：專案層級樣板的 company_id 與工程公司不同，可見範圍看工程的公司），會被誤擋。改成只檢查值真的有變的記錄。
-H2（查證後不改）：複製專案層級樣板時，副本（沒有工程的公司層級樣板）歸「目前選的公司」。審查曾建議改成歸工程的公司，
-    但唯一鍵 unique_default_type_company（同類型、同公司、非預設只能一份）讓副本一定撞到原樣板自己——
-    dev 實測真的專案層級樣板兩種情況都 UniqueViolation。所以維持歸目前選的公司（3.16.1，S5 審查 F1），這裡鎖住。
+H2（2026-11-28 更新）：複製專案層級樣板時，副本（沒有工程的公司層級樣板）歸「目前選的公司」（3.16.1，S5 審查 F1）；
+    原本唯一鍵讓副本撞到原樣板自己（UniqueViolation），所以當時維持歸目前選的公司；唯一鍵放寬到只限預設後（見下面的類別）副本一律成功。
 """
+from psycopg2 import IntegrityError
+
 from odoo.exceptions import ValidationError
 from odoo.tests.common import TransactionCase, tagged
+from odoo.tools import mute_logger
 
 ADMIN = 'construction_supervision_base.group_supervisor_admin'
 TTYPE = 'invoice_detail'
@@ -88,3 +90,51 @@ class TestTemplateCompanyScope(TransactionCase):
         action = self._as(template, self.user_ab).action_duplicate()
         copy = self.env['document.template'].browse(action['res_id'])
         self.assertEqual(copy.company_id, self.co_a)
+
+
+@tagged('post_install', '-at_install', 'construction_template')
+class TestTemplateUniqueDefaultOnly(TransactionCase):
+    """樣板唯一鍵放寬到「只限預設那份」（2026-11-28，使用者決定）：
+    同公司同類型可以有多份非預設樣板（例如同公司兩個工程各一份專案樣板、複製公司樣板）；系統預設仍每公司每類型一份。"""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        env = cls.env
+        cls.co = env['res.company'].create({'name': 'TPLU 公司', 'company_type': 'supervision'})
+        Project = env['project.project']
+        cls.proj_1 = Project.create({'name': 'TPLU 工程 1', 'code': 'TPLU-1', 'project_type': 'general',
+                                     'state': 'construction', 'company_id': cls.co.id})
+        cls.proj_2 = Project.create({'name': 'TPLU 工程 2', 'code': 'TPLU-2', 'project_type': 'general',
+                                     'state': 'construction', 'company_id': cls.co.id})
+
+    def _template(self, **vals):
+        return self.env['document.template'].sudo().create(
+            {'name': 'TPLU 樣板', 'template_type': TTYPE, 'company_id': self.co.id, **vals})
+
+    def test_two_projects_same_company_each_get_a_project_template(self):
+        t1 = self._template(project_id=self.proj_1.id)
+        t2 = self._template(project_id=self.proj_2.id)
+        self.assertEqual((t1 | t2).mapped('company_id'), self.co)
+
+    def test_duplicate_project_template_within_same_company(self):
+        """同公司內複製專案樣板：副本是公司層級、歸同一家公司，不再撞唯一鍵。"""
+        template = self._template(project_id=self.proj_1.id)
+        action = template.with_context(allowed_company_ids=self.co.ids).action_duplicate()
+        copy = self.env['document.template'].browse(action['res_id'])
+        self.assertFalse(copy.project_id)
+        self.assertEqual(copy.company_id, self.co)
+
+    def test_default_still_unique_per_type_and_company(self):
+        """對照：系統預設仍是同類型、同公司只能一份。"""
+        self._template(is_default=True)
+        with self.assertRaises(IntegrityError), mute_logger('odoo.sql_db'), self.cr.savepoint():
+            self._template(is_default=True)
+
+    def test_lookup_with_several_company_level_templates_is_deterministic(self):
+        """同公司多份非預設的公司層級樣板：get_template_for_report 取 sequence 最小、同序取 id 最小（_order），重複查結果一樣。"""
+        first = self._template(name='TPLU 公司樣板 1', sequence=10)
+        self._template(name='TPLU 公司樣板 2', sequence=20)
+        Template = self.env['document.template']
+        picked = {Template.get_template_for_report(TTYPE, company_id=self.co.id).id for _i in range(3)}
+        self.assertEqual(picked, {first.id})

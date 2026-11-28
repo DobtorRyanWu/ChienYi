@@ -302,13 +302,25 @@ class DocumentTemplate(models.Model):
 
     # === SQL 約束 ===
     _sql_constraints = [
-        ('unique_default_type_company',
-         'UNIQUE(template_type, is_default, company_id)',
+        # 只限「預設那份」唯一（2026-11-28，使用者決定）：原本 UNIQUE(template_type, is_default, company_id) 讓同公司
+        # 同類型的非預設樣板也只能一份（同公司兩個工程各一份專案樣板、複製樣板都會撞）。
+        # SQL UNIQUE 約束不能帶 WHERE，定義留空＝由 init() 的部分唯一索引實作；Odoo 仍用這裡的訊息轉譯 IntegrityError。
+        # 舊約束 unique_default_type_company 由 migrations/18.0.3.20.2/pre-migrate.py 移除。
+        ('default_type_company_unique', '',
          '每種樣板類型在同一公司只能有一個系統預設！'),
         ('unique_project_type',
          'UNIQUE(template_type, project_id)',
          '每個專案的同一樣板類型只能有一個樣板！'),
     ]
+
+    def init(self):
+        super().init()
+        # 只有預設樣板受限：同公司同類型一份（company_id 為空的全域預設照舊不受限，與舊約束的 NULL 語意相同）
+        self.env.cr.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS document_template_default_type_company_unique
+            ON document_template (template_type, company_id)
+            WHERE is_default
+        """)
 
     # === 計算欄位 ===
     @api.depends('attachment_id.name')
