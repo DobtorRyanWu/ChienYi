@@ -16,7 +16,7 @@
     #        建立前先確認呼叫者對該份文件有寫入權（check_access('write')，含記錄規則）。不需要 migration。
     # 2.4.12: 複製大文件時副本另存自己的內容附件（原本沿用原文件的附件：前台協作者開副本被拒、改原文件連副本一起變）。
     #        不需要 migration；這版之前複製出來的大文件副本仍指到原文件的附件，內部帳號讀取不受影響。
-    'version': '18.0.2.4.12',
+    'version': '18.0.2.4.13',
     'summary': 'Google Docs 等級的 native Odoo 文件編輯器',
     'description': """
 Dobtor Doc Editor v2.1

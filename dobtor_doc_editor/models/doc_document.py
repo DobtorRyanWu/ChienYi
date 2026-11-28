@@ -1231,10 +1231,14 @@ img {{ max-width: 100%; height: auto; }}
             version_no,
             Markup(' — %s') % label if label else '',
         )
-        msg = self.message_post(
+        # sudo：營造方範圍協作者（前台營造帳號）沒有建立 chatter 訊息的權限，用本人身分發會讓整個存版本失敗；
+        # 版本內容與備註本來就在上面寫進 versions_data，這則摘要只是 audit trail。
+        # 作者仍記本人（sudo 不改 env.user），摘要不含文件內容
+        msg = self.sudo().message_post(
             body=summary,
             subtype_xmlid='mail.mt_note',
             message_type='comment',
+            author_id=self.env.user.partner_id.id,
         )
         return {
             'version_number': version_no,
