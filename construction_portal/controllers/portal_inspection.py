@@ -131,6 +131,14 @@ def _posted_item_result(inspection, posted, default=False):
     return {'mark': posted if posted in allowed else False}
 
 
+def _posted_item_id(value):
+    """表單送回的樣板項目 id → int；空白或非數字（竄改表單）回 None＝當成沒有那一題，不讓整個請求 ValueError（500）。"""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _apply_posted_checklist(inspection, post):
     """預約式建立：把 POST 的 checklist_result_N／checklist_actual_N 寫到對應的檢查項目。
 
@@ -145,9 +153,10 @@ def _apply_posted_checklist(inspection, post):
             break
         posted = post.get(f'checklist_result_{idx}')
         actual_result = post.get(f'checklist_actual_{idx}', '')
-        if item_id_str and (posted or layout_free):
+        item_id = _posted_item_id(item_id_str)
+        if item_id and (posted or layout_free):
             item = inspection.sudo().checklist_ids.filtered(
-                lambda l: l.type_item_id.id == int(item_id_str))
+                lambda l: l.type_item_id.id == item_id)
             if item:
                 item.write(dict(_posted_item_result(inspection, posted), actual_result=actual_result))
         idx += 1
@@ -711,10 +720,11 @@ class InspectionRoutesMixin:
             item_id_str = post.get(f'checklist_item_id_{idx}')
             if item_id_str is None:
                 break
-            if item_id_str:
+            item_id = _posted_item_id(item_id_str)
+            if item_id:
                 actual_result = post.get(f'checklist_actual_{idx}', '')
                 item = inspection.sudo().checklist_ids.filtered(
-                    lambda l: l.type_item_id.id == int(item_id_str))
+                    lambda l: l.type_item_id.id == item_id)
                 if item:
                     item.write(dict(_posted_item_result(inspection, post.get(f'checklist_result_{idx}')),
                                     actual_result=actual_result))

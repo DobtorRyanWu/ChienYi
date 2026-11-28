@@ -58,6 +58,32 @@ class TestChecklistPostKey(TransactionCase):
         self.assertEqual(by_item[item_a].check_result, 'pass')
         self.assertEqual(by_item[item_a].actual_result, '甲情形')
 
+    def test_non_numeric_item_id_is_ignored_not_500(self):
+        """B2（2026-11-28）：竄改表單送 checklist_item_id_N='abc' 不能讓整個請求 ValueError（500）：當成沒有那一題。"""
+        env = self.env
+        contractor = make_contractor(env, 'W5 非數字營造')
+        project = env['project.project'].create({
+            'name': 'W5 非數字', 'code': 'W5-NAN', 'project_type': 'reservation',
+            'state': 'construction', 'company_id': env.company.id, **contractor_project_vals(contractor)})
+        itype = env['self.inspection.type'].create({'name': 'W5 非數字樣板'})
+        item = env['self.inspection.type.item'].create({
+            'type_id': itype.id, 'name': 'W5 題', 'stage_id': itype.stage_ids[:1].id})
+        slip = env['reservation.notification.slip'].create({
+            'project_id': project.id, 'location': 'W5 地點', 'slip_no': 1})
+        slip.sudo().write({'state': 'in_progress'})
+        insp = env['reservation.self.inspection'].create({
+            'slip_id': slip.id, 'inspection_type_id': itype.id, 'sub_project_name': 'W5'})
+        insp.action_load_default_items()
+        line = insp.checklist_ids.filtered(lambda l: l.type_item_id == item)
+        before = line.check_result
+        post = {
+            'checklist_item_id_0': 'abc', 'checklist_result_0': 'defect',
+            'checklist_item_id_1': str(item.id), 'checklist_result_1': 'pass',
+        }
+        portal_inspection._apply_posted_checklist(insp, post)
+        self.assertEqual(line.check_result, 'pass', '非數字那一題略過，後面正常的照寫')
+        self.assertNotEqual(before, 'defect')
+
 
 def stage_ids_seq(itype):
     return max(itype.stage_ids.mapped('sequence') or [0])
