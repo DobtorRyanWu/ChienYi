@@ -27,7 +27,6 @@ _logger = logging.getLogger(__name__)
 
 # ── 常數 ────────────────────────────────────────────────────────────────
 PROJECT_STATE_CONSTRUCTION = 'construction'
-COMPANY_TYPE_CONTRACTOR = 'contractor'
 DEFECT_MODEL_GENERAL = 'general.defect.improvement'
 DEFECT_MODEL_RESERVATION = 'reservation.defect.improvement'
 DEFECT_MODELS = (DEFECT_MODEL_GENERAL, DEFECT_MODEL_RESERVATION)
@@ -603,8 +602,9 @@ class ProjectProject(models.Model):
             # 「是不是營造廠」看工程承包廠商的公司類型（公司本身可能不在看的人的允許公司內，用 sudo 讀類型，
             # 與 contractor_attribution 判斷單一營造廠的方式相同）
             projects = self or self.with_context(active_test=False).search([])
+            is_contractor = self.env['res.users']._dash_company_is_contractor    # 與帳號判定同一支（排除主公司）
             multi = projects.filtered(lambda p: len(p.sudo().contractor_company_ids.filtered(
-                lambda c: c.company_type == COMPANY_TYPE_CONTRACTOR)) >= MIN_CONTRACTORS_FOR_UNATTRIBUTED)
+                is_contractor)) >= MIN_CONTRACTORS_FOR_UNATTRIBUTED)
             return [(model, [(field, 'in', multi.ids), ('contractor_company_id', '=', False)])
                     for model, field in CONTRACTOR_LEVEL.items()]
         raise UserError(f'不認得的儀表板指標：{key}')

@@ -9,12 +9,14 @@
 * 畫面開新紀錄時（web 的 onchange 第一次呼叫＝取預設值）把公司類型清成空白；
 * 表單把公司類型設成必填並移到公司名稱底下（views/res_company_views.xml），沒選存不了。
 呼叫端明確帶 `default_company_type` 時照用（保留 Odoo 對 default_* context 的原本語意；目前沒有呼叫端這樣帶）。
-不經這個 onchange 的路，預設值照舊（施工廠商）：程式建立（create()：匯入工具、控台、測試夾具）、
-many2one 快速建立（name_create）、後台「匯入」沒帶類型欄（第二輪抗辯實測）——方向是監造公司被當營造廠＝
+many2one 快速建立（name_create）沒有類型可選，一律擋下（2026-11-28 使用者決定），請用「建立並編輯」。
+不經這個 onchange 的其他路，預設值照舊（施工廠商）：程式建立（create()：匯入工具、控台、測試夾具）、
+後台「匯入」沒帶類型欄（第二輪抗辯實測）——方向是監造公司被當營造廠＝
 該公司內部帳號變唯讀（fail-closed，不外洩）；現有工具都明寫類型
 （tools/supervision_plan_intake/import_plan.py 等），換成「沒有預設值」會讓一大批既有夾具與流程改變行為。
 """
-from odoo import models
+from odoo import _, api, models
+from odoo.exceptions import UserError
 
 COMPANY_TYPE_FIELD = 'company_type'
 DEFAULT_CONTEXT_KEY = f'default_{COMPANY_TYPE_FIELD}'
@@ -33,3 +35,10 @@ class ResCompany(models.Model):
                 and not caller_value):
             result.setdefault('value', {})[COMPANY_TYPE_FIELD] = False
         return result
+
+    @api.model
+    def name_create(self, name):
+        """快速建立只給名稱、沒有地方選公司類型 → 擋下，改走「建立並編輯」（畫面會要求選類型）。
+        只擋 name_create；create()／匯入 load() 照舊。context 的 default_company_type 在這裡不放行：
+        它會一路漏到 res.partner.company_type（不同的選項），本來就建不起來。"""
+        raise UserError(_('不能用「快速建立」新增公司：請改按「建立並編輯」，並選擇公司類型（監造公司或施工廠商）。'))

@@ -54,3 +54,37 @@ class TestMainCompanyNotContractor(TransactionCase):
         self.assertFalse(self.staff.dash_scope_company_id, '不可把範圍公司預帶成主公司')
         with self.assertRaises(ValidationError):
             self.staff.write({'dash_scope_company_id': self.main.id})
+
+
+@tagged('post_install', '-at_install', 'construction_company_dashboard')
+class TestMainCompanyInProjectContractors(TransactionCase):
+    """C2（2026-11-28）：營造廠只有一套判定。主公司被填進工程「承包廠商」時，歸屬與「多家營造廠」計數都不能算它。"""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        env = cls.env
+        cls.main = env.ref('base.main_company')
+        cls.main.write({'company_type': COMPANY_TYPE_CONTRACTOR})
+        cls.contractor = env['res.company'].create({'name': 'DASH C2 營造', 'company_type': COMPANY_TYPE_CONTRACTOR})
+        cls.project = env['project.project'].create({
+            'name': 'DASH C2 工程', 'code': 'DASH-C2', 'project_type': 'general', 'company_id': cls.main.id,
+            'contractor_company_ids': [(6, 0, (cls.main | cls.contractor).ids)]})
+
+    def test_attribution_ignores_main_company(self):
+        """承包廠商＝主公司＋一家營造廠：歸屬只認那一家營造廠。"""
+        sheet = self.env['daily.log.sheet'].new({'supervision_project_id': self.project.id})
+        self.assertEqual(sheet._dash_project_contractors(), self.contractor, '主公司不算工程的營造廠')
+
+    def test_unattributed_count_ignores_main_company(self):
+        """承包廠商＝主公司＋一家營造廠：不是「多家營造廠」，不進未歸屬計數。"""
+        parts = dict(self.project._dash_domain('unattributed'))
+        project_ids = parts['daily.log.sheet'][0][2]
+        self.assertNotIn(self.project.id, project_ids, '只有一家真營造廠的工程不算多家營造廠')
+
+    def test_constraint_rejects_main_company_as_attribution(self):
+        """歸屬欄位填主公司：與其他判定一致，不算營造廠 → 約束擋下。"""
+        sheet = self.env['daily.log.sheet'].new({
+            'supervision_project_id': self.project.id, 'contractor_company_id': self.main.id})
+        with self.assertRaises(ValidationError):
+            sheet._check_contractor_company_id()

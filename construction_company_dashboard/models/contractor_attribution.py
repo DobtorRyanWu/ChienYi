@@ -52,7 +52,7 @@ class ContractorAttributionMixin(models.AbstractModel):
         """所屬工程的營造廠：承包廠商中公司類型是營造廠的（真實資料有把監造公司填進承包廠商的工程）。"""
         self.ensure_one()
         return self.sudo()._dash_project().contractor_company_ids.filtered(
-            lambda c: c.company_type == COMPANY_TYPE_CONTRACTOR)
+            self.env['res.users']._dash_company_is_contractor)
 
     @api.model
     def _dash_attribution_depends(self):
@@ -108,7 +108,7 @@ class ContractorAttributionMixin(models.AbstractModel):
         Project = self.env[self._fields[field].comodel_name].sudo()
         new_project = Project.browse(vals[field]) if vals[field] else Project
         contractors = new_project.contractor_company_ids.filtered(
-            lambda c: c.company_type == COMPANY_TYPE_CONTRACTOR)
+            self.env['res.users']._dash_company_is_contractor)
         groups = {}
         for rec in self.sudo():
             current = rec.contractor_company_id
@@ -162,7 +162,8 @@ class ContractorAttributionMixin(models.AbstractModel):
             company = rec.sudo().contractor_company_id
             if not company:
                 continue
-            if company.company_type != COMPANY_TYPE_CONTRACTOR:
+            # 與帳號判定同一支（公司類型是施工廠商且不是本庫主公司），不另寫一套
+            if not self.env['res.users']._dash_company_is_contractor(company):
                 raise ValidationError(
                     '「%s」的營造廠「%s」不是營造廠（公司類型必須是施工廠商）。'
                     % (rec.sudo().display_name, company.display_name))

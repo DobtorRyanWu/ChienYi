@@ -4,6 +4,7 @@
 斷言打在使用者看得到的結果：表單一開沒有值、空著存檔被擋、選了才存得進去。
 另記現況：程式建立（不經畫面）預設值照舊——避免日後以為程式路徑也擋住了。
 """
+from odoo.exceptions import UserError
 from odoo.tests import Form, TransactionCase, tagged
 
 COMPANY_TYPE_SUPERVISION = 'supervision'
@@ -42,3 +43,11 @@ class TestCompanyTypeChoice(TransactionCase):
         """現況紀錄：create() 不經畫面，預設值照舊（施工廠商）。"""
         company = self.env['res.company'].create({'name': 'DASH 程式建立'})
         self.assertEqual(company.company_type, COMPANY_TYPE_CONTRACTOR)
+
+    def test_quick_create_without_type_is_blocked(self):
+        """C7（2026-11-28）：many2one 快速建立沒帶類型要擋，提示用「建立並編輯」選類型；不留下公司。"""
+        Company = self.env['res.company']
+        with self.assertRaises(UserError) as ctx:
+            Company.name_create('DASH 快速建立公司')
+        self.assertIn('建立並編輯', str(ctx.exception))
+        self.assertFalse(Company.search([('name', '=', 'DASH 快速建立公司')]))

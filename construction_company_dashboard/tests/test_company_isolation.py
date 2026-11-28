@@ -1004,8 +1004,8 @@ class TestCompanyIsolation(RoleMatrixCase):
     def test_s4_blank_project_shared(self):
         """工項：工程空白的私人任務（公司也空白），被指派的只屬 A、只屬 B 兩人都讀得到；
         把本規則改成不放行工程空白 → 兩人都讀不到（證明放行的是規則的那一段，rig 有效，M-B）。
-        檢試驗項目／頻率條件、資料夾、工程文件：規格說工程空白放行（規則也寫了那一段），但工程欄位資料庫 NOT NULL，
-        空白的紀錄建不出來——這裡驗 NOT NULL；哪天改成可空，這一格會紅，要回頭補「A、B 都讀得到」的真格。"""
+        檢試驗項目／頻率條件、資料夾、工程文件：工程欄位資料庫 NOT NULL、空白的紀錄建不出來，規則沒有「工程空白放行」
+        （S4-a 2026-11-28 拿掉）——這裡驗規則沒有那一段、而且欄位 NOT NULL；哪天改成可空，這一格會紅，要回頭補「A、B 都讀得到」的真格。"""
         both = {self.sa_a, self.sa_b}
         self.assertEqual(self._private_task_readers(), both, '工程空白的私人任務：被指派的 A、B 都讀得到')
         rule = self.env.ref(EXPECT_COMPANY_MODELS['project.task']).sudo()
@@ -1020,8 +1020,10 @@ class TestCompanyIsolation(RoleMatrixCase):
         self.assertEqual(self._private_task_readers(), both, '規則恢復後兩人又讀得到')
         for model, (table, column) in BLANK_SHARED_NOT_NULL.items():
             with self.subTest(model=model):
-                self.assertIn("('project_id', '=', False)", self.env.ref(EXPECT_COMPANY_MODELS[model]).domain_force.replace(
-                    'standard_id.project_id', 'project_id'), f'{model}：規則要有「工程空白放行」那一段（規格語意）')
+                # 2026-11-28（S4-a）：工程欄位 NOT NULL，「工程空白放行」那一段用不到，拿掉；
+                # 哪天欄位改成可空，下面的 NOT NULL 斷言會紅，再回頭決定要不要把放行加回來
+                domain = self.env.ref(EXPECT_COMPANY_MODELS[model]).domain_force.replace('standard_id.project_id', 'project_id')
+                self.assertNotIn("('project_id', '=', False)", domain, f'{model}：工程欄位 NOT NULL，規則不該再有「工程空白放行」')
                 self.env.cr.execute(
                     'SELECT is_nullable FROM information_schema.columns '
                     'WHERE table_schema = current_schema() AND table_name = %s AND column_name = %s', [table, column])

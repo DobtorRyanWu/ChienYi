@@ -65,3 +65,6 @@ from . import test_office_write_guard_20261125
 from . import test_role_backend_menus
 from . import test_role_downloads   # A2（2026-11-27）：下載入口與表單匯出只放範圍合格的角色帳號、下載不超出本人範圍
 from . import test_role_settings    # A3（2026-11-27）：設定類清單——系統設定底下只看得到允許的入口、一庫一客戶站的公司樣板、只能讀
+from . import test_followers_20261128
+from . import test_report_403_20261128
+from . import test_doc_version_20261128
