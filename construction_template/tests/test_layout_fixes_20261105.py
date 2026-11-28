@@ -373,7 +373,7 @@ class TestBlankTemplateLayout(TransactionCase):
 class TestControlMappings(TransactionCase):
 
     def test_review_control_item_no_falls_back_to_sequence(self):
-        """送審管制總表：送審單沒有編號時「項次」印名稱 → 長名稱塞進窄欄，一字一行"""
+        """送審管制總表：「項次」一律印流水號（原本沒編號時印名稱 → 長名稱塞進窄欄，一字一行）"""
         from ..mappings import review_control
         app = self.env['supervision.review.application'].new({'name': '混凝土取樣(210)'})
         self.assertFalse(app.no)
@@ -381,18 +381,44 @@ class TestControlMappings(TransactionCase):
         self.assertEqual(item['no'], '3')
         self.assertEqual(item['name'], '混凝土取樣(210)')
 
-    def test_review_control_final_result_marks(self):
-        """送審管制總表「審查結果」：合格 ˇ、條件式通過 △、不合格 X、還沒審留白。
-        淞源 2026-11-26：條件式通過不要印成叉（修前：不是合格的一律印 X，連還沒審的也是）"""
+    def test_review_control_final_result_texts(self):
+        """送審管制總表「審查結果」：印文字，還沒審留白。
+        淞源 2026-11-26：條件式通過不要印成叉；使用者 2026-11-28 定印文字（樣板這一欄沒有任何符號說明）"""
         from ..mappings import review_control
         App = self.env['supervision.review.application']
-        marks = {result: review_control._item(App.new({'name': '材料', 'final_review_result': result}), 1)[
+        texts = {result: review_control._item(App.new({'name': '材料', 'final_review_result': result}), 1)[
             'finalReviewResult'] for result in ('pass', 'conditional', 'fail', False)}
-        self.assertEqual(marks, {'pass': 'ˇ', 'conditional': '△', 'fail': 'X', False: ''})
+        self.assertEqual(texts, {'pass': '合格', 'conditional': '條件通過', 'fail': '不合格', False: ''})
         # 是／否欄（需試驗、需廠驗）照舊：是 ˇ、否 X
         yes_no = review_control._item(App.new({'name': '材料', 'is_test': True, 'is_factory_inspection': False}), 1)
         self.assertEqual((yes_no['isTest'], yes_no['isFactoryInspection']), ('ˇ', 'X'))
 
+    def test_review_control_columns_follow_original_system(self):
+        """實際套印系統預設樣板，逐格讀資料列：項次＝流水號、契約詳細表項次＝`no`、契約數量＝`number`、
+        「其他」打勾、審查結果印文字。2026-11-28 前三欄錯位（項次印契約詳細表項次、契約詳細表項次印數量、
+        契約數量印送審資料摘要），「其他」永遠空白。欄位意思依原系統前端 ReviewApplications.vue。"""
+        import re
+        from ..mappings import review_control
+        app = self.env['supervision.review.application'].new({
+            'name': '預拌混凝土', 'no': '壹.一.3', 'number': 125.5, 'has_catalog': True, 'has_others': True,
+            'final_review_result': 'conditional'})
+        context = {'projectName': 'P', 'projectConstructionNo': 'C', 'supervision': 'S', 'contractor': 'K',
+                   'totalPage': 1, 'pages': [[review_control._item(app, 7)]]}
+        xml = _zip_text(docx_render.render(_blank('review_control.docx'), context), 'word/document.xml')
+        rows = re.findall(r'<w:tr[ >].*?</w:tr>', xml, re.S)
+
+        def cells(row):
+            return [''.join(re.findall(r'<w:t(?:\s[^>]*)?>([^<]*)</w:t>', cell)).strip()
+                    for cell in re.findall(r'<w:tc>.*?</w:tc>', row, re.S)]
+        data = [cells(r) for r in rows if '預拌混凝土' in ''.join(cells(r))]
+        self.assertEqual(len(data), 1, '前提：找得到第二行資料列（材料名稱那一行）')
+        first = cells(rows[rows.index(next(r for r in rows if '預拌混凝土' in ''.join(cells(r)))) - 1])
+        # 第一行：項次｜契約詳細表項次｜契約數量｜取樣｜預定送審｜驗廠｜試驗單位｜協力廠商｜型錄｜試驗報告｜樣品｜其他｜審查日期｜備註
+        self.assertEqual(first[:3], ['7', '壹.一.3', '125.5'])
+        self.assertEqual(first[8], 'ˇ', '型錄有勾')
+        self.assertEqual(first[11], 'ˇ', '「其他」有勾要印 ˇ')
+        self.assertNotIn('型錄', ''.join(first), '契約數量欄不可以印送審資料摘要')
+        self.assertIn('條件通過', data[0])
 
 
 @tagged('post_install', '-at_install', 'construction_template')

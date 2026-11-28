@@ -32,3 +32,4 @@ from . import dashboard_deadlines
 # 淞源 C6（2026-11-13）：外部標案、標案地圖的定位（地圖上點、地點文字自動定位）
 from . import external_tender
 from . import project_geo
+from . import role_button_hide    # 2026-11-28：角色帳號看不到按了會被擋的按鈕（get_view 後處理，判斷用方法閘門本身）

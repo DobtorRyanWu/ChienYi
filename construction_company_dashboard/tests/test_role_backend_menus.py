@@ -8,8 +8,10 @@ PD、PT、R；A1 新開的模型每個工程各一筆）。「看得到哪幾筆
 1. 表單上「跳到相關清單」的按鈕只放角色帳號；放行的每一支原始碼沒有 sudo、沒有寫入（之後有人加了會紅）。
 2. 範圍外的單據按這些按鈕：讀自己欄位的那幾支直接 AccessError；不讀欄位的那幾支開出來的清單是空的。
 3. 新開的模型寫不進去；只用電腦的營造廠主管、前台營造帳號、控台讀取帳號一筆都讀不到（範圍不變）。
-4. 多營造廠共用的工程：人機項目主檔營造方看不到、檢試驗數據只看得到自己營造廠那一筆。
-5. 外部標案只有老闆讀得到自己公司的；標案地圖上的外部標案圖層照舊不給受限帳號。
+   例外：材料送審 2026-11-28 起營造廠主管與前台營造帳號也看得到自己承攬工程的（使用者定）。
+4. 多營造廠共用的工程：檢試驗數據只看得到自己營造廠那一筆；人機項目主檔 2026-11-28 起照舊系統全開
+   （合計是整個工程的，含別家與未歸屬日誌）。
+5. 外部標案：老闆主管都讀得到自己公司的（2026-11-28 前只給老闆）；標案地圖的外部標案圖層角色帳號也看得到同一批。
 6. 原本被選單群組擋住的三個選單看得到；四個只會寫入的入口照舊不開、精靈建不起來。
 """
 import inspect
@@ -93,7 +95,7 @@ WRITE_ONLY_WIZARDS = (
 )
 # A1 新開、角色帳號專屬的模型（測試獨立寫一份）：別的受限帳號一筆都讀不到
 A1_ROLE_ONLY_MODELS = (
-    'construction.contract.material', 'supervision.review.application', 'supervision.project.member',
+    'construction.contract.material', 'supervision.project.member',
     'supervision.test.frequency.condition', 'daily.log.man.machine', 'supervision.test.record.value',
     'construction.external.tender', 'supervision.photo.category', 'supervision.photo.tag', 'personnel.type',
     # A3（2026-11-27）：設定類清單新開的
@@ -243,41 +245,27 @@ class TestRoleBackendMenusA1(RoleMatrixCase):
         self.assertEqual(self._visible_ids(self.sb, 'supervision.test.record.value', [('id', 'in', on_shared.ids)]),
                          set(on_shared.ids), '監造老闆兩家的都看得到')
         if self.has_man_machine:
+            # 人機項目主檔：2026-11-28 起照舊系統全開，共用工程營造方也看得到（主管限被加入的工程，P 有加入）
             shared = self.env['daily.log.man.machine'].search([('project_id', '=', self.p_shared.id)])
-            single = self.env['daily.log.man.machine'].search([('project_id', '=', self.p_a.id)])
-            self.assertTrue(shared and single)
-            self.assertFalse(self._visible_ids(self.cb, 'daily.log.man.machine', [('id', 'in', shared.ids)]),
-                             '共用工程的人機項目主檔（全工程加總＋單價）營造方看不到')
-            self.assertEqual(self._visible_ids(self.cb, 'daily.log.man.machine', [('id', 'in', single.ids)]),
-                             set(single.ids), '只有自己一家的工程照常看得到')
-            self.assertEqual(self._visible_ids(self.sb, 'daily.log.man.machine', [('id', 'in', shared.ids)]),
-                             set(shared.ids))
+            self.assertTrue(shared)
+            for user in self.contractor_roles | self.sb:
+                self.assertEqual(self._visible_ids(user, 'daily.log.man.machine', [('id', 'in', shared.ids)]),
+                                 set(shared.ids), user.login)
 
-    def test_man_machine_totals_only_when_every_source_log_is_own(self):
-        """人機項目主檔的總數量、總時數是它底下每一筆使用明細的加總（stored、以 sudo 算）。營造方只在
-        「每一筆來源明細的日誌都歸自己營造廠」時才看得到這筆主檔——只看「工程現在只有自己一家」不夠：
-        別家被移出工程後日誌還在（撤權後殘留，SQL 造），未歸屬的舊日誌也會加進合計。
-        （A1 審查實打：營造老闆 A 讀到 102 人次、808 小時，自己其實只有 2 與 8；還能用 total_hours > 700 旁敲。）"""
+    def test_man_machine_master_open_like_old_system(self):
+        """人機項目主檔 2026-11-28 起照舊系統全開：舊系統一個工程一家承包商，成員都看整個工程的累積數量。
+        修前（A1）：合計含別家（撤權後殘留）或未歸屬日誌的出工量時，營造方整筆看不到——現在看得到，合計就是整個工程的。"""
         if not self.has_man_machine:
             self.skipTest('沒裝 construction_equipment')
         Detail = self.env['daily.log.man.machine.detail']
-        ptype = self.env['personnel.type'].create({'name': 'ROLE 殘留測試工', 'company_id': self.co_s.id})
+        ptype = self.env['personnel.type'].create({'name': 'ROLE 全開測試工', 'company_id': self.co_s.id})
         own_log = self.docs[('daily.log.sheet', self.co_a)].filtered(lambda log: log.project_id == self.p_a)[:1]
         self.assertTrue(own_log, '前提：PA 上有一張歸 A 的日誌')
         Detail.create({'daily_log_id': own_log.id, 'personnel_type_id': ptype.id, 'quantity': 2.0, 'hours': 8.0})
         master = self.env['daily.log.man.machine'].search(
             [('project_id', '=', self.p_a.id), ('personnel_type_id', '=', ptype.id)])
         self.assertEqual(len(master), 1)
-        self.assertEqual(len(self.p_a.contractor_company_ids), 1, '前提：PA 現在只有 A 一家')
-
-        def seen(user, extra=()):
-            self.env.invalidate_all()
-            return self._visible_ids(user, 'daily.log.man.machine', [('id', '=', master.id)] + list(extra))
-
-        # 只有自己的明細：看得到，合計就是自己的
-        self.assertEqual(seen(self.cb), {master.id})
-        self.assertEqual((master.total_quantity, master.total_hours), (2.0, 8.0))
-        # 撤權後殘留：PA 上另一張日誌歸 B（B 已不在 PA 的營造廠清單），它的明細加進同一筆主檔的合計
+        # 撤權後殘留：PA 上另一張日誌歸 B，它的明細加進同一筆主檔的合計
         other_log = self._make_doc('daily.log.sheet', self.p_a, self.co_a)
         Detail.create({'daily_log_id': other_log.id, 'personnel_type_id': ptype.id, 'quantity': 100.0, 'hours': 800.0})
         self.env.flush_all()
@@ -285,33 +273,154 @@ class TestRoleBackendMenusA1(RoleMatrixCase):
                             [self.co_b.id, other_log.id])
         master.invalidate_recordset()
         self.assertEqual((master.total_quantity, master.total_hours), (102.0, 808.0), '前提：合計含 B 的 100 與 800')
-        for user in self.contractor_roles:
-            self.assertEqual(seen(user), set(), f'{user.login}：合計含別家的出工量，整筆不給看')
-            self.assertEqual(seen(user, [('total_hours', '>', 700)]), set(), f'{user.login}：也不能用條件旁敲')
-        self.assertEqual(seen(self.sb), {master.id}, '監造老闆照常看得到（兩家的都是他監造的）')
-        # 未歸屬的日誌（歸屬空白）同樣算「不是自己的」
-        self.env.cr.execute('UPDATE daily_log_sheet SET contractor_company_id = NULL WHERE id = %s', [other_log.id])
-        self.assertEqual(seen(self.cb), set(), '來源日誌沒有歸屬：一樣不給看')
-        # 那張日誌改回歸 A：又看得到了（條件看的是來源日誌的歸屬，不是寫死擋掉）
-        self.env.cr.execute('UPDATE daily_log_sheet SET contractor_company_id = %s WHERE id = %s',
-                            [self.co_a.id, other_log.id])
-        self.assertEqual(seen(self.cb), {master.id})
+        self.env.invalidate_all()
+        self.assertEqual(self._visible_ids(self.cb, 'daily.log.man.machine', [('id', '=', master.id)]), {master.id},
+                         '營造老闆 A 看得到整個工程的合計')
+        record = self._env_of(self.cb)['daily.log.man.machine'].browse(master.id)
+        self.assertEqual((record.total_quantity, record.total_hours), (102.0, 808.0))
+        # 範圍外照舊看不到：營造主管沒被加入 PA
+        self.assertEqual(self._visible_ids(self.cm, 'daily.log.man.machine', [('id', '=', master.id)]), set())
 
     # ── 5. 外部標案 ────────────────────────────────────────────────────
-    def test_external_tender_boss_only_own_company(self):
+    def test_external_tender_own_company_for_boss_and_manager(self):
+        """外部標案：老闆主管都讀得到自己公司的（2026-11-28 前只給老闆）；標案地圖的外部標案圖層也是同一批。
+        營造廠主管、前台營造帳號、控台讀取照舊讀不到、地圖也不顯示。"""
         ids = [tender.id for tender in self.tenders.values()]
-        expected = {self.cb: {self.tenders[self.co_a].id}, self.sb: {self.tenders[self.co_s].id},
-                    self.cm: set(), self.sm: set()}
+        own_a, own_s = {self.tenders[self.co_a].id}, {self.tenders[self.co_s].id}
+        expected = {self.cb: own_a, self.cm: own_a, self.sb: own_s, self.sm: own_s}
         for user, own in expected.items():
             self.assertEqual(self._visible_ids(user, 'construction.external.tender', [('id', 'in', ids)]), own,
                              user.login)
-        # 營造老闆的允許公司裡有監造公司 S、S2：照一般公司規則會連它們的一起讀到，所以範圍明寫只看範圍公司
+        # 營造方的允許公司裡有監造公司 S：照一般公司規則會連它的一起讀到，所以範圍明寫只看範圍公司
         self.assertIn(self.co_s, self.cb.company_ids)
-        # 標案地圖的外部標案圖層：受限帳號照舊沒有（這次沒有改地圖）
-        for user in self.roles:
+        # 夾具的階段是預設的「招標中」，會畫在地圖上
+        for user, own in expected.items():
             extras = self._env_of(user)['project.project'].get_dash_map_extras()
-            self.assertEqual(extras['external']['status'], 'no_access', user.login)
+            self.assertEqual(extras['external']['status'], 'ok', user.login)
+            self.assertFalse(extras['external']['can_edit'], user.login)
+            self.assertEqual({item['id'] for item in extras['external']['items']} & set(ids), own, user.login)
+        for user in (self.mgr_a, self.portal_a, self.console):
+            try:
+                seen = self._visible_ids(user, 'construction.external.tender', [('id', 'in', ids)])
+            except AccessError:
+                seen = set()        # 前台、控台讀取帳號連讀取權都沒有
+            self.assertEqual(seen, set(), user.login)
+            if user.share:
+                continue    # 前台帳號進不了後台地圖頁
+            extras = self._env_of(user)['project.project'].get_dash_map_extras()
             self.assertEqual(extras['external']['items'], [], user.login)
+
+    def test_review_application_for_contractor_manager_and_portal(self):
+        """材料送審：只用電腦的營造廠主管與前台營造帳號也看得到自己承攬工程的（2026-11-28 使用者定；照計畫書送審）。
+        修前：營造廠主管沒有讀取權、前台營造帳號被範圍規則擋，儀表板會多一行「沒有權限查看：材料送審」。"""
+        if not self.has_review:
+            self.skipTest('沒裝 construction_review')
+        Review = self.env['supervision.review.application']
+        apps = {project: Review.create({'name': f'ROLE 材料送審 {project.code}', 'project_id': project.id})
+                for project in (self.p_a, self.p_b)}
+        ids = [app.id for app in apps.values()]
+        for user in (self.mgr_a, self.portal_a):
+            self.assertTrue(self._env_of(user)[Review._name].has_access('read'), user.login)
+            self.assertEqual(self._visible_ids(user, Review._name, [('id', 'in', ids)]), {apps[self.p_a].id},
+                             f'{user.login}：只看得到 A 承攬的工程 PA 的，看不到 B 的 PB')
+            with self.assertRaises(AccessError, msg=user.login):
+                self._env_of(user)[Review._name].browse(apps[self.p_a].id).write({'name': 'ROLE 改掉'})
+        # 控台讀取帳號照舊讀不到
+        try:
+            seen = self._visible_ids(self.console, Review._name, [('id', 'in', ids)])
+        except AccessError:
+            seen = set()
+        self.assertEqual(seen, set())
+
+    # ── 5b. 按了會被擋的按鈕看不到（2026-11-28）────────────────────────────────
+    def _object_buttons(self, user, model):
+        from lxml import etree
+        arch = self.env(user=user)[model].get_view(view_type='form')['arch']
+        root = etree.fromstring(arch)
+        return {(node.get('name')) for node in root.xpath("//*[(self::button or self::a) and @type='object' and @name]")
+                if not list(node.iterancestors('field'))}
+
+    def test_blocked_buttons_hidden_for_role_accounts(self):
+        """使用者 2026-11-28：A1 的「看得到、按了才擋」改成看不到。角色帳號的表單上，留下來的按鈕閘門都放行；
+        監造方後台人員看到的照舊；跳清單的按鈕還在。修前：角色帳號表單上有 action_unlock 這類按了被擋的按鈕。"""
+        checked = 0
+        for model, nav in (('daily.log.sheet', 'action_view_lines'), ('project.project', 'action_view_tasks'),
+                           ('supervision.test.record', 'action_view_attachments')):
+            if model not in self.env:
+                continue
+            staff = self._object_buttons(self.sup, model)
+            self.assertIn(nav, staff, f'前提：{model} 表單有 {nav}')
+            for user in self.roles:
+                seen = self._object_buttons(user, model)
+                self.assertIn(nav, seen, f'{user.login} × {model}：跳清單的按鈕要留著')
+                blocked = {method for method in staff if gate_verdict(self.env(user=user), model, method)}
+                self.assertEqual(seen, staff - blocked, f'{user.login} × {model}：剛好拿掉閘門會擋的那幾顆')
+                if model == 'daily.log.sheet':
+                    self.assertIn('action_unlock', blocked, '前提：申請解鎖對角色帳號會被擋')
+                    self.assertNotIn('action_unlock', seen)
+                checked += 1
+        self.assertGreaterEqual(checked, 8)
+        # 只用電腦的營造廠主管不在這次範圍：畫面照舊（按了由閘門擋）
+        self.assertIn('action_unlock', self._object_buttons(self.mgr_a, 'daily.log.sheet'))
+
+    # ── 5c. 線上文件：只看已建好的（2026-11-28）────────────────────────────────
+    def test_linked_doc_readonly_for_role_accounts(self):
+        """使用者 2026-11-28 定「開，只看已建好的」：角色帳號按「開啟線上文件」——文件已建好就開唯讀預覽頁，
+        還沒建就提示，不建文件、不寫單據；範圍外的單據 AccessError；只用電腦的營造廠主管照舊被閘門擋。
+        修前：閘門一律擋角色帳號（A1 的保守預設）。"""
+        if not self.has_review or 'doc.linked.mixin' not in self.env \
+                or 'linked_doc_id' not in self.env['supervision.review.application']._fields:
+            self.skipTest('沒裝 construction_review 或 dobtor_doc_editor_chienyi')
+        from odoo.exceptions import UserError
+        Review = self.env['supervision.review.application']
+        Doc = self.env['doc.document'].sudo()
+        with_doc = Review.create({'name': 'ROLE 有線上文件', 'project_id': self.p_a.id})
+        without_doc = Review.create({'name': 'ROLE 沒有線上文件', 'project_id': self.p_a.id})
+        with_doc.action_open_linked_doc()           # 監造方（測試的超級使用者）先建好文件
+        self.assertTrue(with_doc.linked_doc_id, '前提：文件建好了')
+        docs_before = Doc.search_count([])
+        method = 'action_open_linked_doc'
+        for user in (self.cb, self.sb):             # 兩個老闆都看得到 PA
+            self.assertEqual(gate_verdict(self.env(user=user), Review._name, method), [], f'{user.login}：閘門放行')
+            record = self._env_of(user)[Review._name].browse(with_doc.id)
+            action = record.action_open_linked_doc()
+            self.assertEqual(action['type'], 'ir.actions.act_url', user.login)
+            self.assertIn('/construction/linked-doc/supervision.review.application/%d' % with_doc.id, action['url'])
+            title, body = record._role_linked_doc_html()
+            self.assertEqual(title, with_doc.linked_doc_id.name)
+            self.assertIsInstance(body, str)
+            with self.assertRaises(UserError, msg=f'{user.login}：沒有文件只提示'):
+                self._env_of(user)[Review._name].browse(without_doc.id).action_open_linked_doc()
+        self.assertFalse(without_doc.linked_doc_id, '沒有文件的那筆不會被建出文件')
+        self.assertEqual(Doc.search_count([]), docs_before, '角色帳號按了不會多出任何文件')
+        # 範圍外：營造主管沒被加入 PA
+        with self.assertRaises(AccessError):
+            self._env_of(self.cm)[Review._name].browse(with_doc.id)._role_linked_doc_html()
+        # 只用電腦的營造廠主管：照舊被閘門擋
+        self.assertTrue(gate_verdict(self.env(user=self.mgr_a), Review._name, method))
+
+    def test_linked_doc_foreign_attachment_not_shown(self):
+        """審查 F1（2026-11-28）：大文件的內容附件指到別的單據的附件（角色帳號讀不到）——預覽頁不可以印出它。
+        修前：預覽以 sudo 取文件內容，跳過 dobtor「別的附件照呼叫者權限讀」的檢查，印出範圍外的內容。"""
+        if not self.has_review or 'doc.linked.mixin' not in self.env \
+                or 'linked_doc_id' not in self.env['supervision.review.application']._fields:
+            self.skipTest('沒裝 construction_review 或 dobtor_doc_editor_chienyi')
+        from odoo.exceptions import UserError
+        Review = self.env['supervision.review.application']
+        inside = Review.create({'name': 'ROLE 範圍內', 'project_id': self.p_a.id})
+        outside = Review.create({'name': 'ROLE 範圍外', 'project_id': self.p_b.id})
+        secret = self.env['ir.attachment'].create({
+            'name': 'secret.html', 'raw': b'<p>ROLE-TOPSECRET</p>', 'mimetype': 'text/html',
+            'res_model': Review._name, 'res_id': outside.id})
+        with self.assertRaises(AccessError, msg='前提：營造老闆 A 讀不到範圍外單據的附件'):
+            self._env_of(self.cb)['ir.attachment'].browse(secret.id).check('read')
+        doc = self.env['doc.document'].create({'name': 'ROLE 大文件', 'is_large_document': True,
+                                               'content_attachment_id': secret.id})
+        inside.linked_doc_id = doc
+        self.env.invalidate_all()
+        record = self._env_of(self.cb)[Review._name].browse(inside.id)
+        with self.assertRaises(UserError):
+            record._role_linked_doc_html()
 
     # ── 6. 選單 ────────────────────────────────────────────────────────
     def test_group_restricted_menus_visible_and_others_unchanged(self):

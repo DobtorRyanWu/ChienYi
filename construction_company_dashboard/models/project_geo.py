@@ -142,7 +142,10 @@ class ProjectProjectGeo(models.Model):
         result['can_locate'] = self._dash_can_locate()
         result['geocode_enabled'] = bool(result['can_locate'] and self._dash_geocode_url())
         Tender = self.env[TENDER_MODEL]
-        if self.env.user._dash_is_restricted() or not Tender.has_access('read'):
+        user = self.env.user
+        # 受限帳號裡只有角色帳號看得到外部標案（2026-11-28 起老闆主管都給，範圍見 rule_scope.ROLE_OWN_COMPANY_LEVEL）；
+        # 以本人權限查，看得到的就是清單上那一批。營造廠主管、前台營造帳號、控台讀取照舊不顯示
+        if (user._dash_is_restricted() and not user._is_role_account()) or not Tender.has_access('read'):
             return result
         domain = [('stage', 'in', MAP_STAGES)]
         stage_labels = dict(Tender._fields['stage'].selection)

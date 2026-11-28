@@ -87,7 +87,8 @@ EXPECT_PROJECT_LEVEL = {
 EXPECT_NARROW_COMPANY = ('hr.employee.public', 'hr.employee', 'hr.department', 'resource.resource')
 EXPECT_NARROW_OTHER = ('res.users', 'res.partner')
 # 選裝模組裡的工程層級模型（不放進 EXPECT_PROJECT_LEVEL：那張表的每個模型都會被逐一查筆數，沒裝會 KeyError）
-EXPECT_OPTIONAL_PROJECT_LEVEL = ('supervision.plan.control',)
+# 材料設備送審：2026-11-28 使用者定營造廠主管＋前台營造帳號也看得到（照計畫書送審；A1 原本只給角色帳號）
+EXPECT_OPTIONAL_PROJECT_LEVEL = ('supervision.plan.control', 'supervision.review.application')
 # 公司自有的行政資料（construction_office，選裝；測試獨立寫一份）
 EXPECT_COMPANY_OWNED = ('construction.official.doc', 'construction.calendar.event')
 # 框架照舊（讀取不加條件）與使用者自有狀態（可寫）——合約 §3.2、§3.3

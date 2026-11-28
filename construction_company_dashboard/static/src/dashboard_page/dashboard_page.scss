@@ -92,12 +92,6 @@ $o-dash-card-label: 12px;                   // 手機卡片版每一格上方的
     .o_dash_head {
         display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 48px; margin-bottom: 10px;
     }
-    .o_dash_logo {
-        width: 26px; height: 26px; border-radius: 50%; background: $o-dash-blue; flex: none;
-        background-image: radial-gradient(circle at 31% 50%, #fff 1.8px, transparent 2.2px),
-                          radial-gradient(circle at 42% 31%, #fff 1.8px, transparent 2.2px),
-                          radial-gradient(circle at 63% 33%, #fff 1.8px, transparent 2.2px);
-    }
     .o_dash_date { color: $o-dash-mute; font-size: 14px; }
     .o_dash_back {
         color: $o-dash-back-ink; text-decoration: none; font-size: 13px; border: 1px solid $o-dash-back-border; border-radius: 6px;

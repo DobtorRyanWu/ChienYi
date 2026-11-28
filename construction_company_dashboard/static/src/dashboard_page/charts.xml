@@ -7,7 +7,6 @@
         <Layout className="'o_dash_layout'" display="display">
             <div class="o_dash_page o_dash_charts_page">
                 <div class="o_dash_card o_dash_head">
-                    <span class="o_dash_logo" aria-hidden="true"/>
                     <h1>統計圖表</h1>
                     <span class="o_dash_sp"/>
                     <span class="o_dash_date">今日　<t t-esc="todayLabel"/></span>
