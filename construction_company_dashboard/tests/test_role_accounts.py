@@ -58,25 +58,26 @@ EXPECT_ROLE_PROJECT_LEVEL = {
     'general.realtime.profit.cost': 'profit_id.project_id',
     # A1（2026-11-26）：後台開現場資料——掛在工程底下、沒有營造廠歸屬的（送審管制、人機項目主檔是選裝模組）
     'construction.contract.material': 'project_id',
-    'supervision.review.application': 'project_id',
     'supervision.project.member': 'project_id',
     'supervision.test.frequency.condition': 'standard_id.project_id',
     'daily.log.man.machine': 'project_id',
     # A3（2026-11-27）：設定類清單裡掛在工程底下的
     'defect.improvement.prefix.config': 'project_id',
     'supervision.test.formula.variable': 'standard_id.project_id',
+    # 2026-11-28：參觀帳號授權改成照工程範圍（營造方也看得到；原本只有監造方）
+    'construction.visit.grant': 'project_id',
 }
 # 人機項目主檔的累計是全工程各營造廠加總、又帶單價：多營造廠共用的工程不給營造方看（A1）
+# 人機項目主檔 2026-11-28 拿掉（使用者定照舊系統全開）
 EXPECT_SINGLE_CONTRACTOR_ONLY = {'general.realtime.profit', 'general.realtime.profit.cost',
-                                 'profit.loss.entry', 'cost.analysis', 'cost.analysis.line', 'daily.log.man.machine'}
+                                 'profit.loss.entry', 'cost.analysis', 'cost.analysis.line'}
 # A1 的另外三類（測試獨立寫一份）：跟著營造廠層級父單的明細；公司層級、只給老闆的；全域參考資料
 EXPECT_ROLE_CONTRACTOR_LINES = ('supervision.test.record.value',)
-EXPECT_ROLE_BOSS_COMPANY = ('construction.external.tender',
+EXPECT_ROLE_OWN_COMPANY = ('construction.external.tender',   # 2026-11-28 起老闆主管都看得到自己公司的
                             # A3：價格庫（選裝）——整個只給老闆、只看自己公司的
                             'price.library.category', 'price.library.item', 'price.library.item.history',
                             'price.library.item.source')
 # A3（2026-11-27）的另外三類（測試獨立寫一份）
-EXPECT_ROLE_SUPERVISION_ONLY = ('construction.visit.grant',)      # 參觀帳號授權：只有監造方，照工程範圍
 EXPECT_ROLE_GLOBAL_OR_COMPANY = ('supervision.test.formula.template', 'supervision.test.formula.template.variable')
 EXPECT_ROLE_DOCUMENT_TEMPLATE = 'document.template'
 GLOBAL_MARK = 'global'       # 公式範本：meta 第二格放這個＝全域可用（否則放所屬公司）
@@ -96,8 +97,8 @@ EXPECT_ROLE_ONLY_USER_ACL = {'construction.external.tender', 'supervision.projec
                              'supervision.document.category',      # A2：文件分類（內部使用者群組本來就有讀取 ACL）
                              'document.template'}                  # A3：文件樣板（同上）
 EXPECT_ROLE_ONLY = (set(EXPECT_ROLE_PROJECT_LEVEL) | {'profit.loss.entry', 'cost.analysis', 'cost.analysis.line'}
-                    | set(EXPECT_ROLE_CONTRACTOR_LINES) | set(EXPECT_ROLE_BOSS_COMPANY) | set(EXPECT_ROLE_REFERENCE)
-                    | set(EXPECT_ROLE_REFERENCE_BY_COMPANY) | set(EXPECT_ROLE_SUPERVISION_ONLY)
+                    | set(EXPECT_ROLE_CONTRACTOR_LINES) | set(EXPECT_ROLE_OWN_COMPANY) | set(EXPECT_ROLE_REFERENCE)
+                    | set(EXPECT_ROLE_REFERENCE_BY_COMPANY)
                     | set(EXPECT_ROLE_GLOBAL_OR_COMPANY) | {EXPECT_ROLE_DOCUMENT_TEMPLATE})
 ROLE_WHITELIST = WHITELIST | EXPECT_ROLE_ONLY
 # 角色帳號的選單（測試獨立寫一份；成本分析是選裝模組）
@@ -346,7 +347,7 @@ class RoleMatrixCase(DashScopeCase):
                     note_a1(env['supervision.test.record.value'].create({
                         'record_id': record.id, 'item_name': 'ROLE 試驗數據'}),
                         record.project_id, record.contractor_company_id)
-        # 外部標案（公司層級、不掛工程；只有老闆看得到自己公司的）：A、B、S1、S2 各一筆。meta 的第二格放所屬公司
+        # 外部標案（公司層級、不掛工程；角色帳號看得到自己公司的）：A、B、S1、S2 各一筆。meta 的第二格放所屬公司
         cls.tenders = {}
         for company in (cls.co_a, cls.co_b, cls.co_s, cls.co_s2):
             cls.tenders[company] = env['construction.external.tender'].create({
@@ -482,17 +483,14 @@ class RoleMatrixCase(DashScopeCase):
         if model in EXPECT_ROLE_REFERENCE_BY_COMPANY:
             # A1：沒有公司的、或公司在自己允許公司內的（營造方角色帳號的允許公司＝A＋S1＋S2；監造方＝S1）。第二格是所屬公司
             return not contractor or contractor in user.company_ids
-        if model in EXPECT_ROLE_BOSS_COMPANY:
-            # A1：公司層級、只給老闆，而且只看自己公司的（營造方＝範圍公司 A；監造方＝監造公司 S1）。第二格是所屬公司
-            return user in (self.cb | self.sb) and contractor == (self.co_a if is_contractor else self.co_s)
+        if model in EXPECT_ROLE_OWN_COMPANY:
+            # 公司層級、老闆主管都給（2026-11-28 前只給老闆），只看自己公司的（營造方＝範圍公司 A；監造方＝監造公司 S1）
+            return contractor == (self.co_a if is_contractor else self.co_s)
         if model in EXPECT_ROLE_GLOBAL_OR_COMPANY:
             # A3：全域可用的，或自己公司的（營造方＝範圍公司 A；監造方＝監造公司 S1）
             return contractor == GLOBAL_MARK or contractor == (self.co_a if is_contractor else self.co_s)
         if model == EXPECT_ROLE_DOCUMENT_TEMPLATE:
             return self._expect_template_visible(user, project, contractor)
-        if model in EXPECT_ROLE_SUPERVISION_ONLY:
-            # A3：參觀帳號授權只有監造方看得到，照工程範圍（主管限被加入的工程）
-            return not is_contractor and project in self.expect_projects[user]
         if project not in self.expect_projects[user]:
             return False
         if not is_contractor:
@@ -508,7 +506,7 @@ class RoleMatrixCase(DashScopeCase):
     def _expect_template_visible(self, user, project, company):
         """A3 文件樣板（第二格：DEFAULT_MARK＝系統預設，否則是適用公司）。
 
-        本模組的條件：系統預設都看得到；專案層級看工程在不在範圍內；公司層級只給老闆、只看自己公司的
+        本模組的條件：系統預設都看得到；專案層級看工程在不在範圍內；公司層級只看自己公司的（2026-11-28 起主管也給）
         （營造方＝範圍公司 A、監造方＝監造公司 S1）。再 AND 核心原有的群組規則「只看目前公司」
         （construction_template security.xml：樣板的公司或工程的公司＝帳號的目前公司）——四個角色帳號的目前公司都是 S1，
         所以營造方看不到「A 的公司層級樣板」（目前公司不是 A）、也看不到掛在 S2 工程上的專案樣板。
@@ -518,7 +516,7 @@ class RoleMatrixCase(DashScopeCase):
         if project:
             return project in self.expect_projects[user] and project.company_id == user.company_id
         own = self.co_a if user in self.contractor_roles else self.co_s
-        return user in (self.cb | self.sb) and company == own and company == user.company_id
+        return company == own and company == user.company_id
 
     def _matrix_meta(self):
         """矩陣測試要比的全部夾具：meta（S1 起的）＋a1_meta（A1 新開的模型）。"""
@@ -980,7 +978,7 @@ class TestRoleAccounts(RoleMatrixCase):
                        | set(rule_scope.PROJECT_LEVEL) | set(rule_scope.INSPECTION_TEMPLATE_LEVEL)
                        | set(rule_scope.ROLE_PROJECT_LEVEL) | set(rule_scope.ROLE_ESTIMATE_CHILD)
                        | set(rule_scope.ROLE_COST_ANALYSIS) | set(rule_scope.ROLE_SUPERVISION_ONLY_PROJECT_LEVEL)
-                       | set(rule_scope.ROLE_CONTRACTOR_LEVEL_LINES) | set(rule_scope.ROLE_BOSS_COMPANY_LEVEL)
+                       | set(rule_scope.ROLE_CONTRACTOR_LEVEL_LINES) | set(rule_scope.ROLE_OWN_COMPANY_LEVEL)
                        | set(rule_scope.ROLE_REFERENCE_READ) | set(rule_scope.ROLE_REFERENCE_BY_ALLOWED_COMPANY)
                        | set(rule_scope.NARROW_BY_COMPANY) | set(rule_scope.COMPANY_OWNED_LEVEL)
                        | {rule_scope.NARROW_USERS, rule_scope.NARROW_PARTNERS} | set(rule_scope.FRAMEWORK_READ)

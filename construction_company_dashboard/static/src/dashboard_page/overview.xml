@@ -56,7 +56,6 @@
             <div class="o_dash_page o_dash_overview">
                 <!-- 抬頭＋分頁 -->
                 <div class="o_dash_card o_dash_head">
-                    <span class="o_dash_logo" aria-hidden="true"/>
                     <h1>公司儀表板</h1>
                     <div class="o_dash_tabs" role="tablist" aria-label="公司儀表板分頁">
                         <t t-foreach="tabs" t-as="tab" t-key="tab.key">

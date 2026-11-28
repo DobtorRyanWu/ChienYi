@@ -7,9 +7,9 @@
 
 * 這是公司自己整理的參考資料，不是工程案件：不進工程的任何統計。
 * 誰看得到：後台人員（唯讀）；監造管理員與代操作員可以建、改、匯入。
-  後台角色帳號的老闆（2026-11-26，A1）：清單讀得到自己公司的（營造方＝範圍公司、監造方＝監造公司；
-  rule_scope.ROLE_BOSS_COMPANY_LEVEL），唯讀。其餘受限帳號（前台營造帳號、營造廠主管、角色帳號的主管、控台讀取）
-  不在讀取白名單（rule_scope 預設拒絕）。標案地圖的外部標案圖層對所有受限帳號照舊不顯示（project_geo.get_dash_map_extras）。
+  後台角色帳號（2026-11-26 A1 只給老闆，2026-11-28 使用者定主管也給）：清單讀得到自己公司的（營造方＝範圍公司、
+  監造方＝監造公司；rule_scope.ROLE_OWN_COMPANY_LEVEL），唯讀；標案地圖的外部標案圖層也看得到同一批。
+  其餘受限帳號（前台營造帳號、營造廠主管、控台讀取）不在讀取白名單（rule_scope 預設拒絕），地圖圖層也不顯示。
 """
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError

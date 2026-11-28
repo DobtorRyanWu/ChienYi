@@ -4,8 +4,8 @@
 逐筆「誰看得到哪一筆」在 test_role_accounts 的矩陣裡（夾具 _a3_fixtures）；這裡鎖三件矩陣沒涵蓋的事：
 1. 「系統設定」「檢試驗管理 > 設定」底下，角色帳號看得到的入口剛好就是允許的那幾個清單——
    同一層會寫入的入口（開參觀帳號、從價格庫匯入工項）照舊看不到。
-2. 目前公司就是自己營造廠的營造方帳號（一庫一客戶的站）：老闆看得到自己公司的公司層級樣板，
-   看不到別家的；主管不給公司層級樣板。
+2. 目前公司就是自己營造廠的營造方帳號（一庫一客戶的站）：老闆主管都看得到自己公司的公司層級樣板
+   （2026-11-28 前主管不給），看不到別家的。
 3. 新開的設定模型只能讀：改、建、刪都被拒，資料沒有被動到。
 """
 from odoo.exceptions import AccessError
@@ -108,8 +108,9 @@ class TestRoleSettingsA3(RoleMatrixCase):
         def seen(user):
             return set(self._visible_ids(user, 'document.template', [('id', 'in', fixture_ids)]))
 
-        self.assertEqual(seen(boss), {company_level[self.co_a].id}, '老闆：只看得到自己公司（A）的公司層級樣板')
-        self.assertEqual(seen(manager), set(), '主管：公司層級樣板不給')
+        for user in (boss, manager):
+            self.assertEqual(seen(user), {company_level[self.co_a].id},
+                             f'{user.login}：只看得到自己公司（A）的公司層級樣板')
         for user in (boss, manager):
             self.assertIn(self.default_template.id, self._visible_ids(
                 user, 'document.template', [('id', '=', self.default_template.id)]), f'{user.login}：系統預設看得到')

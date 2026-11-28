@@ -42,11 +42,13 @@ OPTIONAL_READ_ACCESS = (
     # 只給角色帳號；讀得到哪些由 rule_scope.ROLE_PROJECT_LEVEL 決定
     ('daily.log.man.machine', 'access_role_daily_log_man_machine', ROLE_MANAGER_GROUP_XMLID),
     ('supervision.review.application', 'access_role_review_application', ROLE_MANAGER_GROUP_XMLID),
+    # 2026-11-28 使用者定：只用電腦的營造廠主管也看得到材料送審（前台營造帳號本來就有 construction_review 給的 ACL）；
+    # 範圍照工程（rule_scope.PROJECT_LEVEL）
+    ('supervision.review.application', 'access_cm_review_application', MANAGER_GROUP_XMLID),
     # 人員機具設定（construction_equipment）：人機紀錄的顯示名稱要讀它的名稱；範圍見 rule_scope.ROLE_REFERENCE_BY_ALLOWED_COMPANY
     ('personnel.type', 'access_role_personnel_type', ROLE_MANAGER_GROUP_XMLID),
-    # A3（2026-11-27）：設定類清單。價格庫（construction_price_library，選裝）：只有老闆讀得到自己公司的
-    # （rule_scope.ROLE_BOSS_COMPANY_LEVEL）；參觀帳號授權（construction_office）：只有監造方讀得到
-    # （rule_scope.ROLE_SUPERVISION_ONLY_PROJECT_LEVEL）
+    # A3（2026-11-27）：設定類清單。價格庫（construction_price_library，選裝）：讀得到自己公司的
+    # （rule_scope.ROLE_OWN_COMPANY_LEVEL）；參觀帳號授權（construction_office）：照工程範圍（rule_scope.ROLE_PROJECT_LEVEL）
     ('price.library.category', 'access_role_price_library_category', ROLE_MANAGER_GROUP_XMLID),
     ('price.library.item', 'access_role_price_library_item', ROLE_MANAGER_GROUP_XMLID),
     ('price.library.item.history', 'access_role_price_library_item_history', ROLE_MANAGER_GROUP_XMLID),

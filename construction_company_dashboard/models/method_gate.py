@@ -12,6 +12,7 @@
 * DASHBOARD_METHODS：儀表板自己的方法，(模型, 方法) 逐一列。
 * ROLE_ONLY_METHODS：只放後台角色帳號（_is_role_account）的方法，(模型, 方法) 逐一列；營造廠主管、控台讀取、前台營造帳號照擋。
 * ROLE_NAV_METHODS：同上，只放後台角色帳號；表單上「跳到相關清單」的按鈕（A1，2026-11-26）。
+* ROLE_DOWNLOAD_METHODS（A2）、ROLE_LINKED_DOC_METHODS（2026-11-28，線上文件唯讀）：同上，只放範圍合格的角色帳號。
 * NARROWING_ONLY_OVERRIDES：本模組自己只做收窄的覆寫（message_post、message_notify）不算自訂實作；
   USER_DECIDED_OVERRIDES：本模組照使用者決定放寬的覆寫（@ 建議名單，S2 fix2-U）也不算。
 只由 Odoo 官方模組實作的方法不經過這道閘門（照原本的 ACL 與規則；例：啟用兩步驟驗證、改密碼、建 API 金鑰）。
@@ -204,6 +205,13 @@ ROLE_DOWNLOAD_METHODS = frozenset({
     ('supervision.test.record', 'action_export_test_template'),
 })
 
+# 線上文件的「開啟線上文件」：只放範圍合格的後台角色帳號（使用者 2026-11-28 定「開，只看已建好的」）。
+# 角色帳號按下去不會建文件、不會寫單據：dobtor_doc_editor_chienyi 的 linked_doc_role_readonly.py 覆寫成
+# 「單據讀得到、文件已建好才開唯讀預覽頁，否則提示」。模型＝掛 doc.linked.mixin 的那幾個（沒裝的不影響）。
+ROLE_LINKED_DOC_METHODS = frozenset((model, 'action_open_linked_doc') for model in (
+    'general.self.inspection', 'reservation.self.inspection', 'general.defect.improvement', 'payment.estimate',
+    'construction.meeting.record', 'supervision.review.application'))
+
 
 def gate_verdict(env, model_name, method):
     """env.user 呼叫 model_name.method 會不會被閘門拒：拒回自訂實作的模組清單，放行回空清單。"""
@@ -216,7 +224,8 @@ def gate_verdict(env, model_name, method):
     if (model_name, method) in ROLE_ONLY_METHODS and env.user._is_role_account():
         return []
     # 跳清單的按鈕、下載與匯出（A2）另外要求範圍合格：設定不合格的角色帳號（組合不合法、沒開兩步驟驗證而被要求時）照舊什麼自訂方法都叫不到
-    if ((model_name, method) in ROLE_NAV_METHODS or (model_name, method) in ROLE_DOWNLOAD_METHODS) \
+    if ((model_name, method) in ROLE_NAV_METHODS or (model_name, method) in ROLE_DOWNLOAD_METHODS
+            or (model_name, method) in ROLE_LINKED_DOC_METHODS) \
             and env.user._is_role_account() and env.user._dash_scope_ok():
         return []
     model_class = env.registry.get(model_name)
