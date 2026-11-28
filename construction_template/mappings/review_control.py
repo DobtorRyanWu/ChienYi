@@ -4,10 +4,11 @@
 樣板語法：`+++FOR page IN pages+++ … +++FOR item IN $page+++ … +++END-FOR item+++`
 ——page 本身就是清單，用 paginate_plain。
 
-token → supervision.review.application（欄位名幾乎是 camelCase→snake_case 直譯）：
-    no / number / isTest / expectedReviewDate / isFactoryInspection / testUnit /
-    hasSubcontractor / hasCatalog / hasRelatedTestReport / hasDemo / hasOthers /
-    reviewDate / finalReviewResult / archiveNumber
+token 的意思照 EAGLE 原系統（樣板就是原系統的；欄位定義見原系統前端 views/PC/ReviewApplications.vue）：
+    no＝項次（流水號）、number＝契約詳細表項次、amount＝契約數量、others＝送審資料「其他」打勾。
+    Odoo 欄位名跟原系統不同：原系統的 number（契約詳細表項次）遷移後存在 `no`，契約數量是 `number`
+    （tools/migrate_synology/transform_extra.py）。2026-11-28 前三欄錯位：項次印契約詳細表項次、
+    契約詳細表項次印契約數量、契約數量印送審資料摘要，「其他」永遠空白。
 """
 
 from ..utils import docx_render, record_filter
@@ -46,29 +47,34 @@ def _mark(value):
 
 
 # 審查結果欄（final_review_result）怎麼印。淞源 2026-11-26：條件式通過不要印成叉。
-# 使用者 2026-11-27 選「△」（那一欄很窄，放不下「條件式通過」五個字）。樣板上的說明只寫「是ˇ、否X」，
-# △ 的意思要靠看表的人知道；要在樣板加說明得重新上傳樣板。
-CONDITIONAL = '△'
-RESULT_MARKS = {'pass': YES, 'conditional': CONDITIONAL, 'fail': NO}
+# 使用者 2026-11-28 定「印文字」：樣板這一欄沒有任何說明，符號（11-27 的 △）要靠看表的人猜；
+# 印文字不用圖例、查核看得懂，也不用各站重傳樣板。欄寬約 1.5 公分，「條件通過」四個字可能折成兩行。
+RESULT_TEXTS = {'pass': '合格', 'conditional': '條件通過', 'fail': '不合格'}
 
 
-def _result_mark(result):
-    """合格 ˇ、條件式通過 △、不合格 X；還沒審（沒有值）留白——修前不是合格的一律印 X，連還沒審的也是。"""
-    return RESULT_MARKS.get(result, '')
+def _result_text(result):
+    """合格／條件通過／不合格；還沒審（沒有值）留白。"""
+    return RESULT_TEXTS.get(result, '')
+
+
+def _qty(value):
+    """契約數量：0 或沒填留白；小數最多四位、去掉尾巴的 0（不用 %g，大數字會變成科學記號）。"""
+    if not value:
+        return ''
+    return ('%.4f' % value).rstrip('0').rstrip('.')
 
 
 def _item(app, seq):
-    """seq：列出順序（1 起）。送審單沒填編號時「項次」印流水號。
+    """seq：列出順序（1 起）——「項次」一律印流水號（原系統也是流水號）。
 
-    2026-11-05 跑版檢查：原本沒編號時退回印「名稱」，長名稱塞進只有一字寬的
-    「項次」欄，整列一字一行、撐得很高（真實資料 40 筆印成 12 頁）。
+    2026-11-05 跑版檢查：原本「項次」印名稱，長名稱塞進只有一字寬的欄，整列一字一行、撐得很高。
     """
     return {
-        'no': app.no or str(seq),
+        'no': str(seq),
         # 材料(設備)名稱——樣板的 ${item.name}，先前沒提供、該欄一直印空白
         'name': app.name or '',
-        'number': app.number or '',
-        'amount': app.review_materials_summary or '',
+        'number': app.no or '',                  # 契約詳細表項次
+        'amount': _qty(app.number),              # 契約數量
         'isTest': _flag(app.is_test),
         'expectedReviewDate': roc_date(app.expected_review_date),
         'isFactoryInspection': _flag(app.is_factory_inspection),
@@ -78,13 +84,15 @@ def _item(app, seq):
         'hasRelatedTestReport': _mark(app.has_related_test_report),
         'hasDemo': _mark(app.has_demo),
         'hasOthers': _mark(app.has_others),
+        'others': _mark(app.has_others),        # 樣板「其他」那一格用的是 $item.others
         'reviewDate': roc_date(app.review_date),
         'finalReviewDate': roc_date(app.final_review_date),
         'factoryInspectionDate': roc_date(app.factory_inspection_date),
         'doneDate': roc_date(app.done_date),
-        # 原系統這欄是打勾不是文字（finalReviewResult ? 'ˇ' : 'X'，只有通過與否兩種）；
-        # 我們的審查結果有三種，條件式通過另外印 △、還沒審留白（_result_mark）
-        'finalReviewResult': _result_mark(app.final_review_result),
+        # 原系統這欄是打勾（finalReviewResult ? 'ˇ' : 'X'，只有通過與否兩種）；我們的審查結果有三種，
+        # 2026-11-28 起印文字（_result_text），還沒審留白
+        'finalReviewResult': _result_text(app.final_review_result),
+        'reviewMaterials': app.review_materials_summary or '',
         'archiveNumber': app.archive_number or '',
         'note': app.archive_note or '',
     }
