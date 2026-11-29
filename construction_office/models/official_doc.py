@@ -16,6 +16,12 @@
 規則在 security/office_rules.xml；受限帳號（營造方、角色帳號）另由 construction_company_dashboard 的
 rule_scope 收窄成「所屬公司＝自己的公司」。
 
+收發文號
+--------
+register_no 是我方自己編的號（收文號／發文號），建立時自動給：民國年度 3 碼＋流水號 4 碼，每家公司的收文、發文
+各一條序號，每年從 1 起。doc_number（文號）是公文上印的字號：收文＝對方的發文字號，照舊手填；發文沒填時，
+公司有設「發文代字」（res.company.official_doc_prefix）就自動帶「○○字第1150001號」。
+
 附件
 ----
 附件就是掛在這筆公文上的 ir.attachment（res_model／res_id），attachment_ids 是唯讀的計算欄位。
@@ -40,8 +46,23 @@ STATE_SELECTION = [
     (STATE_DONE, '已辦'),
     (STATE_FILED, '存查'),
 ]
-# 關鍵字要比對的欄位（主旨、文號、機關）
-KEYWORD_FIELDS = ('subject', 'doc_number', 'organization')
+# 關鍵字要比對的欄位（主旨、文號、機關、我方的收發文號）
+KEYWORD_FIELDS = ('subject', 'doc_number', 'organization', 'register_no')
+
+# 收發文號（淞源 2026-11-26 書面需求：收文號、發文號分開編；使用者 2026-11-27 選「照政府的做法」）。
+# 政府公文：收文機關自己編收文號；發文字號＝機關代字＋「字第」＋文號＋「號」，文號開頭是民國年度。
+# 這裡：民國年度 3 碼＋流水號 4 碼（例 1150001）；每家公司的收文、發文各一條序號，每年從 1 起。
+REGISTER_SEQUENCE_CODES = {
+    DIRECTION_INCOMING: 'construction.official.doc.incoming',
+    DIRECTION_OUTGOING: 'construction.official.doc.outgoing',
+}
+REGISTER_LABELS = {DIRECTION_INCOMING: '收文號', DIRECTION_OUTGOING: '發文號'}
+REGISTER_SERIAL_DIGITS = 4
+ROC_YEAR_OFFSET = 1911
+ROC_YEAR_DIGITS = 3
+OUTGOING_NUMBER_FORMAT = '%s字第%s號'       # 發文字號：公司的發文代字、發文號
+# 寫入時帶這個 context＝這次寫的是系統取的號，不要再觸發「換了收發文就重新取號」
+REGISTER_ASSIGN_CONTEXT = 'office_register_no_assign'
 
 
 class ConstructionOfficialDoc(models.Model):
@@ -50,6 +71,11 @@ class ConstructionOfficialDoc(models.Model):
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _order = 'doc_date desc, id desc'
     _rec_name = 'subject'
+
+    _sql_constraints = [
+        ('register_no_unique', 'unique(company_id, direction, register_no)',
+         '同一家公司的收文號（或發文號）不能重複。'),
+    ]
 
     active = fields.Boolean(string='啟用', default=True)
     subject = fields.Char(string='主旨', required=True, index='trigram', tracking=True)
@@ -63,6 +89,11 @@ class ConstructionOfficialDoc(models.Model):
         string='機關／單位', index='trigram', tracking=True,
         help='收文＝來文機關；發文＝受文者')
     doc_number = fields.Char(string='文號', index='trigram', tracking=True, help='發文字號')
+    register_no = fields.Char(
+        string='收發文號', readonly=True, copy=False, index=True,
+        help='我方自己編的號：收文＝收文號，發文＝發文號。民國年度 3 碼＋流水號 4 碼（例 1150001）；'
+             '每家公司的收文、發文各一條，每年從 1 起。建立時自動給，不能手改。'
+             '（來文上對方的發文字號填在「文號」。）')
     project_id = fields.Many2one(
         'project.project', string='所屬工程', index=True, ondelete='restrict', tracking=True,
         help='這份公文屬於哪個工程；公司共通的公文可以不填')
@@ -145,6 +176,8 @@ class ConstructionOfficialDoc(models.Model):
             if vals.get('reply_deadline') and 'state' not in vals:
                 vals['state'] = STATE_PENDING       # 有辦理期限的新公文預設待辦
         docs = super().create(vals_list)
+        # 收發文號：沒有帶號進來的才取（匯入舊資料時可以自己帶）；發文沒填文號時順便帶發文字號
+        docs.filtered(lambda doc: not doc.register_no)._assign_register_no(fill_doc_number=True)
         # 核心在建立時會把沒給值的多筆關聯欄位先快取成「空的」，連這個計算欄位也是；同一個交易裡緊接著
         # 掛上的附件（手機新增公文就是這樣）會因此讀不到。清掉，下次讀才現查
         docs.invalidate_recordset(['attachment_ids', 'attachment_count'])
@@ -153,7 +186,70 @@ class ConstructionOfficialDoc(models.Model):
     def write(self, vals):
         if 'company_id' in vals and self._acting_contractor_company() is not None:
             raise AccessError('營造方帳號不能更改公文的所屬公司。')
-        return super().write(vals)
+        renumber = self.browse()
+        if not self.env.context.get(REGISTER_ASSIGN_CONTEXT) and ('direction' in vals or 'company_id' in vals):
+            # 收文號、發文號是兩條序號，各家公司也各自編：換了收發文或公司，原本的號就不是這一條的了
+            renumber = self.filtered(lambda doc: doc.register_no and (
+                ('direction' in vals and vals['direction'] != doc.direction)
+                or ('company_id' in vals and vals['company_id'] != doc.company_id.id)))
+            # 先清掉舊號再換：不然換過去的那一刻可能和另一條序號上已經有的號相同，撞到唯一約束
+            renumber.sudo().with_context(**{REGISTER_ASSIGN_CONTEXT: True}).write({'register_no': False})
+        result = super().write(vals)
+        renumber._assign_register_no()
+        return result
+
+    # ── 收發文號 ──────────────────────────────────────────────────────
+    def _register_basis_date(self):
+        """這份公文算哪一年的：收文看收文日期（沒有才看公文日期），發文看公文日期。"""
+        self.ensure_one()
+        if self.direction == DIRECTION_INCOMING and self.receive_date:
+            return self.receive_date
+        return self.doc_date or local_today()
+
+    @api.model
+    def _register_sequence(self, company, direction):
+        """這家公司這個方向（收文／發文）的序號；沒有就建一支。
+
+        以 sudo 查與建：前台帳號沒有序列的權限，而取號本身不會帶出任何資料。
+        序列用「日期區間」：每個年度一段，新的一年從 1 起（核心在第一次用到某一年時自動開那一段）。
+        不放在模組的 data 檔：各家公司各一支、用到才建，也就沒有「升級把計數器重置」的問題。
+        已知限制：同一家公司第一次取號時若兩個請求同時進來，可能各建一支；只會發生在那家公司的第一份公文。
+        """
+        Sequence = self.env['ir.sequence'].sudo()
+        code = REGISTER_SEQUENCE_CODES[direction]
+        sequence = Sequence.search([('code', '=', code), ('company_id', '=', company.id)], order='id', limit=1)
+        if not sequence:
+            sequence = Sequence.create({
+                'name': '公文%s（%s）' % (REGISTER_LABELS[direction], company.sudo().name),
+                'code': code, 'company_id': company.id, 'implementation': 'standard',
+                'padding': REGISTER_SERIAL_DIGITS, 'number_increment': 1, 'use_date_range': True,
+            })
+        return sequence
+
+    def _assign_register_no(self, fill_doc_number=False):
+        """替這些公文取收發文號，照日期先後。
+
+        fill_doc_number：發文沒填文號、而且公司有設發文代字時，順便帶發文字號「○○字第1150001號」
+        （只在新建時做；補號與重新取號不動人填的文號）。寫入用 sudo：號是系統給的，建立者不一定有寫入權。
+        """
+        for doc in self.sorted(lambda d: (d._register_basis_date(), d.id)):
+            basis = doc._register_basis_date()
+            serial = doc._register_sequence(doc.company_id, doc.direction).next_by_id(sequence_date=basis)
+            number = '%0*d%s' % (ROC_YEAR_DIGITS, basis.year - ROC_YEAR_OFFSET, serial)
+            vals = {'register_no': number}
+            if fill_doc_number and doc.direction == DIRECTION_OUTGOING and not doc.doc_number:
+                prefix = (doc.company_id.sudo().official_doc_prefix or '').strip()
+                if prefix:
+                    vals['doc_number'] = OUTGOING_NUMBER_FORMAT % (prefix, number)
+            doc.sudo().with_context(**{REGISTER_ASSIGN_CONTEXT: True}).write(vals)
+
+    @api.model
+    def _backfill_register_no(self):
+        """還沒有收發文號的既有公文補號（1.5.0 的 migration 用），回傳補了幾筆。
+        每家公司、收文與發文各自照日期先後編；文號（人填的字號）不動。"""
+        docs = self.sudo().with_context(active_test=False).search([('register_no', '=', False)])
+        docs._assign_register_no()
+        return len(docs)
 
     @api.constrains('doc_date', 'receive_date')
     def _check_dates(self):

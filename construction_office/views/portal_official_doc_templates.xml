@@ -116,6 +116,7 @@
                         <t t-esc="doc.doc_date"/> · <t t-esc="direction_labels.get(doc.direction)"/>
                         <t t-if="doc.organization"> · <t t-esc="doc.organization"/></t>
                         <t t-if="doc.doc_number"> · <t t-esc="doc.doc_number"/></t>
+                        <t t-if="doc.register_no"> · <t t-esc="doc.direction == 'outgoing' and '發文號' or '收文號'"/> <t t-esc="doc.register_no"/></t>
                     </div>
                     <div class="cy-task-sub" t-if="show_project and doc.project_id">
                         <i class="fa fa-building-o"/> <t t-esc="doc.project_id.name"/>
@@ -242,6 +243,10 @@
                             <span class="cy-info-value" t-esc="doc.doc_number or '-'"/>
                         </div>
                         <div class="cy-info-row">
+                            <span class="cy-info-label" t-esc="doc.direction == 'outgoing' and '發文號' or '收文號'"/>
+                            <span class="cy-info-value" t-esc="doc.register_no or '-'"/>
+                        </div>
+                        <div class="cy-info-row">
                             <span class="cy-info-label">辦理狀態</span>
                             <span class="cy-info-value" t-esc="state_labels.get(doc.state)"/>
                         </div>
@@ -349,6 +354,7 @@
                         <div style="margin-bottom: 12px;">
                             <label class="form-label" style="font-size: 0.85rem;" for="od_doc_number">文號</label>
                             <input type="text" id="od_doc_number" name="doc_number" class="form-control" placeholder="發文字號" maxlength="100"/>
+                            <div class="cy-task-sub" style="margin-top: 4px;">收文填來文上的字號。收文號／發文號存檔後自動編；發文沒填文號時，公司有設發文代字就自動帶。</div>
                         </div>
                         <div style="margin-bottom: 12px;">
                             <label class="form-label" style="font-size: 0.85rem;" for="od_reply_deadline">辦理期限（需要辦理才填）</label>
