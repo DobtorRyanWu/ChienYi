@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""某工程某一天「已完成的自主檢查」清單（一般式＋預約式）。
+"""某工程某一天「已完成的自主檢查」（一般式＋預約式）與「檢試驗紀錄」清單。
+
+淞源 2026-11-26 書面需求（m1126-14）：檢(試)驗管制記錄（抽樣日期＝當天）也帶進同一欄，與自主檢查共用筆數上限。
 
 淞源 2026-11-10 需求（會議記錄 C1）：工地手機填完的檢查紀錄要帶進當天的施工日誌。
 手機日誌頁、後台日誌表單、營造版施工日誌第一聯匯出都讀這裡，三個地方同一份清單。
@@ -17,9 +19,15 @@ INSPECTION_NUMBER_FIELDS = {
     'general.self.inspection': 'name',
     'reservation.self.inspection': 'inspection_no',
 }
+# 檢(試)驗管制記錄（construction_test）：本模組不依賴它，用「模型在不在 env」判斷，沒裝就略過。
+TEST_RECORD_MODEL = 'supervision.test.record'
+TEST_RECORD_DATE_FIELD = 'sample_date'    # 抽樣日期＝帶進當天日誌的依據；沒有抽樣日期的不帶
+MODEL_KIND_INSPECTION = 'inspection'
+MODEL_KIND_TEST = 'test'
 STATE_DRAFT = 'draft'           # 草稿＝還沒檢查完，不算「當天做過的檢查」
 ROW_ORDER = 'id'                # 依建立先後列
 BLOCK_HEADING = '本日自主檢查：'
+BLOCK_HEADING_WITH_TEST = '本日自主檢查與檢試驗：'     # 清單裡有檢試驗時用
 LINE_FORMAT = '%(no)s. %(title)s：%(result)s'
 OVERFLOW_FORMAT = '…共 %s 筆（詳自主檢查表）'
 TITLE_WITH_PLACE = '%s（%s）'
@@ -36,7 +44,10 @@ class SelfInspectionDailySummary(models.AbstractModel):
 
         model、id、number（檢查編號）、type_name（檢查類型）、title（類型＋分項／位置）、
         result（overall_result 的值，沒有檢查項目時是 False）、result_label（顯示文字；
-        沒有整體結果時用狀態名稱）、state。
+        沒有整體結果時用狀態名稱）、state、kind（inspection＝自主檢查、test＝檢試驗）。
+
+        自主檢查在前（依建立先後），檢試驗接在後面（依建立先後）：現場先做的是自主檢查，
+        檢試驗是送樣後的紀錄；兩者共用 _lines 的筆數上限。檢試驗見 _test_rows。
         """
         if not project or not day:
             return []
@@ -67,7 +78,43 @@ class SelfInspectionDailySummary(models.AbstractModel):
                     'result_label': (result_labels.get(inspection.overall_result)
                                      or state_labels.get(inspection.state, '')),
                     'state': inspection.state,
+                    'kind': MODEL_KIND_INSPECTION,
                 })
+        rows.extend(self._test_rows(project, day))
+        return rows
+
+    @api.model
+    def _test_rows(self, project, day):
+        """project 這個工程抽樣日期是 day 的檢(試)驗管制記錄；沒裝 construction_test 回空清單。
+
+        以呼叫者自己的權限搜尋（前台帳號受成員制規則限制，讀不到的工程回空）。
+        標題＝試驗工項（材料名稱），結果＝抽試驗結果（合格／不合格／待判定）。
+        名稱只取名稱用 sudo：試驗工項、契約工項本人不一定讀得到，日誌頁不能因此 403。
+        """
+        if TEST_RECORD_MODEL not in self.env:
+            return []
+        Model = self.env[TEST_RECORD_MODEL]
+        if not Model.has_access('read'):
+            return []
+        result_labels = dict(Model._fields['result']._description_selection(self.env))
+        rows = []
+        for record in Model.search([
+            ('project_id', '=', project.id),
+            (TEST_RECORD_DATE_FIELD, '=', day),
+        ], order=ROW_ORDER):
+            standard_name = record.standard_id.sudo().name or ''
+            material = record.task_id.sudo().name or ''
+            rows.append({
+                'model': TEST_RECORD_MODEL,
+                'id': record.id,
+                'number': record.name or '',
+                'type_name': standard_name,
+                'title': TITLE_WITH_PLACE % (standard_name, material) if material else standard_name,
+                'result': record.result or False,
+                'result_label': result_labels.get(record.result, ''),
+                'state': False,
+                'kind': MODEL_KIND_TEST,
+            })
         return rows
 
     @api.model
@@ -96,4 +143,6 @@ class SelfInspectionDailySummary(models.AbstractModel):
         rows = self._rows(project, day)
         if not rows:
             return ''
-        return '\n'.join([BLOCK_HEADING] + self._lines(rows, limit))
+        has_test = any(row['kind'] == MODEL_KIND_TEST for row in rows)
+        heading = BLOCK_HEADING_WITH_TEST if has_test else BLOCK_HEADING
+        return '\n'.join([heading] + self._lines(rows, limit))

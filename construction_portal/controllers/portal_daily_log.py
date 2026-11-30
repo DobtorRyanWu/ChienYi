@@ -56,6 +56,9 @@ INSPECTION_DETAIL_URLS = {
     'general.self.inspection': '/construction/inspection/%s',
     'reservation.self.inspection': '/construction/reservation-inspection/%s',
 }
+# 檢(試)驗管制記錄（construction_test，本模組不依賴它，清單有才會出現）：前台頁網址（工程編號、記錄編號）
+TEST_RECORD_MODEL = 'supervision.test.record'
+TEST_RECORD_DETAIL_URL = '/construction/%s/test/%s'
 
 
 def _parse_material_qtys(post, prefix):
@@ -167,7 +170,11 @@ class DailyLogRoutesMixin:
         每筆補上檢查紀錄頁的網址。"""
         rows = request.env['self.inspection.daily.summary']._rows(project, day)
         for row in rows:
-            row['url'] = INSPECTION_DETAIL_URLS[row['model']] % row['id']
+            if row['model'] == TEST_RECORD_MODEL:
+                # 檢(試)驗記錄的前台頁網址帶工程編號
+                row['url'] = TEST_RECORD_DETAIL_URL % (project.id, row['id'])
+            else:
+                row['url'] = INSPECTION_DETAIL_URLS[row['model']] % row['id']
         return rows
 
     @http.route(['/construction/<int:project_id>/daily-logs', '/construction/<int:project_id>/daily-logs/page/<int:page>'],

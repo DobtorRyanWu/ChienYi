@@ -22,9 +22,9 @@ class DailyLogSheet(models.Model):
     # 當天已完成的自主檢查（淞源 C1，2026-11-12）。不儲存：每次讀都現查，已鎖定的日誌也看得到，
     # 也不會動到手填的「施工取樣試驗紀錄」。清單怎麼組只有一份，在 construction_quality。
     same_day_inspection_text = fields.Text(
-        string='本日自主檢查',
+        string='本日自主檢查與檢試驗',
         compute='_compute_same_day_inspection_text',
-        help='同工程、同一天已完成（非草稿）的自主檢查，自動帶入。'
+        help='同工程、同一天已完成（非草稿）的自主檢查，加上抽樣日期是當天的檢試驗紀錄，自動帶入。'
              '匯出施工日誌第一聯時，會接在「施工取樣試驗紀錄」手填內容的後面。')
 
     @api.depends('supervision_project_id', 'log_date')
