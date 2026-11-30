@@ -7,3 +7,4 @@ from . import test_portal_calendar       # 手機行事曆頁：時區換算、�
 from . import test_calendar_upcoming     # 近期清單：台灣時間、N 天內的邊界、過期未完成要列、件數不受上限影響
 from . import test_recent_incoming       # 最近收文：只算收文、7 天的邊界、看收到的日期、另一方的不列
 from . import test_visit_account         # 參觀帳號：授權內看得到、授權外一律拿不到、過期、精靈、不影響既有角色
+from . import test_calendar_panel        # 後台月曆：事項依燈號上色（與手機、儀表板同一套）、側欄期限待辦表（上限、還有 N 件、權限）
