@@ -13,7 +13,7 @@ import { session } from "@web/session";
 import { Layout } from "@web/search/layout";
 import {
     DEFAULT_DOMAIN, LOAD_FAILED_MESSAGE, MAP_PAGE_TAG, PROJECT_MODEL, ROW_ORDER, ROW_SPECIFICATION,
-    formatDateLabel, formatPercent, loadSelectionLabels, openProjectPage, shapeRow,
+    formatDateLabel, formatPercent, formatQty, loadSelectionLabels, openProjectPage, shapeRow,
 } from "./dash_common";
 
 const COORD_FIELDS = ["code", "name", "latitude", "longitude", "location", "dash_geo_source"];
@@ -422,7 +422,12 @@ export class CompanyDashboardMap extends Component {
         }
         const stats = document.createElement("span");
         stats.className = "o_dash_mute o_dash_ml_stats";
-        const logText = row.log.ok ? `日誌 ${row.log.label}` : `日誌 ${row.log.message}`;
+        const filled = row.log.ok && row.log.state === "filled";
+        const logText = !row.log.ok
+            ? `出工 ${row.log.message}`
+            : filled
+              ? `出工 ${row.headcount.ok ? `${formatQty(row.headcount.count)} 人` : row.headcount.message}`
+              : `出工 ${row.log.label}`;
         const defectText = row.defects.ok ? `缺失 ${row.defects.open}` : `缺失 ${row.defects.message}`;
         stats.textContent = `　${logText}・${defectText}`;
         line.appendChild(stats);
@@ -500,6 +505,10 @@ export class CompanyDashboardMap extends Component {
                 this.map.fitBounds(bounds, { padding: FIT_PADDING });
             }
         }
+    }
+
+    formatQty(value) {
+        return formatQty(value);
     }
 
     formatPercent(value) {

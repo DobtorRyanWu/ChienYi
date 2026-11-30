@@ -681,7 +681,7 @@ class TestDashboardIndicators(DashIndicatorCase):
     def test_no_read_access_marked_not_zero(self):
         """只有內部使用者群組的帳號：讀不到日誌、照片、缺失、檢試驗、進度 → 標「無權限」；估驗讀得到照常算。"""
         pa = self._as(self.plain, self.pa)
-        self.assertEqual(set(pa.dash_denied_keys.split(',')), {'log', 'photo', 'defect', 'test', 'progress'})
+        self.assertEqual(set(pa.dash_denied_keys.split(',')), {'log', 'headcount', 'photo', 'defect', 'test', 'progress'})
         self.assertEqual(pa.dash_log_today, 'no_access')
         self.assertFalse(pa.dash_error_keys)
         self.assertAlmostEqual(pa.dash_estimate_month_amount, self.est['nov3'].subtotal)

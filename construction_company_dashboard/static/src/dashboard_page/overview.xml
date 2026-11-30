@@ -124,8 +124,8 @@
                         <div class="o_dash_tbl_wrap">
                             <div class="o_dash_tbl">
                                 <div class="o_dash_tr o_dash_tr_head">
-                                    <span>工程</span><span>進度（預定／實際）</span><span>S 曲線（藍：預定）</span><span>今日日誌</span>
-                                    <span>今日照片</span><span>待改缺失</span><span>檢驗待補</span><span>最近一期估驗</span>
+                                    <span>工程</span><span>進度（預定／實際）</span><span>S 曲線（藍：預定）</span><span>今日出工</span>
+                                    <span>待改缺失</span><span>最近一期估驗</span>
                                 </div>
                                 <div t-if="table.loading" class="o_dash_loading"><i class="fa fa-spinner fa-spin me-2"/>載入中…</div>
                                 <div t-elif="table.error" class="o_dash_empty o_dash_bad" t-esc="table.error"/>
@@ -153,26 +153,19 @@
                                                 <t t-if="row.progress.ok and row.progress.has and row.progress.svg" t-out="row.progress.svg"/>
                                                 <span t-else="" class="o_dash_mute">—</span>
                                             </div>
-                                            <!-- 今日日誌 -->
-                                            <div data-label="今日日誌">
+                                            <!-- 今日出工：有日誌顯示「N 人」，沒填顯示日誌狀態（未填等） -->
+                                            <div data-label="今日出工">
                                                 <span t-if="!row.log.ok" class="o_dash_bad" t-esc="row.log.message"/>
+                                                <t t-elif="row.log.state === 'filled'">
+                                                    <span t-if="!row.headcount.ok" class="o_dash_bad" t-esc="row.headcount.message"/>
+                                                    <b t-else="" class="o_dash_ink"><t t-esc="formatQty(row.headcount.count)"/> 人</b>
+                                                </t>
                                                 <span t-else="" class="o_dash_pill" t-att-class="'o_dash_pill_' + row.log.pill" t-att-title="row.log.label" t-esc="row.log.shortLabel"/>
-                                            </div>
-                                            <!-- 今日照片 -->
-                                            <div class="o_dash_mute" data-label="今日照片">
-                                                <span t-if="!row.photos.ok" class="o_dash_bad" t-esc="row.photos.message"/>
-                                                <t t-elif="!row.photos.count">今日無照片</t>
-                                                <t t-else="">今日 <b class="o_dash_ink" t-esc="row.photos.count"/> 張</t>
                                             </div>
                                             <!-- 待改缺失 -->
                                             <div class="o_dash_num" data-label="待改缺失">
                                                 <span t-if="!row.defects.ok" class="o_dash_bad o_dash_small" t-esc="row.defects.message"/>
                                                 <t t-else=""><t t-esc="row.defects.open"/><small t-if="row.defects.overdue">逾期 <t t-esc="row.defects.overdue"/></small><small t-else="" class="o_dash_mute">無逾期</small></t>
-                                            </div>
-                                            <!-- 檢驗待補 -->
-                                            <div class="o_dash_num" data-label="檢驗待補">
-                                                <span t-if="!row.tests.ok" class="o_dash_bad o_dash_small" t-esc="row.tests.message"/>
-                                                <t t-else="" t-esc="row.tests.count"/>
                                             </div>
                                             <!-- 最近一期估驗 -->
                                             <div class="o_dash_est" data-label="最近一期估驗">
@@ -181,6 +174,9 @@
                                                 <t t-else="">
                                                     <b>第 <t t-esc="row.estimate.latest.no"/> 期</b>
                                                     <span class="o_dash_pill" t-att-class="'o_dash_pill_' + row.estimate.latest.pill" t-esc="row.estimate.latest.stateLabel"/>
+                                                    <!-- 準時燈號：這個月的送件日（公司設定）；沒有燈號的工程（未施工、已完工、無估驗計畫）不顯示 -->
+                                                    <span t-if="row.estimate.punctual" class="o_dash_pill o_dash_est_punctual" t-att-class="'o_dash_pill_' + row.estimate.punctual.pill"
+                                                          t-att-data-punctual="row.estimate.punctual.state" title="本月估驗是否在公司設定的送件日以前提出" t-esc="row.estimate.punctual.label"/>
                                                     <!-- 超量紅燈（老闆 2026-11-18：超估不擋，亮紅燈讓現場注意）；數字＝估驗單上方那行紅字 -->
                                                     <span t-if="row.estimate.latest.overCount" class="o_dash_est_over"
                                                           t-att-title="'最近一期估驗有 ' + row.estimate.latest.overCount + ' 個工項超過可估驗數量或契約數量（不擋存檔，請現場確認）'">

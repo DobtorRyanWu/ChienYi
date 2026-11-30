@@ -208,10 +208,10 @@ class TestPortalDashboard(PortalDashCase):
     def test_card_groups_show_reason_not_zero(self):
         """卡片各群組：無權限／讀取失敗／未建進度表／尚無估驗 都有文字，沒有 0 冒充。"""
         card = ConstructionDashboard
-        for fn, group in ((card._counts, 'defect'), (card._counts, 'test')):
+        for fn, group in ((card._counts, 'defect'),):
             self.assertEqual(fn(None, group, {group}, set()), {'text': '無權限查看', 'ok': False})
             self.assertEqual(fn(None, group, set(), {group}), {'text': '讀取失敗', 'ok': False})
-        for fn, group in ((card._progress, 'progress'), (card._photos, 'photo')):
+        for fn, group in ((card._progress, 'progress'),):
             self.assertEqual(fn(None, {group}, set())['text'], '無權限查看')
             self.assertEqual(fn(None, set(), {group})['text'], '讀取失敗')
         self.assertEqual(card._estimate(None, {'estimate'}, set(), '$')['text'], '無權限查看')
@@ -246,15 +246,12 @@ class TestPortalDashboard(PortalDashCase):
         self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', html)
         self.assertNotIn('&lt;svg', html, 'SVG 要當標記輸出，不是被跳脫成文字')
 
-    def test_thumbnails_use_permissioned_image_route(self):
-        """縮圖走 /construction/img/<att_id>，不用 /web/image 也不用 public 網址；每張都是自己看得到的今日照片。"""
+    def test_cards_have_no_photo_thumbnails(self):
+        """2026-11-30（淞源 m1126-01）：手機版卡片拿掉「今日照片」縮圖；頁面上沒有任何照片縮圖。"""
         with freeze_time(ind.FROZEN_NOW):
             vals, html = self._dashboard(self.mgr)
-        tags = [t for t in re.findall(r'<img\b[^>]*>', html) if 'cy-dash-thumb' in t]
-        urls = [re.search(r'src="([^"]+)"', t).group(1) for t in tags]
-        self.assertTrue(urls)
-        for url in urls:
-            self.assertTrue(url.startswith('/construction/img/'), url)
+        self.assertEqual([t for t in re.findall(r'<img\b[^>]*>', html) if 'cy-dash-thumb' in t], [])
+        self.assertNotIn('/construction/img/', html)
 
     # ── 靜態守則 ────────────────────────────────────────────────────────
     def test_front_end_rules_static(self):

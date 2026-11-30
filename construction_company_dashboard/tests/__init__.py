@@ -68,3 +68,5 @@ from . import test_role_settings    # A3（2026-11-27）：設定類清單——
 from . import test_followers_20261128
 from . import test_report_403_20261128
 from . import test_doc_version_20261128
+# 淞源 m1126-01（2026-11-30）：公司儀表板精簡——今日出工、估驗準時燈號、拿掉今日照片與檢驗待補兩欄
+from . import test_dashboard_20261130

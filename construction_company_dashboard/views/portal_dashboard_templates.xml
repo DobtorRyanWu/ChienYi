@@ -100,13 +100,13 @@
                                 </t>
                             </div>
 
-                            <!-- 今日日誌 -->
-                            <div t-attf-class="cy-dash-line cy-dash-tone-#{card['log']['tone']}" data-field="log">
-                                <span class="cy-dash-line-label">日誌</span>
-                                <span class="cy-dash-line-value"><t t-esc="card['log']['text']"/></span>
+                            <!-- 今日出工：有填日誌顯示「N 人」，沒填顯示日誌狀態（今日未填等） -->
+                            <div t-attf-class="cy-dash-line cy-dash-tone-#{card['headcount']['tone']}" data-field="headcount">
+                                <span class="cy-dash-line-label">今日出工</span>
+                                <span class="cy-dash-line-value"><t t-esc="card['headcount']['text']"/></span>
                             </div>
 
-                            <!-- 缺失／檢驗 -->
+                            <!-- 缺失 -->
                             <div class="cy-dash-line" data-field="defect">
                                 <span class="cy-dash-line-label">待改缺失</span>
                                 <span class="cy-dash-line-value">
@@ -119,38 +119,18 @@
                                     <span t-else="" class="cy-dash-tone-warn"><t t-esc="card['defect']['text']"/></span>
                                 </span>
                             </div>
-                            <div class="cy-dash-line" data-field="test">
-                                <span class="cy-dash-line-label">檢驗待補</span>
-                                <span class="cy-dash-line-value">
-                                    <strong t-if="card['test']['ok']"><t t-esc="card['test']['count']"/></strong>
-                                    <span t-else="" class="cy-dash-tone-warn"><t t-esc="card['test']['text']"/></span>
-                                </span>
-                            </div>
 
                             <!-- 估驗 -->
                             <div class="cy-dash-line" data-field="estimate">
                                 <span class="cy-dash-line-label">估驗</span>
                                 <span class="cy-dash-line-value">
                                     <t t-if="card['estimate']['ok']">
-                                        <t t-esc="card['estimate']['latest']"/> · 累計 <strong><t t-esc="card['estimate']['cum']"/></strong>
+                                        <t t-esc="card['estimate']['latest']"/>
+                                        <span t-if="card['estimate']['lamp']" t-attf-class="cy-dash-tone-#{card['estimate']['lamp'][1]}" data-field="estimate_lamp"><t t-esc="card['estimate']['lamp'][0]"/></span> · 累計 <strong><t t-esc="card['estimate']['cum']"/></strong>
                                         <span class="cy-dash-tone-muted">· 本月 <t t-esc="card['estimate']['month']"/></span>
                                     </t>
                                     <span t-else="" class="cy-dash-tone-warn"><t t-esc="card['estimate']['text']"/></span>
                                 </span>
-                            </div>
-
-                            <!-- 今日照片 -->
-                            <div class="cy-dash-photos" data-field="photos">
-                                <t t-if="card['photos']['ok']">
-                                    <t t-if="card['photos']['urls']">
-                                        <t t-foreach="card['photos']['urls']" t-as="url">
-                                            <img t-att-src="url" class="cy-dash-thumb" alt="今日照片" loading="lazy"/>
-                                        </t>
-                                        <span class="cy-dash-photo-count">今日 <t t-esc="card['photos']['count']"/> 張</span>
-                                    </t>
-                                    <span t-else="" class="cy-dash-tone-muted"><t t-esc="card['photos']['empty_text']"/></span>
-                                </t>
-                                <span t-else="" class="cy-dash-tone-warn">今日照片：<t t-esc="card['photos']['text']"/></span>
                             </div>
                         </a>
                     </t>

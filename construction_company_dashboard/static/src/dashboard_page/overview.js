@@ -13,7 +13,7 @@ import { useSetupAction } from "@web/search/action_hook";
 import { Layout } from "@web/search/layout";
 import {
     DASH_PAGE_SIZE, DEFAULT_DOMAIN, LOAD_FAILED_MESSAGE, MAP_PAGE_TAG, OVERVIEW_PAGE_TAG, PROJECT_MODEL,
-    ROW_ORDER, ROW_SPECIFICATION, STATUS_OK, formatAmount, formatDateLabel, formatMoney, formatPercent,
+    ROW_ORDER, ROW_SPECIFICATION, STATUS_OK, formatAmount, formatDateLabel, formatMoney, formatPercent, formatQty,
     loadSelectionLabels, openProjectPage, photoThumbUrl, shapeRow, workdayText,
 } from "./dash_common";
 import { CHARTS_PAGE_TAG } from "./charts";
@@ -489,6 +489,10 @@ export class CompanyDashboardOverview extends Component {
 
     workdayText(row) {
         return workdayText(row.workday);
+    }
+
+    formatQty(value) {
+        return formatQty(value);
     }
 
     formatPercent(value) {

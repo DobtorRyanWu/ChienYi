@@ -18,7 +18,7 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from odoo.addons.construction_supervision_base.models.res_users import ROLE_SIDE_CONTRACTOR
-from odoo.addons.construction_supervision_base.utils.local_date import local_today
+from odoo.addons.construction_supervision_base.utils.local_date import local_today, to_local_date
 
 from .project_workday import DashMissingCalendar, missing_calendar_message
 from .rule_scope import CONTRACTOR_LEVEL
@@ -34,6 +34,8 @@ PROJECT_TYPE_RESERVATION = 'reservation'
 TEST_NOT_STARTED = 'not_started'
 # 估驗金額不算的狀態（合約 §0b-14，照舊系統：舊系統沒有草稿、一提出就存在；新系統的草稿＝尚未提出）
 ESTIMATE_EXCLUDED_STATES = ('draft',)
+PERSONNEL_RECORD_TYPE = 'personnel'                 # 今日出工只加總人員列（機具列不算）
+DETAIL_MODEL = 'daily.log.man.machine.detail'       # 日誌人機明細（construction_equipment，選裝）
 TODAY_PHOTO_LIMIT = 6                               # 卡片最多顯示幾張今日照片（計數另給全部）
 PHOTO_ORDER = 'shot_at desc, id desc'
 ESTIMATE_LATEST_ORDER = 'estimate_no desc, id desc'
@@ -43,6 +45,7 @@ MIN_CONTRACTORS_FOR_UNATTRIBUTED = 2                # 「未歸屬」只看有�
 GROUP_MODELS = {
     'workday': (),
     'log': ('daily.log.sheet',),
+    'headcount': (DETAIL_MODEL,),
     'photo': ('supervision.photo',),
     'defect': DEFECT_MODELS,
     'test': ('supervision.test.record',),
@@ -64,6 +67,17 @@ LOG_TODAY_SELECTION = [
     (LOG_NO_CALENDAR, '缺政府辦公日曆'),
     (LOG_NO_ACCESS, '無權限查看'),
     (LOG_ERROR, '讀取失敗'),
+]
+# 最近一期估驗的準時燈號（淞源 11-26 清單 m1126-01）：看公司設定的「每月估驗送件日」
+PUNCTUAL_ON_TIME = 'on_time'
+PUNCTUAL_LATE_SENT = 'late_sent'
+PUNCTUAL_LATE_UNSENT = 'late_unsent'
+PUNCTUAL_NOT_DUE = 'not_due'
+PUNCTUAL_SELECTION = [
+    (PUNCTUAL_ON_TIME, '準時'),
+    (PUNCTUAL_LATE_SENT, '逾期送'),
+    (PUNCTUAL_LATE_UNSENT, '逾期未送'),
+    (PUNCTUAL_NOT_DUE, '未到期'),
 ]
 WORKDAY_OK = 'ok'
 WORKDAY_ESTIMATED = 'estimated'
@@ -227,6 +241,9 @@ class ProjectProject(models.Model):
     dash_log_today = fields.Selection(
         LOG_TODAY_SELECTION, string='今日日誌', compute='_compute_dash_indicators', compute_sudo=False,
         help='已填（含編輯中）／未填／非工作天或非施工中／缺政府辦公日曆')
+    dash_today_headcount = fields.Float(
+        string='今日出工', compute='_compute_dash_indicators', compute_sudo=False, digits=(8, 1),
+        help='今天（台灣日期）施工日誌人機明細裡「人員」列的數量加總（機具不算）；沒填日誌時是 0，畫面看日誌狀態顯示「未填」')
     dash_workday_elapsed = fields.Integer(
         string='已過工作天', compute='_compute_dash_indicators', compute_sudo=False,
         help='開工日（實際開工日，沒有就契約開工日）到今天的工作天數（含頭含尾；已有實際完工日則算到完工日）')
@@ -261,6 +278,10 @@ class ProjectProject(models.Model):
         string='最近一期估驗超量項數', compute='_compute_dash_indicators', compute_sudo=False,
         help='最近一期估驗裡，累計估驗數量超過可估驗數量或契約數量的工項數（老闆 2026-11-18：超估不擋，亮紅燈）。'
              '算超量要讀施工日誌累計；看的人讀不到時是 0（不亮燈）')
+    dash_estimate_punctual = fields.Selection(
+        PUNCTUAL_SELECTION, string='估驗準時', compute='_compute_dash_indicators', compute_sudo=False,
+        help='這個月有提出估驗：提出日 ≤ 公司設定的送件日＝準時、否則逾期送；這個月還沒提出：今天 > 送件日＝逾期未送、'
+             '否則未到期。非施工中、已有實際完工日、或根本沒有估驗單的工程不給燈號（空白）')
     dash_estimate_cum_amount = fields.Monetary(
         string='累計估驗金額', currency_field='currency_id', compute='_compute_dash_indicators',
         compute_sudo=False, help='草稿以外各期的本次估驗總金額加總（合約 §0b-14，比照舊系統「總計估驗金額」）')
@@ -295,6 +316,8 @@ class ProjectProject(models.Model):
                     'dash_workday_note': False, 'dash_workday_state': WORKDAY_ERROR}
         if group == 'log':
             return {'dash_log_today': LOG_NO_ACCESS if status == STATUS_NO_ACCESS else LOG_ERROR}
+        if group == 'headcount':
+            return {'dash_today_headcount': 0.0}
         if group == 'photo':
             return {'dash_today_photo_ids': [], 'dash_today_photo_count': 0}
         if group == 'defect':
@@ -303,7 +326,7 @@ class ProjectProject(models.Model):
             return {'dash_pending_test_count': 0}
         if group == 'estimate':
             return {'dash_latest_estimate_id': False, 'dash_latest_estimate_over_count': 0,
-                    'dash_estimate_cum_amount': 0.0, 'dash_estimate_month_amount': 0.0}
+                    'dash_estimate_punctual': False, 'dash_estimate_cum_amount': 0.0, 'dash_estimate_month_amount': 0.0}
         if group == 'progress':
             return {'dash_progress_planned': 0.0, 'dash_progress_actual': 0.0, 'dash_progress_variance': 0.0,
                     'dash_has_schedule': False, 'dash_progress_svg': False}
@@ -311,7 +334,8 @@ class ProjectProject(models.Model):
 
     @api.model
     def _dash_group_readable(self, group):
-        return all(self.env[model].has_access('read') for model in GROUP_MODELS[group])
+        # 選裝模組沒裝（模型不存在）＝讀不到，畫面顯示「無權限查看」而不是 0
+        return all(model in self.env and self.env[model].has_access('read') for model in GROUP_MODELS[group])
 
     @api.depends_context('uid', 'allowed_company_ids')
     def _compute_dash_indicators(self):
@@ -324,10 +348,11 @@ class ProjectProject(models.Model):
         fillers = (
             ('workday', lambda: real._dash_fill_workday(today, index)),
             ('log', lambda: real._dash_fill_log(today, index)),
+            ('headcount', lambda: real._dash_fill_headcount(today)),
             ('photo', lambda: real._dash_fill_photo()),
             ('defect', lambda: real._dash_fill_defect()),
             ('test', lambda: real._dash_fill_test()),
-            ('estimate', lambda: real._dash_fill_estimate()),
+            ('estimate', lambda: real._dash_fill_estimate(today)),
             ('progress', lambda: real._dash_fill_progress(today)),
         )
         for group, filler in fillers:
@@ -429,6 +454,15 @@ class ProjectProject(models.Model):
     def _dash_fill_log(self, today, index):
         return {pid: {'dash_log_today': state} for pid, state in self._dash_log_today_states(today, index).items()}
 
+    def _dash_fill_headcount(self, today):
+        """今日出工：今天人機明細的人員列數量，依工程加總（以看的人的權限讀；別天、機具列、別的工程都不算）。"""
+        totals = {p.id: 0.0 for p in self}
+        for project, quantity in self.env[DETAIL_MODEL]._read_group(
+                [('project_id', 'in', self.ids), ('date', '=', today), ('record_type', '=', PERSONNEL_RECORD_TYPE)],
+                ['project_id'], ['quantity:sum']):
+            totals[project.id] = quantity or 0.0
+        return {pid: {'dash_today_headcount': total} for pid, total in totals.items()}
+
     def _dash_fill_photo(self):
         (model, domain), = self._dash_domain('today_photo')
         buckets = {p.id: [] for p in self}
@@ -456,7 +490,7 @@ class ProjectProject(models.Model):
         pending = self._dash_count_by_project('pending_test')
         return {p.id: {'dash_pending_test_count': pending[p.id]} for p in self}
 
-    def _dash_fill_estimate(self):
+    def _dash_fill_estimate(self, today):
         amount = f'{ESTIMATE_AMOUNT_FIELD}:sum'
         cum = self._dash_count_by_project('estimate_cum', amount)
         month = self._dash_count_by_project('month_estimate', amount)
@@ -467,10 +501,41 @@ class ProjectProject(models.Model):
                                                             order=ESTIMATE_LATEST_ORDER):
             latest.setdefault(estimate.project_id.id, estimate.id)
         over = self._dash_estimate_over_counts(self.env['payment.estimate'].browse(list(latest.values())))
+        punctual = self._dash_estimate_punctual(today)
         return {p.id: {'dash_latest_estimate_id': latest.get(p.id, False),
+                       'dash_estimate_punctual': punctual.get(p.id, False),
                        'dash_latest_estimate_over_count': over.get(latest.get(p.id), 0),
                        'dash_estimate_cum_amount': cum[p.id], 'dash_estimate_month_amount': month[p.id]}
                 for p in self}
+
+    def _dash_estimate_punctual(self, today):
+        """{工程 id: 準時燈號}；不給燈號的工程不在結果裡。
+
+        「提出」＝估驗單離開草稿（待核定、已核定、已歸檔；同累計與最近一期的算法），提出日取 submitted_date
+        （提出時系統記的時間，轉台灣日期）；匯入或補建的歷史估驗沒有 submitted_date 時，用估驗日期代替。
+        這個月提出多期時看最早那一期。估驗單以看的人的權限讀。"""
+        due_day = self.env.company._dash_estimate_due_day()
+        month_start, month_end = _month_bounds(today)
+        candidates = self.filtered(
+            lambda p: p.state == PROJECT_STATE_CONSTRUCTION and not (p.actual_end_date and p.actual_end_date <= today))
+        first_submit, has_estimate = {}, set()
+        for estimate in self.env['payment.estimate'].search([('project_id', 'in', candidates.ids)]):
+            pid = estimate.project_id.id
+            has_estimate.add(pid)
+            if estimate.state in ESTIMATE_EXCLUDED_STATES:
+                continue
+            day = to_local_date(estimate.submitted_date) or estimate.estimate_date
+            if day and month_start <= day <= month_end and day < first_submit.get(pid, date.max):
+                first_submit[pid] = day
+        result = {}
+        for project in candidates:
+            if project.id not in has_estimate:
+                continue
+            if project.id in first_submit:
+                result[project.id] = PUNCTUAL_ON_TIME if first_submit[project.id].day <= due_day else PUNCTUAL_LATE_SENT
+            else:
+                result[project.id] = PUNCTUAL_LATE_UNSENT if today.day > due_day else PUNCTUAL_NOT_DUE
+        return result
 
     @api.model
     def _dash_estimate_over_counts(self, estimates):
