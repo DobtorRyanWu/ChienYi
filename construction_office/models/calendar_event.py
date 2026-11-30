@@ -46,6 +46,15 @@ UPCOMING_LIMIT = 20                 # 近期清單最多列幾件（件數另外
 LAMP_OVERDUE = 'overdue'            # 紅：日期已過、還沒完成
 LAMP_TODAY = 'today'                # 黃：今天
 LAMP_LATER = 'later'                # 綠：之後
+# 後台月曆事項的顏色（色碼；月曆核心直接當背景色）：與公司儀表板的行事曆燈號同一組色
+# （construction_company_dashboard 的 deadlines.scss：$o-dash-red／amber／green）。已完成、取消的不亮燈＝灰
+LAMP_COLORS = {
+    LAMP_OVERDUE: '#e74c3c',
+    LAMP_TODAY: '#f39c12',
+    LAMP_LATER: '#1e9e4a',
+}
+DONE_COLOR = '#9aa0a6'
+DEADLINE_PANEL_LIMIT = 10           # 月曆右側欄「期限待辦」表最多列幾筆（件數另外給全部）
 TIME_FORMAT = '%H:%M'
 DAY_LABEL_FORMAT = '%m/%d'
 WEEKDAY_LABELS = ('一', '二', '三', '四', '五', '六', '日')
@@ -102,8 +111,20 @@ class ConstructionCalendarEvent(models.Model):
     is_today = fields.Boolean(
         string='今天的待辦', compute='_compute_is_today',
         help='待辦而且開始日期（台灣日期）是今天（不儲存；後台清單用它把今天的列標成黃色）')
+    lamp_color = fields.Char(
+        string='燈號顏色', compute='_compute_lamp_color',
+        help='後台月曆依這個顏色上色：紅＝逾期還沒完成、黃＝今天、綠＝之後，已完成或取消的是灰色（不儲存）')
 
     # ── 計算 ────────────────────────────────────────────────────────────
+    @api.depends('start', 'state')
+    def _compute_lamp_color(self):
+        today = local_today()
+        for event in self:
+            if event.state == STATE_PLANNED and event.start:
+                event.lamp_color = LAMP_COLORS[self._office_lamp_level(utc_to_local(event.start).date(), today)]
+            else:
+                event.lamp_color = DONE_COLOR
+
     @api.depends('start', 'state')
     def _compute_is_today(self):
         today = local_today()
@@ -231,6 +252,20 @@ class ConstructionCalendarEvent(models.Model):
                 'location': event.location or '',
             })
         return {'today': today.isoformat(), 'days': days, 'count': self.search_count(domain), 'items': items}
+
+    @api.model
+    def get_deadline_panel(self, limit=DEADLINE_PANEL_LIMIT):
+        """後台月曆右側欄的「期限待辦」表（前端以 orm.call 呼叫，所以不加底線）。
+
+        資料用 project.project._cy_deadline_data（公司儀表板同一份），以呼叫者自己的權限讀：
+        讀不到的來源列在 denied、不出錯；別家公司的事項照 record rule 看不到。
+        回傳 {'items'（最多 limit 筆，item 的欄位見 _cy_deadline_data）, 'total'（全部件數）,
+              'more'（沒列出的件數）, 'denied'}
+        """
+        data = self.env['project.project']._cy_deadline_data(limit=limit)
+        items = data['items']
+        total = data['counts']['total']
+        return {'items': items, 'total': total, 'more': max(total - len(items), 0), 'denied': data['denied']}
 
     @api.model
     def _office_readable_names(self, model, ids):

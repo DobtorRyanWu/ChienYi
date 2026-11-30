@@ -9,11 +9,11 @@
             <xpath expr="//page[@name='supervision_info']" position="inside">
                 <group string="公文" name="official_doc_numbering">
                     <group>
-                        <field name="official_doc_prefix" placeholder="例：淞源工"/>
+                        <field name="official_doc_prefix" placeholder="例：甲乙工"/>
                     </group>
                     <div class="text-muted" colspan="2">
                         收文號、發文號建立公文時自動編（民國年度 3 碼＋流水號 4 碼，例 1150001；收文、發文各一條，每年從 1 起）。
-                        有填發文代字時，發文沒填文號會自動帶「代字＋字第＋發文號＋號」，例：淞源工字第1150001號。
+                        有填發文代字時，發文沒填文號會自動帶「代字＋字第＋發文號＋號」，例：甲乙工字第1150001號。
                         來文上對方的字號照舊填在「文號」。
                     </div>
                 </group>

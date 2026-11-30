@@ -41,11 +41,14 @@
         <field name="name">construction.calendar.event.calendar</field>
         <field name="model">construction.calendar.event</field>
         <field name="arch" type="xml">
-            <!-- quick_create="0"：點空白日期開完整表單（要填權責人）；拖曳事項＝改時間 -->
-            <calendar string="行事曆" date_start="start" date_stop="stop" all_day="allday"
-                      color="responsible_user_id" mode="month" quick_create="0" event_open_popup="1">
+            <!-- quick_create="0"：點空白日期開完整表單（要填權責人）；拖曳事項＝改時間。
+                 color="lamp_color"：依燈號上色（紅逾期、黃今天、綠之後、灰已完成），色碼由模型給；
+                 js_class：右側欄最上面加「期限待辦」表與圖例（static/src/calendar） -->
+            <calendar string="行事曆" date_start="start" date_stop="stop" all_day="allday" js_class="office_calendar"
+                      color="lamp_color" mode="month" quick_create="0" event_open_popup="1">
                 <field name="event_type"/>
                 <field name="responsible_user_id" filters="1" avatar_field="avatar_128"/>
+                <field name="lamp_color"/>
                 <field name="location"/>
                 <field name="project_id"/>
                 <field name="state"/>
