@@ -181,11 +181,16 @@ class TestCompletionPackage(TransactionCase):
             wizard.action_build()
         self.assertIn('沒有任何可以打包的資料', str(caught.exception))
         self.assertEqual((wizard.state, wizard.result_file), ('draft', False))
-        with self.assertRaises(UserError):
+        # 07 以後的類別也全不勾（新增的勾選預設是勾的）→ 「請至少勾選」
+        flags = ('include_test_forms', 'include_defect_records', 'include_review_forms', 'include_progress',
+                 'include_acceptance', 'include_slips', 'include_estimate_details', 'include_contract_forms',
+                 'include_record_attachments', 'include_office_docs')
+        with self.assertRaises(UserError) as caught:
             self.Wizard.create({
                 'project_id': self.project.id, 'include_daily_logs': False, 'include_estimates': False,
                 'include_control_tables': False, 'include_inspection_forms': False, 'include_documents': False,
-                'include_photos': False}).action_build()
+                'include_photos': False, **{flag: False for flag in flags}}).action_build()
+        self.assertIn('至少勾選', str(caught.exception))
 
     # ── 上限與部分失敗 ──────────────────────────────────────────────────
     @freeze_time(FROZEN_NOW)

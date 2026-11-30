@@ -11,6 +11,17 @@
     04_自主檢查表/            每張檢查紀錄一個檔
     05_文件/<分類>/           已上傳的工程文件
     06_照片/<年-月>/          工程照片
+    07_檢試驗/<附表11|材料試驗報告>/   每筆檢(試)驗紀錄各一份
+    08_缺失改善處理紀錄/      矯正與預防處理紀錄（每筆一頁含照片）
+    09_送審/                  材料設備申請及審查紀錄表（附表7）
+    10_進度/                  工程預定進度表、每份進度報告
+    11_驗收/                  驗收紀錄
+    12_通報單/                每張通報單一份
+    13_估驗明細與照片/        每期已核定估驗的估驗詳細表、估驗照片
+    14_契約附表/              新北市政府工程契約附表（只帶表頭）
+    15_單據附件/<檢試驗|送審>/  檢試驗、送審單據自己的附件檔
+    16_公文附件/<收文|發文>/   公文的附件（有裝 construction_office 才收）
+    未收錄說明.txt            沒收進來的類別與原因（沒有就不產）
 
 缺漏清單不是「沒有資料」的意思，是「照理該有、這包裡沒有」的東西：工作天沒有日誌、日誌或估驗還沒完成、
 估驗期別跳號、檢查紀錄沒有照片、應交文件還沒上傳、某份管制表產生失敗。
@@ -18,7 +29,9 @@
 原則：
 * 以操作者自己的權限讀（不 sudo）；套印沿用批次下載精靈的樣板選擇（專案專屬 > 公司 > 系統預設）。
 * 一份表單產生失敗不讓整包失敗：記進缺漏清單，其他照包。
-* 空工程不給空的 zip：明講沒有可以打包的資料。
+* 空工程不給空的 zip：明講沒有可以打包的資料（只有空白表頭的契約附表、預定進度表不算資料）。
+* 07 以後的類別各一個勾選；模組沒裝就略過（用「模型在不在」判斷，不新增模組相依）；讀不到的類別、
+  單一匯出失敗的項目，都寫進「未收錄說明.txt」，其他照包，不靜默少檔。
 * 大小與份數有上限（具名常數），超過就停下來說明怎麼分批，不默默截斷。
 """
 import base64
@@ -32,12 +45,14 @@ from openpyxl import Workbook
 from openpyxl.styles import Font
 
 from odoo import api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 
 from odoo.addons.construction_supervision_base.utils.local_date import local_today
 from odoo.addons.construction_template.utils import record_filter, template_render
 
-from .batch_download_wizard import DAILY_LOG_DOWNLOADABLE_STATES, ESTIMATE_DOWNLOADABLE_STATES
+from .batch_download_wizard import (
+    DAILY_LOG_DOWNLOADABLE_STATES, ESTIMATE_DOWNLOADABLE_STATES, RECORD_SOURCES,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -55,6 +70,17 @@ FOLDER_CONTROL = '03_管制表'
 FOLDER_INSPECTION = '04_自主檢查表'
 FOLDER_DOCUMENT = '05_文件'
 FOLDER_PHOTO = '06_照片'
+FOLDER_TEST = '07_檢試驗'
+FOLDER_DEFECT = '08_缺失改善處理紀錄'
+FOLDER_REVIEW = '09_送審'
+FOLDER_PROGRESS = '10_進度'
+FOLDER_ACCEPTANCE = '11_驗收'
+FOLDER_SLIP = '12_通報單'
+FOLDER_ESTIMATE_DETAIL = '13_估驗明細與照片'
+FOLDER_CONTRACT_FORM = '14_契約附表'
+FOLDER_RECORD_ATTACHMENT = '15_單據附件'
+FOLDER_OFFICE = '16_公文附件'
+UNLISTED_NAME = '未收錄說明.txt'
 UNSAFE_NAME = re.compile(r'[\\/:*?"<>|\r\n\t]+')
 
 # 全案彙總的管制表：(說法, 樣板類型, 傳給對照表的 context, 來源模型〔依工程類型〕, 來源的額外條件)
@@ -75,6 +101,65 @@ CONTROL_TABLES = (
 )
 PROJECT_TYPE_RESERVATION = 'reservation'
 
+# 每筆單據各印一份的類別：key → 勾選欄位、來源模型、日期欄位、額外條件、(子資料夾說法, 樣板類型)、資料夾。
+# 樣板套印一律走 template_render.render（與各單據表單上的匯出按鈕同一條路），這裡只決定「哪些單據、印哪幾種」。
+RECORD_FORMS = {
+    'test': {
+        'flag': 'include_test_forms', 'label': '檢試驗', 'model': 'supervision.test.record',
+        'date_field': 'in_site_date', 'domain': [], 'folder': FOLDER_TEST,
+        'forms': (('附表11', 'material_inspection_record'), ('材料試驗報告', 'material_test')),
+    },
+    'review': {
+        'flag': 'include_review_forms', 'label': '送審', 'model': 'supervision.review.application',
+        'date_field': 'review_date', 'domain': [], 'folder': FOLDER_REVIEW,
+        'forms': (('附表7', 'material_review_record'),),
+    },
+    'progress': {
+        'flag': 'include_progress', 'label': '進度報告', 'model': 'general.progress.report',
+        'date_field': 'report_date', 'domain': [], 'folder': FOLDER_PROGRESS,
+        'forms': (('進度報告', 'progress_report'),),
+    },
+    'acceptance': {
+        'flag': 'include_acceptance', 'label': '驗收', 'model': 'acceptance.final',
+        'date_field': 'acceptance_date', 'domain': [], 'folder': FOLDER_ACCEPTANCE,
+        'forms': (('驗收紀錄', 'acceptance_report'),),
+    },
+    'slip': {
+        'flag': 'include_slips', 'label': '通報單', 'model': 'reservation.notification.slip',
+        'date_field': 'survey_date', 'domain': [('state', 'in', RECORD_SOURCES['notification_slip']['states'])],
+        'folder': FOLDER_SLIP, 'forms': (('通報單', 'notification_slip'),),
+    },
+    'estimate': {
+        'flag': 'include_estimate_details', 'label': '估驗明細與照片', 'model': 'payment.estimate',
+        'date_field': 'estimate_date', 'domain': [('state', 'in', ESTIMATE_DOWNLOADABLE_STATES)],
+        'folder': FOLDER_ESTIMATE_DETAIL,
+        'forms': (('估驗詳細表', 'invoice_detail'), ('估驗照片', 'invoice_photo')),
+    },
+}
+RECORD_FORMS_BY_FOLDER = {spec['folder']: spec['forms'] for spec in RECORD_FORMS.values()}
+# 每一類需要哪些模型在這個站上（任一個不在＝這類略過）；「單據附件」「缺失」另有判斷
+CATEGORY_MODELS = {
+    'test': ('supervision.test.record',),
+    'defect': ('general.defect.improvement',),
+    'review': ('supervision.review.application',),
+    'progress': ('general.progress.report',),
+    'acceptance': ('acceptance.final',),
+    'slip': ('reservation.notification.slip',),
+    'estimate': ('payment.estimate',),
+    'contract': ('project.project',),
+    'attachments': ('supervision.test.record', 'supervision.review.application'),
+    'office': ('construction.official.doc',),
+}
+# 單據自己的附件：(資料夾名, 模型, 日期欄位)
+ATTACHMENT_SOURCES = (
+    ('檢試驗', 'supervision.test.record', 'in_site_date'),
+    ('送審', 'supervision.review.application', 'review_date'),
+    ('送審計畫', 'supervision.plan.control', 'first_submit_date'),
+)
+OFFICE_MODEL = 'construction.official.doc'
+CONTRACT_FORM_FIELD = 'contract_form_variant'
+FORM_LABEL_PROGRESS_SCHEDULE = '工程預定進度表'
+
 
 def safe_name(name, fallback='未命名'):
     """檔名／資料夾名裡不能有的字換成底線（Windows 解壓縮會失敗）。"""
@@ -88,16 +173,19 @@ class CompletionPackage:
     def __init__(self):
         self.entries = []           # {'folder', 'filename', 'content', 'source'}
         self.missing = []           # {'kind', 'item', 'note'}
+        self.unlisted = []          # (類別, 項目, 原因)：寫進「未收錄說明.txt」
         self.size = 0
         self._names = set()
 
-    def add(self, folder, filename, content, source):
+    def add(self, folder, filename, content, source, blank=False):
+        """blank＝只有空白表頭的表單（契約附表、預定進度表）：不算「有資料可以打包」。"""
         filename = safe_name(filename)
-        path, count = '%s/%s' % (folder, filename), 1
+        prefix = '%s/' % folder if folder else ''
+        path, count = prefix + filename, 1
         while path in self._names:              # 同名檔案加序號，避免互相覆蓋
             count += 1
             stem, dot, ext = filename.rpartition('.')
-            path = '%s/%s' % (folder, '%s_%s%s%s' % (stem, count, dot, ext) if dot else '%s_%s' % (filename, count))
+            path = prefix + ('%s_%s%s%s' % (stem, count, dot, ext) if dot else '%s_%s' % (filename, count))
         self._names.add(path)
         self.size += len(content)
         if self.size > MAX_PACKAGE_BYTES:
@@ -105,10 +193,18 @@ class CompletionPackage:
                 '這一包超過 %d MB 的上限（加到「%s」時超過）。請取消勾選「照片」另外打包，或設定日期區間分批。'
                 % (MAX_PACKAGE_BYTES / BYTES_PER_MB, path))
         self.entries.append({'path': path, 'folder': folder, 'filename': path.split('/')[-1], 'content': content,
-                             'source': source})
+                             'source': source, 'blank': blank})
 
     def miss(self, kind, item, note):
         self.missing.append({'kind': kind, 'item': item, 'note': note})
+
+    def skip(self, kind, item, note):
+        """沒收進來的東西：同時記在缺漏清單（xlsx）與「未收錄說明.txt」。"""
+        self.unlisted.append((kind, item, note))
+        self.miss(kind, item, note)
+
+    def has_data(self):
+        return any(not entry['blank'] for entry in self.entries)
 
 
 class CompletionPackageWizard(models.TransientModel):
@@ -128,11 +224,39 @@ class CompletionPackageWizard(models.TransientModel):
     include_inspection_forms = fields.Boolean(string='自主檢查表（每張一份）', default=True)
     include_documents = fields.Boolean(string='工程文件', default=True)
     include_photos = fields.Boolean(string='照片', default=True, help='照片通常最大；超過上限時先取消這一項另外打包')
+    include_test_forms = fields.Boolean(
+        string='檢試驗（附表11、材料試驗報告）', default=True, help='每筆檢(試)驗紀錄各印附表11與材料試驗報告')
+    include_defect_records = fields.Boolean(
+        string='缺失改善處理紀錄', default=True, help='矯正與預防處理紀錄，每筆缺失一頁、含照片')
+    include_review_forms = fields.Boolean(
+        string='送審（附表7）', default=True, help='每筆材料設備送審的申請及審查紀錄表')
+    include_progress = fields.Boolean(string='進度（預定進度表、進度報告）', default=True)
+    include_acceptance = fields.Boolean(string='驗收', default=True)
+    include_slips = fields.Boolean(string='通報單', default=True, help='不含退單')
+    include_estimate_details = fields.Boolean(
+        string='估驗明細與照片', default=True, help='每期已核定估驗的估驗詳細表與估驗照片；照片多時檔案會比較大')
+    include_contract_forms = fields.Boolean(
+        string='契約附表', default=True, help='新北市政府工程契約附表，只帶表頭，其餘現場手填；不算「有資料」')
+    include_record_attachments = fields.Boolean(
+        string='單據附件（檢試驗、送審）', default=True, help='檢試驗、送審單據上傳的附件檔（檢驗報告、送審文件）')
+    include_office_docs = fields.Boolean(
+        string='公文附件', default=True, help='這個工程的公文附件；沒有安裝公文模組的站略過')
+    unavailable_keys = fields.Char(
+        string='這個站沒有的類別', compute='_compute_unavailable_keys',
+        help='模型不在這個站上的類別代碼（逗號分隔）；畫面上那幾個勾選不可勾，打包時略過')
     result_file = fields.Binary(string='檔案', readonly=True, attachment=True)
     result_filename = fields.Char(string='檔名', readonly=True)
     file_count = fields.Integer(string='檔案數', readonly=True)
     missing_count = fields.Integer(string='缺漏項目數', readonly=True)
     result_note = fields.Text(string='說明', readonly=True)
+
+    def _installed(self, key):
+        """這一類需要的模型都在這個站上嗎（用模型在不在判斷，不加模組相依）。"""
+        return all(model in self.env for model in CATEGORY_MODELS[key])
+
+    def _compute_unavailable_keys(self):
+        for wizard in self:
+            wizard.unavailable_keys = ','.join(key for key in CATEGORY_MODELS if not wizard._installed(key))
 
     @api.constrains('date_from', 'date_to')
     def _check_dates(self):
@@ -154,6 +278,13 @@ class CompletionPackageWizard(models.TransientModel):
         if date_to:
             domain.append((date_field, '<=', date_to))
         return domain
+
+    def _date_or_undated_domain(self, date_field):
+        """07 以後的類別用：有選日期區間時，日期欄位沒填的單據也收（它沒有日期，不能憑空判它在區間外而漏掉）。"""
+        in_range = self._date_domain(date_field)
+        if not in_range:
+            return []
+        return ['|', (date_field, '=', False)] + (['&'] + in_range if len(in_range) > 1 else in_range)
 
     def _project_ctx(self, **extra):
         """給對照表的 context：日期區間（彙總表依它篩來源記錄）＋個別表的參數。"""
@@ -315,6 +446,167 @@ class CompletionPackageWizard(models.TransientModel):
             package.add(folder, '%s.%s' % (stem, extension), attachment.raw or b'',
                         '照片 %s%s' % (fields.Date.to_string(day) if day else '', ' ' + photo.name if photo.name else ''))
 
+
+    # ── 07 以後的類別（2.13.0）────────────────────────────────────────────
+    @staticmethod
+    def _reason(exc):
+        """例外的說法：讀不到（AccessError）與一般失敗分開講。"""
+        text = exc.args[0] if exc.args and isinstance(exc.args[0], str) else exc.__class__.__name__
+        return '讀不到：%s' % text if isinstance(exc, AccessError) else '產生失敗：%s' % text
+
+    def _search_own(self, package, label, model, extra_domain, date_field, order):
+        """以操作者自己的權限搜尋這個工程的單據；範圍規則擋掉的筆數（sudo 只數數量）寫進說明，不靜默少檔。"""
+        domain = [('project_id', '=', self.project_id.id)] + list(extra_domain)
+        if date_field:
+            domain += self._date_or_undated_domain(date_field)
+        records = self.env[model].search(domain, order=order)
+        hidden = self.env[model].sudo().search_count(domain) - len(records)
+        if hidden > 0:
+            package.skip(label, '（%s 筆）' % hidden, '依你的權限讀不到，未收錄（共 %s 筆）' % (len(records) + hidden))
+        return records
+
+    def _render_forms(self, package, label, folder, records, form_label, template_type, name_of):
+        """每筆單據各套印一份：一份失敗記進說明、其他照包。"""
+        if not records:
+            return
+        try:
+            template = self._template(template_type)
+        except (UserError, AccessError) as exc:
+            package.skip(label, form_label, self._reason(exc))
+            return
+        target = '%s/%s' % (folder, form_label) if len(RECORD_FORMS_BY_FOLDER.get(folder, ())) > 1 else folder
+        for record in records:
+            try:
+                with self.env.cr.savepoint():       # 單一匯出出事不能毒化整個交易
+                    content, filename = template_render.render(template, record)
+            except Exception as exc:                # noqa: BLE001 一份失敗不拖垮整包，原因寫進說明
+                _logger.warning('竣工打包：%s 套印失敗（%s#%s）', template_type, record._name, record.id, exc_info=True)
+                package.skip(label, '%s：%s' % (form_label, name_of(record)), self._reason(exc))
+                continue
+            # 檔名＝表單名＋單據名：同一類有很多筆時看檔名就分得出是哪一筆（render 給的檔名只有工程名，全部一樣）
+            extension = filename.rpartition('.')[2]
+            package.add(target, '%s_%s.%s' % (form_label, name_of(record), extension), content,
+                        '%s：%s' % (form_label, name_of(record)))
+
+    def _collect_record_forms(self, package, key):
+        spec = RECORD_FORMS[key]
+        records = self._search_own(package, spec['label'], spec['model'], spec['domain'], spec['date_field'], 'id')
+        for form_label, template_type in spec['forms']:
+            self._render_forms(package, spec['label'], spec['folder'], records, form_label, template_type,
+                               lambda record: record.display_name or str(record.id))
+
+    def _collect_progress(self, package):
+        self._collect_record_forms(package, 'progress')
+        try:                                        # 預定進度表只帶表頭、不篩日期（與批次下載同）
+            content, filename = template_render.render(self._template('progress_schedule'), self.project_id)
+        except Exception as exc:                    # noqa: BLE001
+            package.skip('進度', FORM_LABEL_PROGRESS_SCHEDULE, self._reason(exc))
+            return
+        package.add(FOLDER_PROGRESS, filename, content, FORM_LABEL_PROGRESS_SCHEDULE, blank=True)
+
+    def _collect_defect_records(self, package):
+        model = 'reservation.defect.improvement' if self.project_id.project_type == PROJECT_TYPE_RESERVATION \
+            else 'general.defect.improvement'
+        if model not in self.env:
+            package.skip('缺失改善', '處理紀錄', '這個站沒有安裝 %s，略過' % model)
+            return
+        domain = [('project_id', '=', self.project_id.id)] + self._date_domain('found_date')
+        if not self.env[model].search_count(domain):
+            return                                  # 沒有缺失：不產空白表
+        try:
+            with self.env.cr.savepoint():
+                project = self.project_id.with_context(**self._project_ctx())
+                content, filename = template_render.render(self._template('defect_improvement'), project)
+        except Exception as exc:                    # noqa: BLE001
+            package.skip('缺失改善', '處理紀錄', self._reason(exc))
+            return
+        package.add(FOLDER_DEFECT, filename, content, '矯正與預防處理紀錄')
+
+    def _collect_contract_forms(self, package):
+        variants = [key for key, _label in self.env['batch.download.wizard']._fields[CONTRACT_FORM_FIELD].selection]
+        labels = dict(self.env['document.template']._fields['template_type'].selection)
+        for template_type in variants:
+            label = labels.get(template_type, template_type)
+            try:                                    # 契約附表只帶表頭、不篩日期
+                with self.env.cr.savepoint():
+                    content, filename = template_render.render(self._template(template_type), self.project_id)
+            except Exception as exc:                # noqa: BLE001
+                package.skip('契約附表', label, self._reason(exc))
+                continue
+            package.add(FOLDER_CONTRACT_FORM, filename, content, label, blank=True)
+
+    def _add_attachments(self, package, folder, records, name_of, source):
+        """records 上的附件逐一收進 folder；讀不到的附件（範圍外或沒有權限）寫進說明。"""
+        for record in records:
+            attachments = record.attachment_ids
+            hidden = len(record.sudo().attachment_ids) - len(attachments)     # sudo 只數數量
+            if hidden > 0:
+                package.skip(source, name_of(record), '有 %s 個附件依你的權限讀不到，未收錄' % hidden)
+            for attachment in attachments:
+                try:
+                    content = attachment.raw or b''
+                    name = attachment.name
+                except AccessError as exc:
+                    package.skip(source, name_of(record), self._reason(exc))
+                    continue
+                package.add('%s/%s' % (folder, safe_name(name_of(record))), name or 'attachment', content,
+                            '%s附件：%s' % (source, name_of(record)))
+
+    def _collect_record_attachments(self, package):
+        for label, model, date_field in ATTACHMENT_SOURCES:
+            if model not in self.env:
+                continue
+            records = self._search_own(package, label + '附件', model, [], date_field, 'id')
+            self._add_attachments(package, '%s/%s' % (FOLDER_RECORD_ATTACHMENT, label), records,
+                                  lambda record: record.display_name or str(record.id), label)
+
+    def _collect_office_docs(self, package):
+        docs = self._search_own(package, '公文附件', OFFICE_MODEL, [], 'doc_date', 'doc_date, id')
+        directions = dict(self.env[OFFICE_MODEL]._fields['direction'].selection)
+        for doc in docs:
+            self._add_attachments(
+                package, '%s/%s' % (FOLDER_OFFICE, directions.get(doc.direction, '公文')), doc,
+                lambda record: '%s_%s' % (record.register_no or record.id, record.subject or ''), '公文')
+
+    # 07 以後各類的執行順序：(代碼, 勾選欄位, 說法, 收集方法名)
+    EXTRA_CATEGORIES = (
+        ('test', 'include_test_forms', '檢試驗', lambda self, package: self._collect_record_forms(package, 'test')),
+        ('defect', 'include_defect_records', '缺失改善處理紀錄', lambda self, package: self._collect_defect_records(package)),
+        ('review', 'include_review_forms', '送審', lambda self, package: self._collect_record_forms(package, 'review')),
+        ('progress', 'include_progress', '進度', lambda self, package: self._collect_progress(package)),
+        ('acceptance', 'include_acceptance', '驗收', lambda self, package: self._collect_record_forms(package, 'acceptance')),
+        ('slip', 'include_slips', '通報單', lambda self, package: self._collect_record_forms(package, 'slip')),
+        ('estimate', 'include_estimate_details', '估驗明細與照片', lambda self, package: self._collect_record_forms(package, 'estimate')),
+        ('contract', 'include_contract_forms', '契約附表', lambda self, package: self._collect_contract_forms(package)),
+        ('attachments', 'include_record_attachments', '單據附件', lambda self, package: self._collect_record_attachments(package)),
+        ('office', 'include_office_docs', '公文附件', lambda self, package: self._collect_office_docs(package)),
+    )
+
+    def _run_extra(self, package, key, label, collector):
+        """一類一類跑：模組沒裝、沒有讀取權限就記進說明略過；不報錯、不影響其他類。"""
+        missing_models = [model for model in CATEGORY_MODELS[key] if model not in self.env]
+        if not self._installed(key):
+            package.unlisted.append((label, '（整類）', '這個站沒有安裝對應模組（%s），略過' % '、'.join(missing_models)))
+            return
+        unreadable = [model for model in CATEGORY_MODELS[key] if not self.env[model].has_access('read')]
+        if unreadable:
+            package.skip(label, '（整類）', '你的帳號沒有讀取權限（%s），未收錄' % '、'.join(unreadable))
+            return
+        try:
+            collector(self, package)
+        except AccessError as exc:
+            package.skip(label, '（整類）', self._reason(exc))
+
+    def _extra_flags(self):
+        return [self[flag] for _key, flag, _label, _collector in self.EXTRA_CATEGORIES]
+
+    def _unlisted_text(self, package, generated_at):
+        lines = ['竣工打包「未收錄說明」', '工程：%s' % self.project_id.display_name, '產生時間：%s' % generated_at, '',
+                 '下列項目沒有收進這包（原因在每行後面）；其他檔案照常打包。', '']
+        for kind, item, note in package.unlisted:
+            lines.append('[%s] %s：%s' % (kind, item, note))
+        return '\n'.join(lines) + '\n'
+
     # ── 份數上限、清冊 ────────────────────────────────────────────────────
     def _check_form_limit(self):
         """套印的份數先數過：超過上限就不開始（每一份都要開樣板填資料，幾百份會跑很久）。"""
@@ -330,6 +622,12 @@ class CompletionPackageWizard(models.TransientModel):
         if self.include_inspection_forms:
             counts['自主檢查表'] = self.env[self._inspection_model()].search_count(
                 [('project_id', '=', pid), ('state', '!=', 'draft')] + self._date_domain('inspection_date'))
+        for key, spec in RECORD_FORMS.items():
+            if self[spec['flag']] and self._installed(key) and self.env[spec['model']].has_access('read'):
+                extra = self.env[spec['model']].search_count(
+                    [('project_id', '=', pid)] + spec['domain'] + self._date_or_undated_domain(spec['date_field']))
+                if extra:
+                    counts[spec['label']] = extra * len(spec['forms'])
         total = sum(counts.values())
         if total > MAX_FORMS:
             detail = '、'.join('%s %s 份' % (label, count) for label, count in counts.items())
@@ -388,19 +686,26 @@ class CompletionPackageWizard(models.TransientModel):
                 (self.include_photos, self._collect_photos)):
             if included:
                 collector(package)
+        for key, flag, label, collector in self.EXTRA_CATEGORIES:
+            if self[flag]:
+                self._run_extra(package, key, label, collector)
         return package
 
     def action_build(self):
         self.ensure_one()
         if not any((self.include_daily_logs, self.include_estimates, self.include_control_tables,
-                    self.include_inspection_forms, self.include_documents, self.include_photos)):
+                    self.include_inspection_forms, self.include_documents, self.include_photos,
+                    *self._extra_flags())):
             raise UserError('請至少勾選一類要打包的資料。')
         package = self._collect()
-        if not package.entries:
+        if not package.has_data():
+            reasons = ''.join('\n・[%s] %s：%s' % item for item in package.unlisted)
             raise UserError(
-                '「%s」在所選的範圍內沒有任何可以打包的資料（沒有已完成的日誌、已核定的估驗、檢查紀錄、文件或照片），'
-                '所以沒有產生檔案。' % self.project_id.display_name)
+                '「%s」在所選的範圍內沒有任何可以打包的資料（沒有已完成的日誌、已核定的估驗、檢查紀錄、文件、照片或其他勾選的單據），'
+                '所以沒有產生檔案。%s' % (self.project_id.display_name, ('\n沒收進來的原因：' + reasons) if reasons else ''))
         generated_at = fields.Datetime.to_string(fields.Datetime.context_timestamp(self, fields.Datetime.now()))
+        if package.unlisted:
+            package.add('', UNLISTED_NAME, self._unlisted_text(package, generated_at).encode('utf-8'), '未收錄說明')
         manifest = self._build_manifest(package, generated_at)
         output = io.BytesIO()
         with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
@@ -418,6 +723,9 @@ class CompletionPackageWizard(models.TransientModel):
                 len(package.missing), '、'.join('%s %s' % item for item in kinds.items()), MANIFEST_NAME)
         else:
             note += '\n沒有發現缺漏。'
+        if package.unlisted:
+            note += '\n有 %s 項沒收進來（類別沒裝、讀不到或匯出失敗），原因在壓縮檔裡的「%s」。' % (
+                len(package.unlisted), UNLISTED_NAME)
         self.write({
             'state': 'done',
             'result_file': base64.b64encode(output.getvalue()),

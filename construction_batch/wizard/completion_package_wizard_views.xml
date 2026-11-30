@@ -23,9 +23,30 @@
                         <field name="include_photos"/>
                     </group>
                 </group>
+                <group invisible="state != 'draft'">
+                    <group string="各模組的表單與附件">
+                        <field name="unavailable_keys" invisible="1"/>
+                        <field name="include_test_forms" readonly="'test' in unavailable_keys"/>
+                        <field name="include_defect_records" readonly="'defect' in unavailable_keys"/>
+                        <field name="include_review_forms" readonly="'review' in unavailable_keys"/>
+                        <field name="include_progress" readonly="'progress' in unavailable_keys"/>
+                        <field name="include_acceptance" readonly="'acceptance' in unavailable_keys"/>
+                    </group>
+                    <group string=" ">
+                        <field name="include_slips" readonly="'slip' in unavailable_keys"/>
+                        <field name="include_estimate_details" readonly="'estimate' in unavailable_keys"/>
+                        <field name="include_contract_forms" readonly="'contract' in unavailable_keys"/>
+                        <field name="include_record_attachments" readonly="'attachments' in unavailable_keys"/>
+                        <field name="include_office_docs" readonly="'office' in unavailable_keys"/>
+                    </group>
+                </group>
+                <div class="alert alert-warning" role="status" invisible="state != 'draft' or not unavailable_keys">
+                    這個站沒有安裝部分模組，對應的勾選不可勾，打包時略過。
+                </div>
                 <div class="alert alert-info" role="status" invisible="state != 'draft'">
                     會產生一個壓縮檔：各類表單依資料夾分開，另附一份<strong>清冊</strong>（每個檔一列）與<strong>缺漏清單</strong>
                     （工作天沒有日誌、還沒完成的日誌或估驗、估驗期別跳號、沒有照片的檢查紀錄、還沒上傳的應交文件）。
+                    依你的權限讀不到的類別、匯出失敗的項目，會寫在壓縮檔裡的<strong>未收錄說明.txt</strong>。
                     日期留空＝整個工程。資料很多時要等一下；超過上限會停下來說明怎麼分批，不會只包一半。
                 </div>
 
