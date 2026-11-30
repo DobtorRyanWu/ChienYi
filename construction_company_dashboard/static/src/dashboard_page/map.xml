@@ -74,9 +74,8 @@
                                     </t>
                                 </div>
                                 <div class="o_dash_st">
-                                    <span>今日日誌 <span t-if="row.log.ok" class="o_dash_pill" t-att-class="'o_dash_pill_' + row.log.pill" t-esc="row.log.label"/><span t-else="" class="o_dash_bad" t-esc="row.log.message"/></span>
+                                    <span>今日出工 <t t-if="row.log.ok"><b t-if="row.log.state === 'filled' and row.headcount.ok" class="o_dash_ink"><t t-esc="formatQty(row.headcount.count)"/> 人</b><span t-elif="row.log.state === 'filled'" class="o_dash_bad" t-esc="row.headcount.message"/><span t-else="" class="o_dash_pill" t-att-class="'o_dash_pill_' + row.log.pill" t-esc="row.log.label"/></t><span t-else="" class="o_dash_bad" t-esc="row.log.message"/></span>
                                     <span>待改缺失 <b t-if="row.defects.ok" class="o_dash_ink"><t t-esc="row.defects.open"/></b><span t-else="" class="o_dash_bad" t-esc="row.defects.message"/><t t-if="row.defects.ok">（逾期 <t t-esc="row.defects.overdue"/>）</t></span>
-                                    <span>檢驗待補 <b t-if="row.tests.ok" class="o_dash_ink" t-esc="row.tests.count"/><span t-else="" class="o_dash_bad" t-esc="row.tests.message"/></span>
                                 </div>
                                 <div t-if="external or canLocate" class="o_dash_mcard_tools">
                                     <span t-if="row.geocoded" class="o_dash_pill o_dash_pill_warn" title="用工程地點文字自動查到的位置，不一定準">自動定位，請確認</span>

@@ -184,7 +184,7 @@ $o-dash-card-label: 12px;                   // 手機卡片版每一格上方的
     .o_dash_tbl_wrap { overflow-x: auto; }
     .o_dash_tbl { padding: 4px 6px 4px; min-width: $o-dash-table-min-width; }
     .o_dash_tr {
-        display: grid; grid-template-columns: 2.3fr 1.9fr 128px 80px 100px 90px 80px 1.4fr; gap: 8px; align-items: center;
+        display: grid; grid-template-columns: 2.3fr 1.9fr 128px 90px 90px 1.6fr; gap: 8px; align-items: center;
         padding: 5px 8px; border-top: 1px solid $o-dash-line;
     }
     .o_dash_tr_head { border-top: 0; color: $o-dash-mute; font-size: 12px; padding-top: 2px; padding-bottom: 3px; }
@@ -221,7 +221,7 @@ $o-dash-card-label: 12px;                   // 手機卡片版每一格上方的
     // 總覽頁的「各工程現況」字放大（單一工程頁、統計圖表、標案地圖共用 .o_dash_page，不跟著變）
     &.o_dash_overview {
         .o_dash_tbl { min-width: $o-dash-overview-table-min-width; }
-        .o_dash_tr { font-size: 14px; grid-template-columns: 2.3fr 1.9fr 128px 90px 110px 100px 86px 1.5fr; padding: 7px 10px; }
+        .o_dash_tr { font-size: 14px; grid-template-columns: 2.3fr 1.9fr 128px 100px 100px 1.8fr; padding: 7px 10px; }
         .o_dash_tr_head { font-size: 13px; padding-top: 4px; padding-bottom: 4px; }
         .o_dash_tr .o_dash_mute { font-size: 13px; }
         .o_dash_pn { font-size: 16px; small { font-size: 13px; } }

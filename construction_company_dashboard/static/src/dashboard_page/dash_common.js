@@ -34,6 +34,7 @@ export const ROW_SPECIFICATION = {
     state: {},
     currency_id: { fields: { symbol: {} } },
     dash_log_today: {},
+    dash_today_headcount: {},
     dash_workday_elapsed: {},
     dash_workday_total: {},
     dash_workday_note: {},
@@ -42,9 +43,9 @@ export const ROW_SPECIFICATION = {
     dash_today_photo_count: {},
     dash_open_defect_count: {},
     dash_overdue_defect_count: {},
-    dash_pending_test_count: {},
     dash_latest_estimate_id: { fields: { display_name: {}, estimate_no: {}, state: {}, subtotal: {} } },
     dash_latest_estimate_over_count: {},
+    dash_estimate_punctual: {},
     dash_estimate_cum_amount: {},
     dash_estimate_month_amount: {},
     dash_progress_planned: {},
@@ -57,11 +58,13 @@ export const ROW_SPECIFICATION = {
 };
 // 要中文標籤的 Selection 欄位：fields_get 一次拿，不在前端寫死（模型改了會跟著變）
 export const SELECTION_FIELDS = {
-    [PROJECT_MODEL]: ["dash_log_today", "dash_workday_state"],
+    [PROJECT_MODEL]: ["dash_log_today", "dash_workday_state", "dash_estimate_punctual"],
     [ESTIMATE_MODEL]: ["state"],
 };
 // pill 顏色：雛型的 ok（綠）／no（紅）／wait（琥珀）／blue／muted
 export const LOG_PILL = { filled: "ok", missing: "no", not_required: "muted", no_calendar: "wait", no_access: "bad", error: "bad" };
+// 估驗準時燈號：綠＝準時、琥珀＝逾期送、紅＝逾期未送、灰＝未到期
+export const PUNCTUAL_PILL = { on_time: "ok", late_sent: "wait", late_unsent: "no", not_due: "muted" };
 export const ESTIMATE_PILL = { draft: "muted", pending_approval: "wait", approved: "ok", archived: "blue" };
 const WORKDAY_BAD_STATES = ["no_calendar", "no_dates", "error"];
 
@@ -181,6 +184,10 @@ export function shapeRow(record, labels) {
             shortLabel: LOG_SHORT_LABEL[logState] || (projectLabels.dash_log_today || {})[logState] || logState,
             pill: LOG_PILL[logState] || "muted",
         },
+        headcount: {
+            ...status("headcount"),
+            count: Number(record.dash_today_headcount) || 0,
+        },
         photos: {
             ...status("photo"),
             count: record.dash_today_photo_count || 0,
@@ -191,12 +198,15 @@ export function shapeRow(record, labels) {
             open: record.dash_open_defect_count || 0,
             overdue: record.dash_overdue_defect_count || 0,
         },
-        tests: {
-            ...status("test"),
-            count: record.dash_pending_test_count || 0,
-        },
         estimate: {
             ...status("estimate"),
+            punctual: record.dash_estimate_punctual
+                ? {
+                      state: record.dash_estimate_punctual,
+                      label: (projectLabels.dash_estimate_punctual || {})[record.dash_estimate_punctual] || record.dash_estimate_punctual,
+                      pill: PUNCTUAL_PILL[record.dash_estimate_punctual] || "muted",
+                  }
+                : null,
             latest: latest
                 ? {
                       id: latest.id,

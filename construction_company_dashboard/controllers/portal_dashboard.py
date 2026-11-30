@@ -15,7 +15,8 @@ from odoo.http import request
 
 from ..models.project_dashboard import (
     KEY_SEPARATOR, KPI_AMOUNT_KEYS, LOG_ERROR, LOG_FILLED, LOG_MISSING, LOG_NO_ACCESS,
-    LOG_NO_CALENDAR, LOG_NOT_REQUIRED, PROJECT_STATE_CONSTRUCTION, STATUS_ERROR, STATUS_MESSAGES, STATUS_NO_ACCESS,
+    LOG_NO_CALENDAR, LOG_NOT_REQUIRED, PROJECT_STATE_CONSTRUCTION, PUNCTUAL_LATE_SENT, PUNCTUAL_LATE_UNSENT,
+    PUNCTUAL_NOT_DUE, PUNCTUAL_ON_TIME, STATUS_ERROR, STATUS_MESSAGES, STATUS_NO_ACCESS,
     STATUS_NOT_APPLICABLE, STATUS_OK, WORKDAY_ERROR, WORKDAY_NO_CALENDAR, WORKDAY_NO_DATES,
 )
 
@@ -23,8 +24,6 @@ _logger = logging.getLogger(__name__)
 
 # 一頁幾張卡片：每張卡片都要算一次指標（監造方 165 張全讀約 7.7 秒，線 B 回報 §6），手機上也不適合一次拉太長
 CARDS_PER_PAGE = 12
-# 縮圖尺寸（走 /construction/img/<att_id>/<w>x<h>?crop=true，與前台首頁照片縮圖同一寫法）
-THUMB_SIZE = 96
 # 狀態篩選
 FILTER_CONSTRUCTION = 'construction'
 FILTER_ALL = 'all'
@@ -34,7 +33,6 @@ TEXT_NO_ACCESS = STATUS_MESSAGES[STATUS_NO_ACCESS]      # 無權限查看
 TEXT_ERROR = STATUS_MESSAGES[STATUS_ERROR]              # 讀取失敗
 TEXT_NO_SCHEDULE = '未建進度表'
 TEXT_NO_ESTIMATE = '尚無估驗'
-TEXT_NO_PHOTO = '今天尚無照片'
 # 今日日誌：狀態 → (文字, 色調)；色調對應 CSS 的 .cy-dash-tone-*
 LOG_TEXTS = {
     LOG_FILLED: ('已填', 'ok'),
@@ -43,6 +41,13 @@ LOG_TEXTS = {
     LOG_NO_CALENDAR: ('缺政府辦公日曆', 'warn'),
     LOG_NO_ACCESS: (TEXT_NO_ACCESS, 'warn'),
     LOG_ERROR: (TEXT_ERROR, 'warn'),
+}
+# 估驗準時燈號：狀態 → (文字, 色調)
+PUNCTUAL_TEXTS = {
+    PUNCTUAL_ON_TIME: ('準時', 'ok'),
+    PUNCTUAL_LATE_SENT: ('逾期送', 'warn'),
+    PUNCTUAL_LATE_UNSENT: ('逾期未送', 'bad'),
+    PUNCTUAL_NOT_DUE: ('未到期', 'muted'),
 }
 TONE_OK, TONE_BAD, TONE_WARN, TONE_MUTED, TONE_NORMAL = 'ok', 'bad', 'warn', 'muted', 'normal'
 
@@ -126,10 +131,9 @@ class ConstructionDashboard(http.Controller):
             'workday': self._workday(project),
             'log': self._log(project, denied, errors),
             'defect': self._counts(project, 'defect', denied, errors),
-            'test': self._counts(project, 'test', denied, errors),
+            'headcount': self._headcount(project, denied, errors),
             'estimate': self._estimate(project, denied, errors, symbol),
             'progress': self._progress(project, denied, errors),
-            'photos': self._photos(project, denied, errors),
         }
 
     @staticmethod
@@ -159,10 +163,20 @@ class ConstructionDashboard(http.Controller):
             return {'text': TEXT_NO_ACCESS, 'ok': False}
         if group in errors:
             return {'text': TEXT_ERROR, 'ok': False}
-        if group == 'defect':
-            return {'ok': True, 'count': project.dash_open_defect_count,
-                    'overdue': project.dash_overdue_defect_count}
-        return {'ok': True, 'count': project.dash_pending_test_count}
+        return {'ok': True, 'count': project.dash_open_defect_count,
+                'overdue': project.dash_overdue_defect_count}
+
+    @staticmethod
+    def _headcount(project, denied, errors):
+        """今日出工：有日誌顯示「N 人」；沒填顯示日誌狀態文字（今日未填等）。"""
+        log = ConstructionDashboard._log(project, denied, errors)
+        if project.dash_log_today != LOG_FILLED or 'log' in denied or 'log' in errors:
+            return {'ok': True, 'text': log['text'], 'tone': log['tone']}
+        if 'headcount' in denied:
+            return {'ok': False, 'text': TEXT_NO_ACCESS, 'tone': TONE_WARN}
+        if 'headcount' in errors:
+            return {'ok': False, 'text': TEXT_ERROR, 'tone': TONE_WARN}
+        return {'ok': True, 'text': f'{project.dash_today_headcount:g} 人', 'tone': TONE_NORMAL}
 
     @staticmethod
     def _estimate(project, denied, errors, symbol):
@@ -173,7 +187,8 @@ class ConstructionDashboard(http.Controller):
         latest = project.dash_latest_estimate_id
         if not latest:
             return {'ok': False, 'text': TEXT_NO_ESTIMATE}
-        return {'ok': True, 'latest': f'第 {latest.estimate_no} 期',
+        lamp = PUNCTUAL_TEXTS.get(project.dash_estimate_punctual)
+        return {'ok': True, 'latest': f'第 {latest.estimate_no} 期', 'lamp': lamp,
                 'cum': _money(project.dash_estimate_cum_amount, symbol),
                 'month': _money(project.dash_estimate_month_amount, symbol)}
 
@@ -190,13 +205,3 @@ class ConstructionDashboard(http.Controller):
                 'actual': f'{project.dash_progress_actual:.1f}%',
                 'variance': f'{variance:+.1f}%', 'behind': variance < 0,
                 'svg': project.dash_progress_svg}
-
-    @staticmethod
-    def _photos(project, denied, errors):
-        if 'photo' in denied:
-            return {'ok': False, 'text': TEXT_NO_ACCESS}
-        if 'photo' in errors:
-            return {'ok': False, 'text': TEXT_ERROR}
-        urls = [f'/construction/img/{photo.attachment_id.id}/{THUMB_SIZE}x{THUMB_SIZE}?crop=true'
-                for photo in project.dash_today_photo_ids if photo.attachment_id]
-        return {'ok': True, 'count': project.dash_today_photo_count, 'urls': urls, 'empty_text': TEXT_NO_PHOTO}

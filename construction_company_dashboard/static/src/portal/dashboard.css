@@ -60,15 +60,6 @@
 .cy-dash .cy-dash-progress-nums { display: flex; justify-content: space-between; gap: 6px; font-size: 0.86rem; }
 .cy-dash .cy-dash-scurve { margin-top: 6px; }
 .cy-dash .cy-dash-scurve svg { display: block; width: 100%; height: 56px; }
-.cy-dash .cy-dash-photos {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  border-top: 1px solid var(--wb-bdr-soft); padding-top: 8px; margin-top: 4px; font-size: 0.8rem;
-}
-.cy-dash .cy-dash-thumb {
-  width: 48px; height: 48px; object-fit: cover;
-  border-radius: var(--wb-radius-sm); background: var(--wb-bg3);
-}
-.cy-dash .cy-dash-photo-count { color: var(--wb-t3); margin-left: auto; }
 .cy-dash .cy-dash-tone-ok { color: var(--wb-green); }
 .cy-dash .cy-dash-tone-bad { color: var(--wb-red); }
 .cy-dash .cy-dash-tone-warn { color: var(--wb-warn); }

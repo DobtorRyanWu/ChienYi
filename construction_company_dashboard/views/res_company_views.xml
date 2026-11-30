@@ -22,4 +22,25 @@
             </xpath>
         </field>
     </record>
+
+    <!-- 公司表單「工程監造」頁：每月估驗送件日（淞源 m1126-01；公司儀表板估驗準時燈號用） -->
+    <record id="view_company_form_dash_estimate_due_day" model="ir.ui.view">
+        <field name="name">res.company.form.dash.estimate.due.day</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="construction_supervision_base.view_company_form_supervision"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='supervision_info']/group[1]" position="after">
+                <group string="估驗送件" name="dash_estimate_due">
+                    <group>
+                        <label for="dash_estimate_due_day"/>
+                        <div class="o_row"><span>每月</span><field name="dash_estimate_due_day" class="oe_inline"/><span>號（含）以前</span></div>
+                    </group>
+                    <div class="text-muted" colspan="2">
+                        公司儀表板「最近一期估驗」的準時燈號用它判斷：這個月送件日以前提出估驗＝準時、之後才提出＝逾期送、
+                        過了送件日還沒提出＝逾期未送。只能設 1 到 28 號。
+                    </div>
+                </group>
+            </xpath>
+        </field>
+    </record>
 </odoo>

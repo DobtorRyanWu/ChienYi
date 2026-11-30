@@ -12,6 +12,7 @@ from . import optional_access
 # 線 B：政府辦公日曆、工程工作天、指標
 from . import official_calendar
 from . import project_workday
+from . import res_company
 from . import project_dashboard
 # 線 C：單一工程頁區塊、看板設定
 from . import progress_dashboard_ext
