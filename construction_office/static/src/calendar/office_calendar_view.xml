@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 月曆側欄：小月曆上面放「期限待辦」表與燈號圖例 -->
+    <t t-name="construction_office.CalendarController" t-inherit="web.CalendarController" t-inherit-mode="primary">
+        <xpath expr="//DatePicker" position="before">
+            <OfficeDeadlinePanel/>
+        </xpath>
+    </t>
+
+    <t t-name="construction_office.DeadlinePanel">
+        <div class="o_office_deadline_panel mb-3">
+            <div class="fw-bolder mb-1">期限待辦</div>
+            <div class="o_office_lamp_legend text-muted mb-2 small">
+                <span class="o_office_lamp o_office_lamp_overdue"/>逾期
+                <span class="o_office_lamp o_office_lamp_today"/>今天
+                <span class="o_office_lamp o_office_lamp_later"/>之後
+                <span class="o_office_lamp o_office_lamp_done"/>已完成
+            </div>
+            <t t-if="state.loaded">
+                <div t-if="state.message" class="text-muted o_office_deadline_empty"><t t-esc="state.message"/></div>
+                <div t-elif="!state.items.length" class="text-muted o_office_deadline_empty">目前沒有有期限的待辦</div>
+                <div t-else="" class="o_office_deadline_list mb-1">
+                    <div t-foreach="state.items" t-as="item" t-key="item.model + '_' + item.res_id"
+                         class="o_office_deadline_row" t-on-click="() => this.openItem(item)">
+                        <div class="o_office_deadline_when">
+                            <span class="o_office_lamp" t-att-class="lampClass(item)"/>
+                            <t t-esc="item.deadline.slice(5).replace('-', '/')"/>
+                            <span class="text-muted">· <t t-esc="daysText(item)"/></span>
+                        </div>
+                        <div class="o_office_deadline_title"><t t-esc="item.title"/></div>
+                        <div class="text-muted small o_office_deadline_meta">
+                            <t t-esc="item.source_label"/><t t-if="item.project_name"> · <t t-esc="item.project_name"/></t>
+                        </div>
+                    </div>
+                </div>
+                <div t-if="state.more" class="text-muted small o_office_deadline_more">還有 <t t-esc="state.more"/> 件</div>
+                <div t-if="state.denied.length" class="text-muted small">沒有權限看：<t t-esc="state.denied.join('、')"/></div>
+            </t>
+        </div>
+    </t>
+
+</templates>
