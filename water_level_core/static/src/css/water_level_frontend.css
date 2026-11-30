@@ -39,6 +39,7 @@
   --wb-wl-low2: #c2701b;
   --wb-wl-low1: #a63a2a;
   --wb-wl-unknown: #6b7280;
+  --wb-wl-nodata: #b6bac4;     /* 回看：那個時段沒有讀值 */
   /* 抽水機啟動／停止水位：與警戒的橘紅系分開，用青綠與灰藍（這是設定值，不是警戒） */
   --wb-wl-pump-start: #0f8f8a;
   --wb-wl-pump-stop: #64748b;
@@ -55,6 +56,7 @@
   --wb-wl-low2: #e08a44;
   --wb-wl-low1: #d9614f;
   --wb-wl-unknown: #9aa0ae;
+  --wb-wl-nodata: #4d5262;
   --wb-wl-pump-start: #3cc4be;
   --wb-wl-pump-stop: #9aa7ba;
 }
@@ -222,70 +224,8 @@
 }
 .wl-site-meta { font-size: 0.7rem; color: var(--wb-t3); }
 
-.wl-tanks {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 10px;
-  margin-bottom: 12px;
-}
-.wl-tank {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px;
-  text-align: left;
-  background: var(--wb-bg2);
-  border: 1px solid var(--wb-bdr-soft);
-  border-radius: var(--wb-radius);
-  box-shadow: var(--wb-shadow);
-  cursor: pointer;
-  min-height: 44px;              /* 觸控目標 */
-}
-.wl-tank.is-active { border-color: var(--wb-brand); box-shadow: var(--wb-shadow-lg); }
-.wl-tank.is-none { cursor: default; opacity: 0.75; }
-
-.wl-tank-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
-.wl-tank-name {
-  font-size: 0.88rem; font-weight: 700; color: var(--wb-t1);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.wl-tank-usage { flex: none; font-size: 0.65rem; color: var(--wb-t3); }
-
-/* 儲水率是這頁的主角：大字、細字重、等寬數字 */
-.wl-tank-rate {
-  font-size: 2rem;
-  font-weight: 300;
-  line-height: 1.1;
-  color: var(--wb-t1);
-  font-variant-numeric: tabular-nums;
-}
-.wl-tank-rate small { font-size: 0.8rem; color: var(--wb-t3); margin-left: 2px; }
-
-.wl-tank-bar {
-  display: block;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--wb-bg3);
-  overflow: hidden;
-}
-.wl-tank-bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--wb-wl-water);
-  transition: width 600ms cubic-bezier(.22,.61,.36,1);
-}
-.wl-tank.is-low .wl-tank-bar-fill { background: var(--wb-wl-low1); }
-.wl-tank.is-low .wl-tank-rate { color: var(--wb-wl-low1); }
-.wl-tank.is-high .wl-tank-bar-fill { background: var(--wb-wl-lv3); }
-.wl-tank.is-offline .wl-tank-bar-fill { background: var(--wb-wl-offline); }
-.wl-tank.is-offline .wl-tank-rate { color: var(--wb-wl-offline); }
-
-.wl-tank-sub { font-size: 0.68rem; color: var(--wb-t3); font-variant-numeric: tabular-nums; }
-.wl-tank-none { font-size: 0.85rem; color: var(--wb-t3); padding: 6px 0; }
-
 @media (prefers-reduced-motion: reduce) {
-  .wl-tank-bar-fill { transition: none; }
+  .wl-ov-bar-fill { transition: none; }
 }
 
 /* ===== 時間範圍 ===== */
@@ -546,7 +486,7 @@
   line-height: 1.5;
 }
 
-.wl-map { height: 260px; border-radius: var(--wb-radius-sm); overflow: hidden; }
+.wl-map { height: 300px; border-radius: var(--wb-radius-sm); overflow: hidden; }
 .wl-map-hint { font-size: 0.7rem; color: var(--wb-t3); margin-top: 6px; }
 
 /* Leaflet 站點標記 */
@@ -567,51 +507,7 @@
 .wl-marker.is-low1 { background: var(--wb-wl-low1); }
 .wl-marker.is-offline { background: var(--wb-wl-offline); }
 .wl-marker.is-active { outline: 3px solid var(--wb-brand); outline-offset: 1px; }
-
-/* ===== 上下游站台列 ===== */
-.wl-stations { display: flex; flex-direction: column; }
-.wl-station {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 10px 6px;
-  background: none;
-  border: none;
-  border-bottom: 1px solid var(--wb-bdr-soft);
-  text-align: left;
-  cursor: pointer;
-  min-height: 44px;             /* 觸控目標 */
-}
-.wl-station:last-child { border-bottom: none; }
-.wl-station.is-active { background: var(--wb-brand-soft); border-radius: var(--wb-radius-sm); }
-.wl-station.is-offline .wl-station-name,
-.wl-station.is-offline .wl-station-value { color: var(--wb-wl-offline); }
-
-.wl-station-flow { position: relative; width: 12px; flex: none; align-self: stretch; }
-.wl-station-dot {
-  position: absolute; top: 50%; left: 3px;
-  width: 7px; height: 7px; margin-top: -3px;
-  border-radius: 50%;
-  background: var(--wb-wl-water);
-}
-.wl-station-line {
-  position: absolute; left: 6px; top: calc(50% + 5px); bottom: -10px;
-  width: 1px;
-  background: var(--wb-bdr);
-}
-.wl-station-body { flex: 1; min-width: 0; }
-.wl-station-name {
-  display: block;
-  font-size: 0.88rem; font-weight: 700; color: var(--wb-t1);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.wl-station-seen { display: block; font-size: 0.7rem; color: var(--wb-t3); }
-.wl-station-value {
-  font-size: 1.05rem; font-weight: 300; color: var(--wb-t1);
-  font-variant-numeric: tabular-nums;
-}
-.wl-station-value small { font-size: 0.7rem; color: var(--wb-t3); }
+.wl-marker.is-wide { width: 56px; height: 22px; border-radius: 11px; font-size: 11px; white-space: nowrap; }
 
 .wl-chip {
   flex: none;
@@ -730,3 +626,307 @@
 .wl-pump.is-fault .wl-pump-dot { background: var(--wb-wl-lv1); }
 .wl-pump.is-fault .wl-pump-state { color: var(--wb-wl-lv1); font-weight: 700; }
 .wl-pump.is-unknown .wl-pump-state { color: var(--wb-t3); }
+
+/* =====================================================================
+ * 總覽（core 3.4.0；工程頁 portal 2.42.0、社區頁 community 4.2.0 共用）
+ * 由上到下：回看橫幅 → 狀況列（兼篩選）→ 總覽表 → 左明細／右地圖 → 逐筆資料。
+ * 手機：總覽表每列折成兩行、地圖排在明細上面；≥1100px：左明細右地圖、地圖黏在畫面上。
+ * 只用 --wb-*；顏色語意沿用上面的 --wb-wl-*，不另外發明。
+ * ===================================================================== */
+:root { --wb-wl-sticky-top: 84px; }   /* 地圖黏住時離頂端多遠：工程頁的頁首列約 64px＋留白 */
+
+/* ----- 狀態色（標記、總覽表的標籤、圖例、儲水率橫條共用一組） ----- */
+.wl-marker.is-nodata, .wl-ov-tag.is-nodata, .wl-legend-swatch.is-nodata { background: var(--wb-wl-nodata); }
+.wl-ov-tag.is-normal, .wl-legend-swatch.is-normal, .wl-ov-bar-fill.is-normal { background: var(--wb-wl-normal); }
+.wl-ov-tag.is-lv3, .wl-legend-swatch.is-lv3, .wl-ov-bar-fill.is-lv3 { background: var(--wb-wl-lv3); }
+.wl-ov-tag.is-lv2, .wl-legend-swatch.is-lv2 { background: var(--wb-wl-lv2); }
+.wl-ov-tag.is-lv1, .wl-legend-swatch.is-lv1 { background: var(--wb-wl-lv1); }
+.wl-ov-tag.is-low3, .wl-legend-swatch.is-low3 { background: var(--wb-wl-low3); }
+.wl-ov-tag.is-low2, .wl-legend-swatch.is-low2 { background: var(--wb-wl-low2); }
+.wl-ov-tag.is-low1, .wl-legend-swatch.is-low1, .wl-ov-bar-fill.is-low1 { background: var(--wb-wl-low1); }
+.wl-ov-tag.is-offline, .wl-legend-swatch.is-offline, .wl-ov-bar-fill.is-offline { background: var(--wb-wl-offline); }
+/* 溫度顯示：正常綠、偏高橘、過熱紅、未回報灰 */
+.wl-marker.is-thermal-normal, .wl-legend-swatch.is-thermal-normal { background: var(--wb-wl-normal); }
+.wl-marker.is-thermal-warm, .wl-legend-swatch.is-thermal-warm { background: var(--wb-wl-lv3); }
+.wl-marker.is-thermal-hot, .wl-legend-swatch.is-thermal-hot { background: var(--wb-wl-lv1); }
+.wl-marker.is-thermal-unknown, .wl-marker.is-thermal-none,
+.wl-legend-swatch.is-thermal-unknown { background: var(--wb-wl-offline); }
+/* 抽水機顯示：運轉綠、待機灰藍、故障紅、未回報灰 */
+.wl-marker.is-pump-running, .wl-legend-swatch.is-pump-running { background: var(--wb-wl-normal); }
+.wl-marker.is-pump-standby, .wl-legend-swatch.is-pump-standby { background: var(--wb-wl-pump-stop); }
+.wl-marker.is-pump-fault, .wl-legend-swatch.is-pump-fault { background: var(--wb-wl-lv1); }
+.wl-marker.is-pump-unknown, .wl-marker.is-pump-none,
+.wl-legend-swatch.is-pump-unknown { background: var(--wb-wl-offline); }
+.wl-marker.is-thermal-none, .wl-marker.is-pump-none { opacity: 0.55; }
+.wl-chip-nodata { background: var(--wb-wl-nodata); }
+.wl-status.is-nodata { background: var(--wb-wl-nodata); }
+
+/* ----- 回看橫幅 ----- */
+.wl-replay-banner {
+  position: sticky;
+  top: var(--wb-wl-sticky-top);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--wb-brand);
+  border-radius: var(--wb-radius-sm);
+  background: var(--wb-brand-soft);
+  color: var(--wb-t1);
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: var(--wb-shadow);
+}
+.wl-replay-banner[hidden] { display: none; }
+.wl-replay-exit {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--wb-radius-sm);
+  background: var(--wb-brand);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ----- 狀況列：每一格都是篩選按鈕 ----- */
+.wl-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));   /* auto-fit：格子少時撐滿整列，不在右邊留空 */
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.wl-summary-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid var(--wb-bdr-soft);
+  border-radius: var(--wb-radius-sm);
+  background: var(--wb-bg2);
+  color: var(--wb-t1);
+  text-align: left;
+  cursor: pointer;
+}
+.wl-summary-item:hover { border-color: var(--wb-bdr); }
+.wl-summary-item.is-active { border-color: var(--wb-brand); box-shadow: inset 0 0 0 1px var(--wb-brand); }
+.wl-summary-item:disabled { opacity: 0.45; cursor: not-allowed; }
+.wl-summary-k { font-size: 0.68rem; color: var(--wb-t3); }
+.wl-summary-v { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wl-summary-item.is-alert .wl-summary-v { color: var(--wb-wl-lv1); }
+.wl-summary-item.is-warn .wl-summary-v { color: var(--wb-wl-lv3); }
+.wl-summary-item.is-off .wl-summary-v { color: var(--wb-wl-offline); }
+
+/* ----- 總覽表 ----- */
+.wl-overview-wrap { overflow-x: auto; }
+.wl-overview { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.wl-overview th {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--wb-bdr);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--wb-t3);
+  text-align: left;
+  white-space: nowrap;
+}
+.wl-overview td {
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--wb-bdr-soft);
+  color: var(--wb-t2);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.wl-overview tr:last-child td { border-bottom: none; }
+/* 溫度、抽水機兩欄：整頁沒有一站有資料就不出現 */
+.wl-overview .wl-ov-c-thermal, .wl-overview .wl-ov-c-pump { display: none; }
+.wl-overview.has-thermal .wl-ov-c-thermal, .wl-overview.has-pumps .wl-ov-c-pump { display: table-cell; }
+.wl-ov-row { cursor: pointer; }
+.wl-ov-row:hover td { background: var(--wb-bg0); }
+.wl-ov-row:focus-visible { outline: 2px solid var(--wb-brand); outline-offset: -2px; }
+/* 異常的列：淡淡的底色＋左邊一條色條，掃一眼就找得到 */
+.wl-ov-row.is-flagged td { background: color-mix(in srgb, var(--wb-wl-lv3) 7%, transparent); }
+.wl-ov-row.is-flagged.is-lv1 td, .wl-ov-row.is-flagged.is-low1 td {
+  background: color-mix(in srgb, var(--wb-wl-lv1) 9%, transparent);
+}
+.wl-ov-row.is-flagged.is-offline td { background: color-mix(in srgb, var(--wb-wl-offline) 10%, transparent); }
+.wl-ov-row.is-active td { background: var(--wb-brand-soft); }
+.wl-ov-row.is-active td:first-child { box-shadow: inset 3px 0 0 var(--wb-brand); }
+.wl-ov-row.is-none { cursor: default; opacity: 0.7; }
+.wl-ov-c-name { white-space: normal; min-width: 9em; }
+.wl-ov-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  margin-right: 8px;
+  padding: 0 5px;
+  border-radius: 11px;
+  background: var(--wb-wl-unknown);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.wl-ov-name { font-weight: 700; color: var(--wb-t1); vertical-align: middle; }
+.wl-ov-sub { display: block; font-size: 0.68rem; color: var(--wb-t3); }
+.wl-ov-c-value { text-align: right; font-weight: 700; color: var(--wb-t1); font-variant-numeric: tabular-nums; }
+.wl-overview th.wl-ov-c-value { text-align: right; }
+.wl-ov-muted { color: var(--wb-t3); }
+.wl-ov-strong { font-weight: 700; color: var(--wb-wl-lv1); }
+.wl-ov-thermal.is-normal { color: var(--wb-wl-normal); }
+.wl-ov-thermal.is-warm { color: var(--wb-wl-lv3); font-weight: 700; }
+.wl-ov-thermal.is-hot { color: var(--wb-wl-lv1); font-weight: 700; }
+.wl-ov-thermal.is-unknown { color: var(--wb-t3); }
+.wl-ov-pump.is-running { color: var(--wb-wl-normal); font-weight: 700; }
+.wl-ov-pump-fault { color: var(--wb-wl-lv1); }
+.wl-ov-c-seen { font-size: 0.72rem; color: var(--wb-t3); }
+/* 社區：儲水率橫條 */
+.wl-ov-c-fill { min-width: 9em; }
+.wl-ov-bar {
+  display: inline-block;
+  width: 72px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 3px;
+  background: var(--wb-bg3);
+  overflow: hidden;
+  vertical-align: middle;
+}
+.wl-ov-bar-fill { display: block; height: 100%; border-radius: 3px; transition: width 600ms ease; }
+.wl-ov-fill-v { font-weight: 700; color: var(--wb-t1); font-variant-numeric: tabular-nums; }
+.wl-ov-c-volume { font-variant-numeric: tabular-nums; }
+.wl-overview-empty { padding: 16px 0 6px; text-align: center; font-size: 0.8rem; color: var(--wb-t3); }
+.wl-overview-empty[hidden] { display: none; }
+
+/* ----- 下半部：左明細、右地圖 ----- */
+.wl-split { display: flex; flex-direction: column; }
+.wl-col-map { order: -1; }        /* 手機：地圖在明細上面 */
+.wl-map-card[hidden] { display: none; }
+.wl-map-modes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.wl-map-mode {
+  flex: 1 1 0;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--wb-bdr);
+  border-radius: var(--wb-radius-sm);
+  background: var(--wb-bg2);
+  color: var(--wb-t2);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.wl-map-mode[hidden] { display: none; }
+.wl-map-mode.is-active { background: var(--wb-brand); border-color: var(--wb-brand); color: #fff; }
+.wl-map-mode:disabled { opacity: 0.4; cursor: not-allowed; }
+.wl-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+  font-size: 0.7rem;
+  color: var(--wb-t2);
+}
+.wl-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.wl-legend-swatch { width: 10px; height: 10px; border-radius: 50%; background: var(--wb-wl-unknown); }
+
+/* 地圖小卡（Leaflet popup） */
+.wl-popup-wrap .leaflet-popup-content-wrapper,
+.wl-popup-wrap .leaflet-popup-tip { background: var(--wb-bg2); color: var(--wb-t1); }
+.wl-popup-wrap .leaflet-popup-content { margin: 10px 14px; }
+.wl-popup { min-width: 180px; font-size: 0.78rem; }
+.wl-popup-name { margin-bottom: 6px; font-size: 0.86rem; font-weight: 700; }
+.wl-popup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 2px 0;
+}
+.wl-popup-k { color: var(--wb-t3); }
+.wl-popup-v { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* 回看 */
+.wl-replay { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--wb-bdr-soft); }
+.wl-replay-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.wl-replay-title { font-size: 0.75rem; font-weight: 700; color: var(--wb-t2); }
+.wl-replay-label { font-size: 0.8rem; color: var(--wb-t3); font-variant-numeric: tabular-nums; }
+.wl-replay.is-active .wl-replay-label { color: var(--wb-brand); font-weight: 700; }
+.wl-replay-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.wl-replay-range { flex: 1; min-width: 0; accent-color: var(--wb-brand); }
+.wl-replay-step {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--wb-bdr);
+  border-radius: var(--wb-radius-sm);
+  background: var(--wb-bg2);
+  color: var(--wb-t2);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+.wl-replay-step:disabled { opacity: 0.35; cursor: not-allowed; }
+.wl-replay-note { margin-top: 4px; font-size: 0.68rem; color: var(--wb-t3); }
+
+/* 逐筆資料的收合鈕 */
+.wl-table-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--wb-t1);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.wl-table-toggle.is-open .wl-custom-caret { transform: rotate(180deg); }
+.wl-table-wrap[hidden] { display: none; }
+
+/* ----- 手機：總覽表每列折成兩行（站名｜水位｜狀態 ／ 距警戒・溫度・抽水機・更新） ----- */
+@media (max-width: 767px) {
+  .wl-overview thead { display: none; }
+  .wl-overview, .wl-overview tbody { display: block; }
+  .wl-overview tr.wl-ov-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 3px;
+    padding: 9px 6px;
+    border-bottom: 1px solid var(--wb-bdr-soft);
+  }
+  .wl-overview tr.wl-ov-row:last-child { border-bottom: none; }
+  .wl-overview td { display: block; padding: 0; border: none; background: none !important; }
+  .wl-overview .wl-ov-c-name { grid-column: 1 / span 2; min-width: 0; }
+  .wl-overview .wl-ov-c-value, .wl-overview .wl-ov-c-fill { grid-column: 3; }
+  .wl-overview .wl-ov-c-state { grid-column: 4; }
+  .wl-overview .wl-ov-c-margin, .wl-overview .wl-ov-c-volume, .wl-overview .wl-ov-c-thermal,
+  .wl-overview .wl-ov-c-pump, .wl-overview .wl-ov-c-seen { font-size: 0.7rem; }
+  .wl-overview.has-thermal .wl-ov-c-thermal, .wl-overview.has-pumps .wl-ov-c-pump { display: block; }
+  .wl-overview .wl-ov-c-fill { min-width: 0; }
+  .wl-ov-bar { width: 48px; }
+  .wl-ov-row.is-flagged { background: color-mix(in srgb, var(--wb-wl-lv3) 7%, transparent); }
+  .wl-ov-row.is-active { background: var(--wb-brand-soft); box-shadow: inset 3px 0 0 var(--wb-brand); }
+  .wl-ov-row.is-active td:first-child { box-shadow: none; }
+}
+
+/* ----- 大螢幕：左明細、右地圖（地圖黏住，往下捲歷程圖時地圖還在） ----- */
+@media (min-width: 1100px) {
+  .wl-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .wl-col-map { order: 0; position: sticky; top: var(--wb-wl-sticky-top); }
+  .wl-map-card .wl-map { height: 440px; }
+  .wl-col-detail .wl-chart-wrap { height: 280px; }
+}

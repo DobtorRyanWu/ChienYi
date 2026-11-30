@@ -76,8 +76,8 @@
 
     <menuitem id="menu_water_level_line_recipient"
               name="LINE 收件人"
-              parent="water_level_core.menu_water_level_root"
+              parent="water_level_core.menu_water_level_config"
               action="action_water_level_line_recipient"
               groups="water_level_core.group_water_level_manager"
-              sequence="96"/>
+              sequence="50"/>
 </odoo>

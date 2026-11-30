@@ -18,6 +18,9 @@ import json
 import logging
 import math
 import secrets
+from datetime import timedelta
+
+import pytz
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
@@ -70,6 +73,26 @@ FRONTEND_THERMAL_STATE = {'normal': 'normal', 'warm': 'warm', 'hot': 'hot', 'cri
 PUMP_REPORT_STATES = ('running', 'standby', 'fault')
 # 一站最多幾台抽水機：設備回報亂掉時不要建出一大堆
 MAX_PUMPS_PER_DEVICE = 8
+
+# === 警戒線（由輕到重）===
+# 等級判定（_level_state_for）與「距下一級警戒」（_alert_margin_for）共用這兩張表，不各寫一份。
+# 高水位：數線上 三級 < 二級 < 一級；低水位：數線上 嚴重缺水 < 低水位警戒 < 低水位注意（約束 _check_alert_levels 保證）。
+HIGH_ALERT_LINES = (('lv3', 'level_3'), ('lv2', 'level_2'), ('lv1', 'level_1'))
+LOW_ALERT_LINES = (('low3', 'low_level_3'), ('low2', 'low_level_2'), ('low1', 'low_level_1'))
+ALERT_LINE_SELECTION = [
+    ('lv3', '三級'), ('lv2', '二級'), ('lv1', '一級'),
+    ('low3', '低水位注意'), ('low2', '低水位警戒'), ('low1', '嚴重缺水'),
+]
+
+# === 總覽「回看」===
+# 時段粒度（會進 SQL 的 date_trunc，必須是白名單，不能吃使用者輸入）
+TIMELINE_BUCKET_HOUR = 'hour'
+TIMELINE_BUCKET_DAY = 'day'
+TIMELINE_BUCKET_STEP = {TIMELINE_BUCKET_HOUR: timedelta(hours=1), TIMELINE_BUCKET_DAY: timedelta(days=1)}
+TIMELINE_LABEL_FORMAT = {TIMELINE_BUCKET_HOUR: '%m/%d %H:00', TIMELINE_BUCKET_DAY: '%m/%d'}
+# 一次最多幾格：前台最長 30 天，以小時算是 720 格；再多就是呼叫端算錯粒度，直接拒絕而不是把瀏覽器塞爆
+TIMELINE_MAX_TICKS = 800
+EPOCH_MS = 1000
 
 
 class WaterLevelDevice(models.Model):
@@ -272,6 +295,23 @@ class WaterLevelDevice(models.Model):
         'water.level.pump', 'device_id', string='抽水機組', groups='base.group_user')
     pump_summary = fields.Char(
         string='抽水機', compute='_compute_pump_summary', compute_sudo=True)
+    # 總覽表、地圖「抽水機」顯示用的台數（前台不能讀 pump_ids，所以在這裡算好）
+    pump_count = fields.Integer(
+        string='抽水機台數', compute='_compute_pump_counts', compute_sudo=True)
+    pump_running_count = fields.Integer(
+        string='運轉中台數', compute='_compute_pump_counts', compute_sudo=True)
+    pump_fault_count = fields.Integer(
+        string='故障台數', compute='_compute_pump_counts', compute_sudo=True)
+
+    # === 總覽：離下一條還沒越過的警戒線多遠（不落地，跟著最新水位與門檻現算）===
+    # 「下一條」＝高水位看上方最近一條、低水位看下方最近一條；高低都要時取近的那條。
+    # 沒設警戒或每一條都已越過時 alert_margin_line 是空的（此時 alert_margin 讀起來是 0，不要拿它判斷）。
+    alert_margin = fields.Float(
+        string='距下一級警戒(m)', digits=(10, 2),
+        compute='_compute_alert_margin', compute_sudo=True)
+    alert_margin_line = fields.Selection(
+        ALERT_LINE_SELECTION, string='下一級警戒',
+        compute='_compute_alert_margin', compute_sudo=True)
 
     # 後台地圖用。leaflet_map view 只吃 Binary 影像當標記，不能用 CSS 上色，
     # 所以顏色要在後端畫成圖（見 water_level_marker.py）。
@@ -316,25 +356,68 @@ class WaterLevelDevice(models.Model):
 
         高水位與低水位分開判斷，由 alert_direction 決定要看哪一邊。
         門檻順序由 constrains 保證（低三級 ≤ 高三級），所以兩邊不會同時成立。
+        判定本身在 _level_state_for（總覽「回看」每一格也用它）。
         """
         for device in self:
-            value = device.last_value
-            state = 'normal'
-            if device.alert_direction in ('high', 'both'):
-                if device.level_1 and value >= device.level_1:
-                    state = 'lv1'
-                elif device.level_2 and value >= device.level_2:
-                    state = 'lv2'
-                elif device.level_3 and value >= device.level_3:
-                    state = 'lv3'
-            if state == 'normal' and device.alert_direction in ('low', 'both'):
-                if device.low_level_1 and value <= device.low_level_1:
-                    state = 'low1'
-                elif device.low_level_2 and value <= device.low_level_2:
-                    state = 'low2'
-                elif device.low_level_3 and value <= device.low_level_3:
-                    state = 'low3'
-            device.level_state = state
+            device.level_state = device._level_state_for(device.last_value)
+
+    def _level_state_for(self, value):
+        """一個水位值在這一站算哪一級。由重到輕比對，未訂該級（0）視為沒有這條線；壓線算越過。
+
+        前台、後台的總覽「回看」用 JS 的 levelStateFor（static/src/js/wl_overview_logic.js）做同一件事，
+        兩邊共用一份案例表（tests/data/level_state_cases.json）：改這裡的規則要一起改那邊，案例表會抓到不一致。
+        """
+        self.ensure_one()
+        if self.alert_direction in ('high', 'both'):
+            for state, fname in reversed(HIGH_ALERT_LINES):
+                line = self[fname]
+                if line and value >= line:
+                    return state
+        if self.alert_direction in ('low', 'both'):
+            for state, fname in reversed(LOW_ALERT_LINES):
+                line = self[fname]
+                if line and value <= line:
+                    return state
+        return 'normal'
+
+    def _alert_margin_for(self, value):
+        """離下一條「還沒越過」的警戒線多遠：回 (線的代碼, 公尺)；沒設警戒或全部越過回 (False, 0.0)。
+
+        壓線算越過（與 _level_state_for 一致），所以回傳的距離一定大於 0。
+        """
+        self.ensure_one()
+        candidates = []
+        if self.alert_direction in ('high', 'both'):
+            for state, fname in HIGH_ALERT_LINES:
+                line = self[fname]
+                if line and line > value:
+                    candidates.append((line - value, state))
+        if self.alert_direction in ('low', 'both'):
+            for state, fname in LOW_ALERT_LINES:
+                line = self[fname]
+                if line and line < value:
+                    candidates.append((value - line, state))
+        if not candidates:
+            return False, 0.0
+        margin, state = min(candidates)
+        return state, margin
+
+    @api.depends('last_value', 'alert_direction',
+                 'level_1', 'level_2', 'level_3',
+                 'low_level_1', 'low_level_2', 'low_level_3')
+    def _compute_alert_margin(self):
+        for device in self:
+            line, margin = device._alert_margin_for(device.last_value)
+            device.alert_margin_line = line
+            device.alert_margin = margin
+
+    @api.depends('pump_ids.state', 'pump_ids.active')
+    def _compute_pump_counts(self):
+        for device in self:
+            pumps = device.pump_ids
+            device.pump_count = len(pumps)
+            device.pump_running_count = len(pumps.filtered(lambda p: p.state == 'running'))
+            device.pump_fault_count = len(pumps.filtered(lambda p: p.state == 'fault'))
 
     @api.depends('device_temp_c', 'temp_reported_at',
                  'temp_warn_c', 'temp_hot_c', 'temp_critical_c')
@@ -826,6 +909,104 @@ class WaterLevelDevice(models.Model):
                           for pump in pumps],
             }
         return {'thermal': thermal, 'control': control}
+
+    # ==================== 總覽（前台工程頁、社區頁共用）====================
+
+    def _overview_row(self):
+        """總覽表一列要的資料（不含時間文字：「幾分鐘前」要照看的人的時區，由各自的 controller 補）。
+
+        * 不含度數（溫度只有區段與橫條位置，沿用 _frontend_status_payload）。
+        * 斷線時水位、距警戒、抽水機運轉／故障台數都給 None，狀態蓋成 'offline'——不給看起來正常的數字。
+        * 沒有抽水機的站 pumps 是 None，前台就不畫那一欄。
+        """
+        self.ensure_one()
+        offline = self.is_offline
+        status = self._frontend_status_payload()
+        pumps = None
+        if self.pump_count:
+            pumps = {
+                'total': self.pump_count,
+                'running': None if offline else self.pump_running_count,
+                'fault': None if offline else self.pump_fault_count,
+            }
+        margin = None
+        if not offline and self.alert_margin_line:
+            margin = {'line': self.alert_margin_line, 'value': self.alert_margin}
+        return {
+            'thermal': status['thermal'],
+            'control': status['control'],
+            'id': self.id,
+            'name': self.name,
+            'is_demo': self.is_demo,
+            'seq': self.seq,
+            'map_label': self.map_label or '',
+            'latitude': self.latitude,
+            'longitude': self.longitude,
+            'value': None if offline else self.last_value,
+            'state': 'offline' if offline else self.level_state,
+            # 回看時前端要用同一組門檻自己判等級（levelStateFor），所以方向與六條線都要給
+            'direction': self.alert_direction,
+            'levels': {
+                'lv3': self.level_3 or None,
+                'lv2': self.level_2 or None,
+                'lv1': self.level_1 or None,
+                'low3': self.low_level_3 or None,
+                'low2': self.low_level_2 or None,
+                'low1': self.low_level_1 or None,
+            },
+            'margin': margin,
+            'pumps': pumps,
+        }
+
+    def _overview_timeline(self, start, end, bucket, tz_name):
+        """總覽「回看」：這幾站在 [start, end]（UTC、naive）每個時段的最高水位。
+
+        * 取最高不取平均：防汛看的是峰值，與歷程圖分桶同一規則。
+        * 時段依 tz_name 的當地時間切（一天從當地 0 點開始），沒資料的時段給 None——不補值、不內插。
+        * 回傳 {'bucket', 'ticks': [當地時間字串], 'epochs': [時段開始的 UTC 毫秒], 'series': [{'id', 'values'}]}，
+          series 依 self 的順序。
+        """
+        if bucket not in TIMELINE_BUCKET_STEP:
+            raise ValueError('不支援的時段粒度：%r' % bucket)
+        tz = pytz.timezone(tz_name)
+        step = TIMELINE_BUCKET_STEP[bucket]
+        local_start = pytz.utc.localize(start).astimezone(tz).replace(tzinfo=None)
+        local_end = pytz.utc.localize(end).astimezone(tz).replace(tzinfo=None)
+        tick = local_start.replace(minute=0, second=0, microsecond=0)
+        if bucket == TIMELINE_BUCKET_DAY:
+            tick = tick.replace(hour=0)
+        ticks = []
+        while tick <= local_end:
+            ticks.append(tick)
+            if len(ticks) > TIMELINE_MAX_TICKS:
+                raise ValueError('回看的時段太多（超過 %s 格）' % TIMELINE_MAX_TICKS)
+            tick += step
+
+        found = {}
+        if self.ids and ticks:
+            self.env.cr.execute(
+                """
+                SELECT device_id,
+                       date_trunc(%s, (ts AT TIME ZONE 'UTC') AT TIME ZONE %s) AS bucket,
+                       max(value) AS peak
+                  FROM water_level_reading
+                 WHERE device_id IN %s AND ts >= %s AND ts <= %s
+                 GROUP BY device_id, bucket
+                """,
+                (bucket, tz_name, tuple(self.ids), start, end),
+            )
+            for device_id, bucket_start, peak in self.env.cr.fetchall():
+                found[(device_id, bucket_start)] = float(peak)
+
+        label_format = TIMELINE_LABEL_FORMAT[bucket]
+        return {
+            'bucket': bucket,
+            'ticks': [t.strftime(label_format) for t in ticks],
+            'epochs': [int(tz.localize(t).timestamp() * EPOCH_MS) for t in ticks],
+            'series': [{'id': device.id,
+                        'values': [found.get((device.id, t)) for t in ticks]}
+                       for device in self],
+        }
 
     # ==================== 示範資料：溫度與抽水機 ====================
 

@@ -48,7 +48,12 @@
     #        （啟動／停止水位、抽水機組狀態，只顯示不下指令）；後台「設備狀態總覽」；上報契約預留
     #        device.temperature_c、device.pumps；示範合成器可合成溫度、抽水機狀態與水池補水鋸齒。
     #        沒設定的站前後台畫面不變。
-    'version': '18.0.3.3.0',
+    # 3.4.0: 水位總覽重做——前台（工程頁、社區頁共用 JS）改成「狀況列（兼篩選）→ 總覽表 → 左明細右地圖 → 逐筆資料」，
+    #        地圖可切換顯示（狀態／水位／溫度／抽水機；社區是儲水率）、點標記出小卡、回看某個時刻（每格取最高）；
+    #        後台新頁「水位總覽」（同一套版面、全部場域）、選單分成 紀錄／設定／稽核 三組、「設備狀態總覽」選單拿掉
+    #        （卡片改成監測站的一種檢視）。監測站多「距下一級警戒」與抽水機台數（不落地）；等級判定抽成
+    #        _level_state_for，與前端 JS 共用一份案例表（tests/data/level_state_cases.json）。
+    'version': '18.0.3.4.0',
     'category': 'Services/Water Level',
     'summary': '監測場域、監測站、時序水位紀錄、雜湊鏈稽核、告警與設備上報端點',
     'description': """
@@ -113,6 +118,11 @@
             'water_level_core/static/src/js/thermal_gauge.js',
             'water_level_core/static/src/xml/thermal_gauge.xml',
             'water_level_core/static/src/css/thermal_gauge.css',
+            # 水位總覽（3.4.0）：判斷規則與前台共用 wl_overview_logic.js
+            'water_level_core/static/src/js/wl_overview_logic.js',
+            'water_level_core/static/src/overview/wl_overview.js',
+            'water_level_core/static/src/overview/wl_overview.xml',
+            'water_level_core/static/src/overview/wl_overview.css',
         ],
         # 前台水位圖表（工程頁與社區頁共用）。Chart.js 不進 bundle，由頁面 JS 動態載入；
         # Leaflet 與 construction_portal 列同一組路徑，Odoo 組 bundle 時同路徑只收一次。
@@ -120,6 +130,7 @@
             '/web_leaflet_lib/static/lib/leaflet/leaflet.css',
             '/web_leaflet_lib/static/lib/leaflet/leaflet.js',
             'water_level_core/static/src/css/water_level_frontend.css',
+            'water_level_core/static/src/js/wl_overview_logic.js',
             'water_level_core/static/src/js/water_level_frontend.js',
         ],
     },

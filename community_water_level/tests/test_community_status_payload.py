@@ -8,9 +8,10 @@
 """
 
 import json
+from datetime import timedelta
 
 from odoo import fields
-from odoo.tests.common import TransactionCase, tagged
+from odoo.tests.common import HttpCase, TransactionCase, new_test_user, tagged
 
 from ..controllers.portal_community_water import CommunityWaterPortal
 
@@ -56,7 +57,8 @@ class TestCommunityStatusPayload(TransactionCase):
         self.assertEqual((control['start'], control['stop'], control['mode']), (1.2, 2.6, 'fill'))
         self.assertEqual([pump['state'] for pump in control['pumps']], ['running', 'standby'])
         self.assertNotIn(str(REPORTED_TEMP_C), json.dumps(payload), '度數不可以出現在送給前台的資料裡')
-        self.assertEqual(set(payload), LEGACY_KEYS | {'thermal', 'control'})
+        self.assertEqual(set(payload), LEGACY_KEYS | {'thermal', 'control', 'pumps'})
+        self.assertEqual(payload['pumps'], {'total': 2, 'running': 1, 'fault': 0})
 
     def test_unconfigured_and_unmetered_tanks_show_nothing(self):
         for tank in (self.tank_plain, self.tank_empty):
@@ -64,4 +66,47 @@ class TestCommunityStatusPayload(TransactionCase):
                 payload = self.portal._community_tank_payload(tank)
                 self.assertIsNone(payload['thermal'])
                 self.assertIsNone(payload['control'])
-                self.assertEqual(set(payload), LEGACY_KEYS | {'thermal', 'control'})
+                self.assertEqual(set(payload), LEGACY_KEYS | {'thermal', 'control', 'pumps'})
+                self.assertIsNone(payload['pumps'], '沒有抽水機（或沒裝表）的池不給抽水機欄')
+
+
+@tagged('post_install', '-at_install')
+class TestCommunityTimeline(HttpCase):
+    """總覽回看（4.2.0）：只有這個社區的成員拿得到；池的儲水率與「現在」用同一條換算；沒裝表的池不在 series 裡。"""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        owner = cls.env['res.partner'].create({'name': '測試管委會（回看）'})
+        cls.member = new_test_user(cls.env, login='cw_timeline_member', groups='base.group_portal')
+        cls.outsider = new_test_user(cls.env, login='cw_timeline_outsider', groups='base.group_portal')
+        cls.site = cls.env['water.level.site'].create({
+            'name': '回看測試社區', 'site_type': 'community', 'owner_partner_id': owner.id,
+            'member_user_ids': [(6, 0, cls.member.ids)]})
+        Tank = cls.env['water.level.tank']
+        tank_vals = {'site_id': cls.site.id, 'bottom_elevation': 0.0, 'full_elevation': 3.0,
+                     'effective_volume_m3': 30.0}
+        cls.tank = Tank.create(dict(tank_vals, name='有裝表的池'))
+        cls.tank_empty = Tank.create(dict(tank_vals, name='沒裝表的池'))
+        cls.device = cls.env['water.level.device'].create({
+            'name': '回看測試水位計', 'device_uid': 'CW-TIMELINE-1', 'site_id': cls.site.id,
+            'tank_id': cls.tank.id, 'last_seen': fields.Datetime.now(), 'last_value': 1.5})
+        # 一小時前一筆 1.5 m（直壁池 0～3 m ＝ 50%）
+        cls.env['water.level.reading'].create({
+            'device_id': cls.device.id, 'ts': fields.Datetime.now() - timedelta(minutes=50), 'value': 1.5})
+
+    def _timeline(self, user):
+        # 真的打 HTTP（社區站沒裝 website，不用 MockRequest）；new_test_user 的密碼就是登入名
+        self.authenticate(user.login, user.login)
+        return self.make_jsonrpc_request('/community/%s/water/timeline' % self.site.id, {'hours': 24})
+
+    def test_outsider_denied(self):
+        self.assertEqual(self._timeline(self.outsider), {'error': 'Access denied'})
+
+    def test_member_gets_fill_rate_series(self):
+        res = self._timeline(self.member)
+        self.assertEqual(res['bucket'], 'hour')
+        self.assertEqual([s['id'] for s in res['series']], [self.tank.id], '只有裝表的池、只有這個社區的池')
+        values = [v for v in res['series'][0]['values'] if v is not None]
+        self.assertEqual(len(values), 1)
+        self.assertAlmostEqual(values[0], 50.0, places=6)

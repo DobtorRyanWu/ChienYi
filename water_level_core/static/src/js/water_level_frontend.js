@@ -1,14 +1,28 @@
+/** @odoo-module **/
 /**
- * 水位監測前台（v11）—— vanilla JS，不用 OWL、不用 jQuery。
+ * 水位監測前台（v12：總覽重做，core 3.4.0）—— vanilla JS，不用 OWL、不用 jQuery。
+ *
+ * 工程頁（/construction/<工程>/water-level）與社區頁（/community/<社區>/water）共用這一支，
+ * 靠 #wlApp 的 data-mode（project／community）與 data-endpoint 切換。版面由上到下：
+ *   狀況列（兼篩選）→ 總覽表（一站／一池一列）→ 左明細、右地圖（顯示切換、圖例、回看）→ 逐筆資料
+ * 每支 render 都先確認自己的 DOM 在不在，找不到就跳過（兩頁的區塊不完全一樣）。
  *
  * 幾件事寫在前面：
+ * - 「算哪一級」「哪些站算警戒中」「標記長什麼樣」都在 wl_overview_logic.js（後台總覽也用同一支），這裡只管畫。
  * - Chart.js 不進 assets_frontend：它 570KB，掛進 bundle 等於每一頁 portal 都揹著它。
  *   這裡只在本頁動態載入 Odoo 內建的 /web/static/lib/Chart/Chart.js（v4.4.1）。
  * - x 軸用 category（後端已把 label 格式化好），不用 time 軸——Chart.js v4 的 time 軸
- *   要另外載 date adapter，為了一條折線背一個外部相依不划算。
+ *   要另外載 date adapter，為了一條折線背一個外部相依不划算。回看那條直線靠後端多給的 epochs 對位置。
  * - Leaflet 已由 web_leaflet_lib 掛進 frontend bundle，這裡直接用 window.L。
- * - 30 秒輪詢。水位資料 30 秒跟即時沒有實質差別，維護成本差一個數量級。
+ * - 30 秒輪詢。水位資料 30 秒跟即時沒有實質差別，維護成本差一個數量級。回看中、自訂區間中都暫停輪詢。
  */
+import {
+    CHIP_LABEL, CONTROL_MODE_LABEL, FILTERS, LIVE_ONLY_FILTERS, LIVE_ONLY_MODES, MAP_MODES, PUMP_LABEL,
+    STATE_LABEL, THERMAL_LABEL, UNKNOWN_LABEL,
+    fmtMargin, indexAtOrAfter, isAlertStatus, itemStatus, legendFor, markerView, matchesFilter,
+    replayItems, statusTone, summarize,
+} from "@water_level_core/js/wl_overview_logic";
+
 (function () {
     'use strict';
 
@@ -31,42 +45,29 @@
     var TILE_FAIL_THRESHOLD = 3;
     var TILE_MAX_ZOOM = 19;
     var MAP_PIN_ZOOM = 15;
+    // 地圖標記：圓點（顯示標籤）與膠囊（顯示數字或文字）兩種尺寸
+    var MARKER_DOT_PX = 26;
+    var MARKER_PILL_W = 56;
+    var MARKER_PILL_H = 22;
+    // 回看的時段資料多久沒更新就重抓（使用者開始拖的時候才檢查，不跟著輪詢打）
+    var TIMELINE_STALE_MS = 5 * 60 * 1000;
+    var BUCKET_LABEL = { hour: '該小時最高', day: '該日最高' };
 
-    // 狀態標籤。低水位（社區蓄水池缺水）與高水位（工程河川漲水）共用同一個 state 欄位。
-    var STATE_LABEL = {
-        normal: '正常',
-        lv3: '三級警戒', lv2: '二級警戒', lv1: '一級警戒',
-        low3: '低水位注意', low2: '低水位警戒', low1: '嚴重缺水',
-        offline: '斷線',
-    };
-    var CHIP_LABEL = {
-        normal: '正常',
-        lv3: '三級', lv2: '二級', lv1: '一級',
-        low3: '低3', low2: '低2', low1: '低1',
-        offline: '斷線',
-    };
-    // 未知狀態的顯示。**不要 fallback 成「正常」**——後端加了新狀態而前端沒跟上時，
-    // 缺水會被標成正常，這種「錯得像對的」比直接壞掉更危險。
-    var UNKNOWN_LABEL = '未知狀態';
-
-    // 設備溫度（像汽車水溫計）：後端只給狀態區段與橫條位置，不給度數
-    var THERMAL_LABEL = { normal: '正常', warm: '偏高', hot: '過熱', unknown: '未回報' };
-    // 抽水機組
-    var PUMP_LABEL = { running: '運轉中', standby: '待機', fault: '故障', unknown: '未回報' };
-    var CONTROL_MODE_LABEL = { drain: '高水位啟動排水', fill: '低水位啟動補水' };
     var CONTROL_LINE_DASH = [2, 3];   // 啟停水位線的虛線樣式（警戒線是 [5, 4]，要分得出來）
     var CONTROL_LINE_LABEL_FONT = '700 10px sans-serif';   // 歷程圖上「啟動」「停止」兩個小字
     var CONTROL_AXIS_PAD_RATIO = 0.08; // 歷程圖 y 軸在啟停水位外側多留的比例（線才不會貼在圖框上）
+    var REPLAY_LINE_DASH = [4, 3];     // 歷程圖上「回看到這裡」的直線
 
     var app = null;
     var state = {
-        // 'project' = 工程河川頁（水尺 + 上下游站台）；'community' = 社區蓄水池頁（儲水率卡片）
+        // 'project' = 工程河川頁（水尺 + 站台）；'community' = 社區蓄水池頁（儲水率）
         mode: 'project',
         endpoint: null,
+        timelineEndpoint: null,
         projectId: null,
         hours: 24,
         selectedId: null,
-        devices: [],
+        devices: [],          // 「現在」的站台／水池清單（後端給的原樣，回看時不改它）
         chart: null,
         // 歷程圖上的橫線（警戒線、啟停水位）。放在 state 而不是 renderChart 的區域變數：
         // 畫線的 plugin 只在建圖那一次註冊，用區域變數的話切換站台後線會停在第一次選的那一站。
@@ -79,6 +80,12 @@
         custom: null,
         lastSeries: null,
         pending: false,
+        refetch: false,       // 請求進行中又點了別站：回來後再抓一次，不要把那一下吃掉
+        filter: 'all',        // 狀況列選的篩選
+        mapMode: 'state',     // 地圖標記顯示什麼
+        timeline: null,       // 回看用的時段資料 {ticks, epochs, bucket, series, loadedAt}
+        replayIndex: null,    // 回看到第幾格；null＝現在
+        popupId: null,        // 地圖上開著小卡的那一站
     };
 
     function $(id) { return document.getElementById(id); }
@@ -105,6 +112,36 @@
             s.onerror = function () { reject(new Error('Chart.js 載入失敗')); };
             document.head.appendChild(s);
         });
+    }
+
+    function isCommunity() { return state.mode === 'community'; }
+    function inReplay() { return state.replayIndex !== null; }
+
+    /** 畫面上要顯示的清單：平常就是「現在」，回看時換成那一格的值。 */
+    function viewItems() {
+        if (inReplay() && state.timeline) {
+            return replayItems(state.devices, state.timeline, state.replayIndex, isCommunity());
+        }
+        return state.devices;
+    }
+
+    function selectedOf(items) {
+        return items.filter(function (d) { return d.id === state.selectedId; })[0] || null;
+    }
+
+    function stateLabel(status) {
+        return STATE_LABEL[status] || (UNKNOWN_LABEL + '（' + status + '）');
+    }
+
+    function fmtNum(v, digits) {
+        return (v === null || v === undefined) ? '—' : Number(v).toFixed(digits);
+    }
+
+    function el(tag, cls, text) {
+        var node = document.createElement(tag);
+        if (cls) { node.className = cls; }
+        if (text !== undefined && text !== null) { node.textContent = text; }
+        return node;
     }
 
     // ==================== 水尺 ====================
@@ -197,52 +234,35 @@
         }
     }
 
-    // ==================== 摘要 ====================
+    // ==================== 選中站：大字與水尺 ====================
+
+    function replayStamp() {
+        if (!inReplay() || !state.timeline) { return ''; }
+        return '回看 ' + state.timeline.ticks[state.replayIndex] +
+               '（' + (BUCKET_LABEL[state.timeline.bucket] || '') + '）';
+    }
 
     function renderHero(device) {
-        if (!$('wlStationName')) { return; }   // 社區頁沒有水尺區塊
+        if (!$('wlStationName') || !device) { return; }   // 社區頁沒有水尺區塊
         $('wlStationName').textContent = device.name;
-        $('wlValue').textContent = (device.value === null || device.value === undefined)
-            ? '—' : device.value.toFixed(2);
+        $('wlValue').textContent = fmtNum(device.value, 2);
         var statusEl = $('wlStatus');
-        statusEl.textContent = STATE_LABEL[device.state] || (UNKNOWN_LABEL + '（' + device.state + '）');
+        statusEl.textContent = stateLabel(device.state);
         statusEl.className = 'wl-status is-' + device.state;
-        $('wlSeen').textContent = device.last_seen;
+        $('wlSeen').textContent = device.replay ? replayStamp() : device.last_seen;
 
         // 警戒值已經標在水尺的線上了，這裡只在「一條都沒設」時出面提醒，不重複佔版面
         var levels = device.levels || {};
         var hasLevel = levels.lv1 || levels.lv2 || levels.lv3;
-        $('wlLevels').textContent = hasLevel ? '' : '本站尚未設定警戒水位';
+        $('wlLevels').textContent = hasLevel ? fmtMargin(device.margin) : '本站尚未設定警戒水位';
         renderGauge(device);
     }
 
-    function renderStations(devices) {
-        var wrap = $('wlStations');
-        if (!wrap) { return; }
-        var html = '';
-        devices.forEach(function (d, idx) {
-            var cls = 'wl-station' + (d.id === state.selectedId ? ' is-active' : '') +
-                      (d.state === 'offline' ? ' is-offline' : '');
-            var value = (d.value === null || d.value === undefined)
-                ? '—' : d.value.toFixed(2) + '<small> m</small>';
-            var chipLabel = CHIP_LABEL[d.state] || UNKNOWN_LABEL;
-            html += '<button type="button" class="' + cls + '" data-device-id="' + d.id + '">' +
-                    '<span class="wl-station-flow"><span class="wl-station-dot"></span>' +
-                    (idx < devices.length - 1 ? '<span class="wl-station-line"></span>' : '') +
-                    '</span>' +
-                    '<span class="wl-station-body">' +
-                    '<span class="wl-station-name"></span>' +
-                    '<span class="wl-station-seen"></span></span>' +
-                    '<span class="wl-station-value">' + value + '</span>' +
-                    '<span class="wl-chip wl-chip-' + d.state + '">' + chipLabel + '</span>' +
-                    '</button>';
-        });
-        wrap.innerHTML = html;
-        // 站名與時間走 textContent，避免站名帶 HTML 造成注入
-        Array.prototype.forEach.call(wrap.querySelectorAll('.wl-station'), function (el, idx) {
-            el.querySelector('.wl-station-name').textContent = devices[idx].name;
-            el.querySelector('.wl-station-seen').textContent = devices[idx].last_seen;
-        });
+    /** 社區頁明細欄的標題（選中的是哪個池）。 */
+    function renderDetailTitle(item) {
+        var title = $('wlDetailTitle');
+        if (!title || !item) { return; }
+        title.textContent = item.name;
     }
 
     // ==================== 設備溫度與水位控制 ====================
@@ -300,7 +320,11 @@
                     '</div>';
         }
         var pumps = control.pumps || [];
-        if (pumps.length) {
+        if (item.replay) {
+            // 抽水機狀態沒有保存歷史：回看時不拿「現在」的狀態冒充那個時刻
+            html += '<div class="wl-control-none">回看時不顯示抽水機狀態（只有現在的狀態，沒有保存歷史）</div>';
+            pumps = [];
+        } else if (pumps.length) {
             html += '<div class="wl-pumps">';
             pumps.forEach(function (pump) {
                 var known = Object.prototype.hasOwnProperty.call(PUMP_LABEL, pump.state);
@@ -317,9 +341,173 @@
         }
         body.innerHTML = html;
         // 機名走 textContent，避免名稱帶 HTML 造成注入
-        Array.prototype.forEach.call(body.querySelectorAll('.wl-pump-name'), function (el, idx) {
-            el.textContent = pumps[idx].name;
+        Array.prototype.forEach.call(body.querySelectorAll('.wl-pump-name'), function (node, idx) {
+            node.textContent = pumps[idx].name;
         });
+    }
+
+    // ==================== 狀況列（兼篩選） ====================
+
+    function summaryCells(sum) {
+        var unit = isCommunity() ? ' 池' : ' 站';
+        var cells = [
+            { key: 'all', k: '全部', v: sum.total + unit, tone: '' },
+            { key: 'alert', k: isCommunity() ? '儲水異常' : '警戒中', v: String(sum.alert), tone: sum.alert ? 'is-alert' : '' },
+            { key: 'offline', k: '斷線', v: String(sum.offline), tone: sum.offline ? 'is-off' : '' },
+        ];
+        if (sum.hasThermal) {
+            cells.push({ key: 'warm', k: '溫度偏高', v: inReplay() ? '—' : String(sum.warm), tone: sum.warm && !inReplay() ? 'is-warn' : '' });
+        }
+        if (sum.hasPumps) {
+            // 「抽水機運轉」幾台／共幾台；有故障另外標（字要短，手機一格放得下）
+            var pumpText = inReplay() ? '—' : (sum.pumpRunning + '／' + sum.pumpTotal +
+                           (sum.pumpFault ? '・故障' + sum.pumpFault : ''));
+            cells.push({ key: 'pump', k: '抽水機運轉', v: pumpText, tone: sum.pumpFault && !inReplay() ? 'is-alert' : '' });
+        }
+        return cells;
+    }
+
+    function renderSummary(items) {
+        var wrap = $('wlSummary');
+        if (!wrap) { return; }
+        // 有沒有溫度／抽水機這兩格看「現在」的資料：回看時那兩格要留著（只是停用），不能整格消失
+        var live = summarize(state.devices);
+        var sum = summarize(items);
+        sum.hasThermal = live.hasThermal;
+        sum.hasPumps = live.hasPumps;
+        wrap.textContent = '';
+        summaryCells(sum).forEach(function (cell) {
+            var btn = el('button', 'wl-summary-item ' + cell.tone + (state.filter === cell.key ? ' is-active' : ''));
+            btn.type = 'button';
+            btn.dataset.filter = cell.key;
+            btn.setAttribute('aria-pressed', state.filter === cell.key ? 'true' : 'false');
+            var liveOnly = LIVE_ONLY_FILTERS.indexOf(cell.key) !== -1;
+            if (liveOnly && inReplay()) {
+                btn.disabled = true;
+                btn.title = '回看時沒有這項資料（只有現在的狀態，沒有保存歷史）';
+            }
+            btn.appendChild(el('span', 'wl-summary-k', cell.k));
+            btn.appendChild(el('span', 'wl-summary-v', cell.v));
+            wrap.appendChild(btn);
+        });
+    }
+
+    function setFilter(key) {
+        state.filter = FILTERS.some(function (f) { return f.key === key; }) ? key : 'all';
+        renderView();
+    }
+
+    // ==================== 總覽表 ====================
+
+    function chip(status) {
+        return el('span', 'wl-chip wl-chip-' + statusTone(status), CHIP_LABEL[status] || UNKNOWN_LABEL);
+    }
+
+    function thermalCell(item) {
+        var t = item.thermal;
+        if (!t) { return el('span', 'wl-ov-muted', '—'); }
+        var key = THERMAL_LABEL[t.state] ? t.state : 'unknown';
+        return el('span', 'wl-ov-thermal is-' + key, THERMAL_LABEL[key]);
+    }
+
+    function pumpCell(item) {
+        var p = item.pumps;
+        if (!p) { return el('span', 'wl-ov-muted', '—'); }
+        if (p.running === null || p.running === undefined) { return el('span', 'wl-ov-muted', '未回報'); }
+        var span = el('span', 'wl-ov-pump' + (p.running ? ' is-running' : ''), '運轉 ' + p.running + '／' + p.total);
+        if (p.fault) {
+            span.appendChild(el('b', 'wl-ov-pump-fault', ' 故障 ' + p.fault));
+        }
+        return span;
+    }
+
+    function marginCell(item) {
+        if (item.margin) { return el('span', '', fmtMargin(item.margin)); }
+        var status = itemStatus(item);
+        if (/^(lv|low)[123]$/.test(status)) { return el('span', 'wl-ov-strong', '已達' + (CHIP_LABEL[status] || '')); }
+        return el('span', 'wl-ov-muted', '—');
+    }
+
+    function td(cls, child) {
+        var cell = el('td', cls);
+        if (child) { cell.appendChild(child); }
+        return cell;
+    }
+
+    function projectRow(item) {
+        var tr = el('tr', '');
+        var tag = el('span', 'wl-ov-tag is-' + statusTone(itemStatus(item)), String(item.map_label || item.seq || ''));
+        var nameCell = td('wl-ov-c-name', tag);
+        nameCell.appendChild(el('span', 'wl-ov-name', item.name));
+        tr.appendChild(nameCell);
+        tr.appendChild(td('wl-ov-c-value', document.createTextNode(fmtNum(item.value, 2))));
+        tr.appendChild(td('wl-ov-c-state', chip(itemStatus(item))));
+        tr.appendChild(td('wl-ov-c-margin', marginCell(item)));
+        tr.appendChild(td('wl-ov-c-thermal', item.replay ? el('span', 'wl-ov-muted', '—') : thermalCell(item)));
+        tr.appendChild(td('wl-ov-c-pump', item.replay ? el('span', 'wl-ov-muted', '—') : pumpCell(item)));
+        tr.appendChild(td('wl-ov-c-seen', el('span', '', item.replay ? '—' : item.last_seen)));
+        return tr;
+    }
+
+    function communityRow(item) {
+        var tr = el('tr', '');
+        var nameCell = td('wl-ov-c-name', el('span', 'wl-ov-name', item.name));
+        if (item.usage) { nameCell.appendChild(el('span', 'wl-ov-sub', item.usage)); }
+        tr.appendChild(nameCell);
+        var fillCell = el('td', 'wl-ov-c-fill');
+        if (item.has_device) {
+            var bar = el('span', 'wl-ov-bar');
+            var fill = el('span', 'wl-ov-bar-fill is-' + statusTone(itemStatus(item)));
+            fill.style.width = Math.max(0, Math.min(100, item.fill_rate || 0)) + '%';
+            bar.appendChild(fill);
+            fillCell.appendChild(bar);
+            fillCell.appendChild(el('span', 'wl-ov-fill-v', item.fill_rate === null || item.fill_rate === undefined
+                ? '—' : Number(item.fill_rate).toFixed(1) + '%'));
+        } else {
+            fillCell.appendChild(el('span', 'wl-ov-muted', '尚未裝表'));
+        }
+        tr.appendChild(fillCell);
+        tr.appendChild(td('wl-ov-c-volume', el('span', '', (item.volume === null || item.volume === undefined)
+            ? ('— / ' + fmtNum(item.capacity, 1) + ' m³')
+            : (Number(item.volume).toFixed(1) + ' / ' + fmtNum(item.capacity, 1) + ' m³'))));
+        tr.appendChild(td('wl-ov-c-state', chip(itemStatus(item))));
+        tr.appendChild(td('wl-ov-c-thermal', item.replay ? el('span', 'wl-ov-muted', '—') : thermalCell(item)));
+        tr.appendChild(td('wl-ov-c-pump', item.replay ? el('span', 'wl-ov-muted', '—') : pumpCell(item)));
+        tr.appendChild(td('wl-ov-c-seen', el('span', '', item.replay ? '—' : item.last_seen)));
+        return tr;
+    }
+
+    function renderOverview(items) {
+        var body = $('wlOverviewBody');
+        if (!body) { return; }
+        var table = $('wlOverview');
+        var live = summarize(state.devices);
+        table.classList.toggle('has-thermal', live.hasThermal);
+        table.classList.toggle('has-pumps', live.hasPumps);
+
+        var frag = document.createDocumentFragment();
+        var shown = 0;
+        items.forEach(function (item) {
+            if (!matchesFilter(item, state.filter)) { return; }
+            shown += 1;
+            var tr = isCommunity() ? communityRow(item) : projectRow(item);
+            var status = itemStatus(item);
+            var selectable = !isCommunity() || item.has_device;
+            tr.className = 'wl-ov-row is-' + statusTone(status) +
+                           (isAlertStatus(status) || status === 'offline' ? ' is-flagged' : '') +
+                           (item.id === state.selectedId ? ' is-active' : '') +
+                           (selectable ? '' : ' is-none');
+            tr.dataset.deviceId = String(item.id);
+            if (selectable) {
+                tr.tabIndex = 0;
+                tr.setAttribute('aria-selected', item.id === state.selectedId ? 'true' : 'false');
+            }
+            frag.appendChild(tr);
+        });
+        body.textContent = '';
+        body.appendChild(frag);
+        var empty = $('wlOverviewEmpty');
+        if (empty) { empty.hidden = shown > 0; }
     }
 
     // ==================== 圖表 ====================
@@ -384,6 +572,22 @@
                     }
                     ctx.restore();
                 });
+                // 回看到哪一格：在歷程圖上畫一條直線（用後端給的 epochs 對位置，x 軸本身是字串）
+                if (state.replayIndex !== null && state.timeline && state.lastSeries) {
+                    var idx = indexAtOrAfter(state.lastSeries.epochs, state.timeline.epochs[state.replayIndex]);
+                    if (idx >= 0) {
+                        var x = chart.scales.x.getPixelForValue(idx);
+                        ctx.save();
+                        ctx.strokeStyle = cssVar('--wb-brand');
+                        ctx.setLineDash(REPLAY_LINE_DASH);
+                        ctx.lineWidth = 1.5;
+                        ctx.beginPath();
+                        ctx.moveTo(x, chart.chartArea.top);
+                        ctx.lineTo(x, chart.chartArea.bottom);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                }
             },
         };
 
@@ -432,95 +636,77 @@
         });
     }
 
-    // ==================== 社區：水池儲水率卡片 ====================
-
-    function renderTanks(tanks) {
-        var wrap = $('wlTanks');
-        if (!wrap) { return; }
-        var html = '';
-        tanks.forEach(function (t) {
-            var cls = 'wl-tank is-' + t.status +
-                      (t.id === state.selectedId ? ' is-active' : '') +
-                      (t.has_device ? '' : ' is-none');
-            html += '<button type="button" class="' + cls + '" data-tank-id="' + t.id + '">' +
-                    '<span class="wl-tank-head">' +
-                    '<span class="wl-tank-name"></span>' +
-                    '<span class="wl-tank-usage"></span></span>';
-            if (t.has_device) {
-                var rate = (t.fill_rate === null || t.fill_rate === undefined)
-                    ? '—' : t.fill_rate.toFixed(1) + '<small>%</small>';
-                var width = Math.min(100, Math.max(0, t.fill_rate || 0));
-                var sub = (t.volume === null || t.volume === undefined)
-                    ? '目前無資料'
-                    : t.volume.toFixed(1) + ' / ' + t.capacity.toFixed(1) + ' m³';
-                html += '<span class="wl-tank-rate">' + rate + '</span>' +
-                        '<span class="wl-tank-bar"><span class="wl-tank-bar-fill" style="width:' +
-                        width + '%"></span></span>' +
-                        '<span class="wl-tank-sub" data-sub="' + sub + '"></span>';
-            } else {
-                html += '<span class="wl-tank-none">尚未裝表</span>' +
-                        '<span class="wl-tank-sub" data-sub="有效容量 ' +
-                        t.capacity.toFixed(1) + ' m³"></span>';
-            }
-            html += '</button>';
-        });
-        wrap.innerHTML = html;
-        // 池名與時間走 textContent，避免名稱帶 HTML 造成注入
-        Array.prototype.forEach.call(wrap.querySelectorAll('.wl-tank'), function (el, idx) {
-            var t = tanks[idx];
-            el.querySelector('.wl-tank-name').textContent = t.name;
-            el.querySelector('.wl-tank-usage').textContent = t.usage || '';
-            var sub = el.querySelector('.wl-tank-sub');
-            sub.textContent = (sub.dataset.sub || '') + ' · ' + t.last_seen;
-        });
-    }
-
     // ==================== 地圖 ====================
 
-    function itemStatus(item) {
-        // 工程站用 state（normal/lv1…/offline）；社區池用 status（ok/low/high/offline/none）
-        return item.state || item.status || 'normal';
-    }
-
     function markerIcon(item) {
-        var cls = 'wl-marker is-' + itemStatus(item) +
-                  (item.id === state.selectedId ? ' is-active' : '');
-        // 有設短標籤就用它（例如 A1），沒設就沿用上下游序——留空的站行為不變
-        var label = item.map_label || item.seq || '';
-        if (state.mode === 'community') {
-            label = (item.fill_rate === null || item.fill_rate === undefined)
-                ? '—' : Math.round(item.fill_rate);
-        }
+        var view = markerView(item, state.mapMode, item.id === state.selectedId);
+        var w = view.wide ? MARKER_PILL_W : MARKER_DOT_PX;
+        var h = view.wide ? MARKER_PILL_H : MARKER_DOT_PX;
+        var node = el('div', 'wl-marker is-' + view.tone + (view.wide ? ' is-wide' : '') +
+                              (view.selected ? ' is-active' : ''), view.text);
         return window.L.divIcon({
             className: '',
-            html: '<div class="' + cls + '">' + label + '</div>',
-            iconSize: [26, 26],
-            iconAnchor: [13, 13],
+            html: node.outerHTML,   // 文字走 textContent 組出來，站名標籤不會被當成 HTML
+            iconSize: [w, h],
+            iconAnchor: [w / 2, h / 2],
+            popupAnchor: [0, -h / 2],
         });
     }
 
-    function initMap(devices) {
-        var el = $('wlMap');
-        if (!el || !window.L) { return; }
-        var located = devices.filter(function (d) { return d.latitude && d.longitude; });
+    /** 點標記跳出的小卡：這一站現在（或回看那一刻）的重點，數字都走 textContent。 */
+    function popupContent(item) {
+        var box = el('div', 'wl-popup');
+        box.appendChild(el('div', 'wl-popup-name', item.name));
+        function row(k, v) {
+            var r = el('div', 'wl-popup-row');
+            r.appendChild(el('span', 'wl-popup-k', k));
+            r.appendChild(typeof v === 'string' ? el('span', 'wl-popup-v', v) : v);
+            box.appendChild(r);
+        }
+        var status = itemStatus(item);
+        if (isCommunity()) {
+            row('儲水率', item.fill_rate === null || item.fill_rate === undefined ? '—' : Number(item.fill_rate).toFixed(1) + '%');
+        } else {
+            row('水位', fmtNum(item.value, 2) + ' m');
+        }
+        row('狀態', chip(status));
+        if (!isCommunity()) {
+            row('距警戒', item.margin ? fmtMargin(item.margin).replace(/^距/, '') : '—');
+        }
+        if (!item.replay) {
+            if (item.thermal) { row('設備溫度', thermalCell(item)); }
+            if (item.pumps) { row('抽水機', pumpCell(item)); }
+            row('更新', item.last_seen || '—');
+        } else {
+            row('時間', replayStamp().replace(/^回看 /, ''));
+        }
+        return box;
+    }
+
+    function initMap(items) {
+        var mapEl = $('wlMap');
+        if (!mapEl || !window.L) { return; }
+        var located = items.filter(function (d) { return d.latitude && d.longitude; });
         if (!located.length) {
             var card = $('wlMapCard');
-            if (card) {
-                card.style.display = 'none';   // 社區頁沒座標就整張卡收起來
-            } else {
-                el.style.display = 'none';
-                $('wlMapHint').textContent = '站點尚未設定座標（後台可在地圖上點一下標記）';
-            }
+            if (card) { card.hidden = true; }   // 沒有任何座標：整張地圖卡收起來（回看也一起收）
             return;
         }
-        state.map = window.L.map(el, { zoomControl: false });
+        state.map = window.L.map(mapEl, { zoomControl: false });
         window.L.control.zoom({ position: 'topleft' }).addTo(state.map);
         addTiles();
         var bounds = [];
         located.forEach(function (d) {
-            var marker = window.L.marker([d.latitude, d.longitude], { icon: markerIcon(d) })
+            var marker = window.L.marker([d.latitude, d.longitude], { icon: markerIcon(d), keyboard: true })
                 .addTo(state.map)
-                .on('click', function () { selectDevice(d.id); });
+                .on('click', function () {
+                    state.popupId = d.id;
+                    selectDevice(d.id);
+                    openPopup(d.id);
+                });
+            marker.on('popupclose', function () {
+                if (state.popupId === d.id) { state.popupId = null; }
+            });
             state.markers[d.id] = marker;
             bounds.push([d.latitude, d.longitude]);
         });
@@ -530,6 +716,15 @@
             state.map.fitBounds(bounds, { padding: [30, 30] });
         }
         setTimeout(function () { state.map.invalidateSize(); }, 0);
+    }
+
+    function openPopup(id) {
+        var marker = state.markers[id];
+        var item = viewItems().filter(function (d) { return d.id === id; })[0];
+        if (!marker || !item) { return; }
+        marker.unbindPopup();
+        marker.bindPopup(popupContent(item), { className: 'wl-popup-wrap', closeButton: true, autoPan: true });
+        marker.openPopup();
     }
 
     function addTiles() {
@@ -556,16 +751,195 @@
         primary.addTo(state.map);
     }
 
-    function refreshMarkers(devices) {
-        devices.forEach(function (d) {
+    /** 換標記的樣子（顯示模式、狀態、選中）；不符合篩選的站從地圖上拿掉。視角不動。 */
+    function refreshMarkers(items) {
+        if (!state.map) { return; }
+        items.forEach(function (d) {
             var marker = state.markers[d.id];
-            if (marker) { marker.setIcon(markerIcon(d)); }
+            if (!marker) { return; }
+            marker.setIcon(markerIcon(d));
+            var visible = matchesFilter(d, state.filter);
+            var onMap = state.map.hasLayer(marker);
+            if (visible && !onMap) {
+                marker.addTo(state.map);
+            } else if (!visible && onMap) {
+                marker.remove();
+            }
+            if (state.popupId === d.id && marker.isPopupOpen()) {
+                marker.setPopupContent(popupContent(d));
+            }
         });
+    }
+
+    function renderMapModes() {
+        var wrap = $('wlMapModes');
+        if (!wrap) { return; }
+        var live = summarize(state.devices);
+        Array.prototype.forEach.call(wrap.querySelectorAll('.wl-map-mode'), function (btn) {
+            var mode = btn.dataset.mapMode;
+            // 整頁沒有一站有溫度／抽水機：那顆按鈕不出現（沒設定的站畫面與以前一樣）
+            if (mode === 'thermal') { btn.hidden = !live.hasThermal; }
+            if (mode === 'pump') { btn.hidden = !live.hasPumps; }
+            var liveOnly = LIVE_ONLY_MODES.indexOf(mode) !== -1;
+            btn.disabled = liveOnly && inReplay();
+            btn.title = btn.disabled ? '回看時沒有這項資料（只有現在的狀態，沒有保存歷史）' : '';
+            btn.classList.toggle('is-active', mode === state.mapMode);
+            btn.setAttribute('aria-pressed', mode === state.mapMode ? 'true' : 'false');
+        });
+    }
+
+    function renderLegend() {
+        var wrap = $('wlMapLegend');
+        if (!wrap) { return; }
+        wrap.textContent = '';
+        legendFor(state.mapMode, isCommunity()).forEach(function (entry) {
+            var item = el('span', 'wl-legend-item');
+            item.appendChild(el('span', 'wl-legend-swatch is-' + entry.tone));
+            item.appendChild(el('span', '', entry.label));
+            wrap.appendChild(item);
+        });
+    }
+
+    function setMapMode(mode) {
+        var modes = MAP_MODES[state.mode] || MAP_MODES.project;
+        if (!modes.some(function (m) { return m.key === mode; })) { return; }
+        if (inReplay() && LIVE_ONLY_MODES.indexOf(mode) !== -1) { return; }
+        state.mapMode = mode;
+        renderView();
+    }
+
+    function focusMarker(id) {
+        var marker = state.markers[id];
+        if (!state.map || !marker || !state.map.hasLayer(marker)) { return; }
+        if (!state.map.getBounds().contains(marker.getLatLng())) {
+            state.map.panTo(marker.getLatLng());
+        }
+    }
+
+    // ==================== 回看 ====================
+
+    function windowParams() {
+        // 社區頁的端點不吃自訂區間，這裡用結構擋住，不靠註解提醒
+        if (isCommunity()) { return { hours: state.hours }; }
+        var params = { hours: state.hours };
+        if (state.custom) {
+            params.date_from = state.custom.dateFrom;
+            params.hour_from = state.custom.hourFrom;
+            params.date_to = state.custom.dateTo;
+            params.hour_to = state.custom.hourTo;
+        }
+        return params;
+    }
+
+    function loadTimeline() {
+        if (!state.timelineEndpoint || !$('wlReplay')) { return Promise.resolve(null); }
+        return rpc(state.timelineEndpoint, windowParams()).then(function (res) {
+            if (!res || res.error || !res.ticks) { return null; }
+            res.loadedAt = Date.now();
+            state.timeline = res;
+            renderReplayControls();
+            return res;
+        });
+    }
+
+    /** 使用者開始操作回看時：資料太舊（過了 TIMELINE_STALE_MS）就先重抓，最新那幾格才不會缺。 */
+    function ensureTimeline() {
+        if (state.timeline && Date.now() - state.timeline.loadedAt < TIMELINE_STALE_MS) {
+            return Promise.resolve(state.timeline);
+        }
+        return loadTimeline();
+    }
+
+    function renderReplayControls() {
+        var range = $('wlReplayRange');
+        if (!range) { return; }
+        var wrap = $('wlReplay');
+        var count = state.timeline ? state.timeline.ticks.length : 0;
+        // 最右邊多一格＝「現在」
+        range.max = String(count);
+        range.value = String(inReplay() ? state.replayIndex : count);
+        range.disabled = count === 0;
+        wrap.classList.toggle('is-active', inReplay());
+        $('wlReplayLabel').textContent = inReplay() ? state.timeline.ticks[state.replayIndex] : '現在';
+        $('wlReplayPrev').disabled = count === 0 || (inReplay() && state.replayIndex === 0);
+        $('wlReplayNext').disabled = !inReplay();
+
+        var banner = $('wlReplayBanner');
+        if (banner) {
+            banner.hidden = !inReplay();
+            $('wlReplayBannerText').textContent = inReplay()
+                ? ('回看中：' + state.timeline.ticks[state.replayIndex] + '（' +
+                   (BUCKET_LABEL[state.timeline.bucket] || '') + '）・總覽、地圖、大字都是那個時刻的；自動更新已暫停')
+                : '';
+        }
+    }
+
+    function enterReplay(index) {
+        if (!state.timeline) { return; }
+        var count = state.timeline.ticks.length;
+        if (index >= count) { leaveReplay(true); return; }
+        state.replayIndex = Math.max(0, index);
+        stopPolling();
+        if (LIVE_ONLY_MODES.indexOf(state.mapMode) !== -1) {
+            state.mapMode = isCommunity() ? 'fill' : 'state';
+        }
+        if (LIVE_ONLY_FILTERS.indexOf(state.filter) !== -1) {
+            state.filter = 'all';
+        }
+        renderView();
+        redrawChartMarks();
+    }
+
+    /** 離開回看。resume＝要不要恢復輪詢並立刻抓一次最新資料（換區間時由呼叫端自己抓，不在這裡抓）。 */
+    function leaveReplay(resume) {
+        var was = inReplay();
+        state.replayIndex = null;
+        renderReplayControls();
+        if (!was) { return; }
+        renderView();
+        redrawChartMarks();
+        if (resume) {
+            if (!state.custom) { startPolling(); }
+            fetchData();
+        }
+    }
+
+    function stepReplay(delta) {
+        ensureTimeline().then(function (tl) {
+            if (!tl) { return; }
+            var count = tl.ticks.length;
+            var current = inReplay() ? state.replayIndex : count;
+            var next = Math.max(0, Math.min(count, current + delta));
+            if (next >= count) { leaveReplay(true); } else { enterReplay(next); }
+        });
+    }
+
+    function redrawChartMarks() {
+        if (state.chart) { state.chart.draw(); }
+    }
+
+    // ==================== 整頁重畫（不重抓資料） ====================
+
+    function renderView() {
+        var items = viewItems();
+        var selected = selectedOf(items);
+        renderSummary(items);
+        renderOverview(items);
+        if (selected) {
+            renderHero(selected);
+            renderDetailTitle(selected);
+        }
+        renderThermal(selected);
+        renderControl(selected);
+        renderMapModes();
+        renderLegend();
+        refreshMarkers(items);
+        renderReplayControls();
     }
 
     // ==================== 區間摘要 / 逐筆表 / 匯出 ====================
     // 這一段的每支 render 都先確認自己的 DOM 在不在：同一支 JS 也服務社區蓄水池頁，
-    // 那一頁沒有這些區塊，找不到就整支跳過（與上面 renderTanks / renderStations 同一套做法）。
+    // 那一頁沒有這些區塊，找不到就整支跳過（與上面總覽表、狀況列同一套做法）。
 
     function currentDevice() {
         return state.devices.filter(function (d) { return d.id === state.selectedId; })[0] || {};
@@ -809,25 +1183,31 @@
             dateTo: dateTo.value,
             hourTo: $('wlHourTo').value,
         };
+        leaveReplay(false);
         stopPolling();
         setRangeButtonsActive(null);
         fetchData();
+        loadTimeline();
     }
 
     function clearCustomRange() {
         if (!state.custom) { return; }
         state.custom = null;
+        leaveReplay(false);
         setRangeButtonsActive(state.hours);
         startPolling();
         fetchData();
+        loadTimeline();
     }
 
     function selectQuickRange(hours) {
         state.custom = null;
         state.hours = hours;
+        leaveReplay(false);
         setRangeButtonsActive(hours);
         startPolling();
         fetchData();
+        loadTimeline();
     }
 
     function stopPolling() {
@@ -848,41 +1228,22 @@
     // ==================== 資料流 ====================
 
     function requestParams() {
-        // 社區頁提早 return：它的端點不吃自訂區間，這裡用結構擋住，不靠註解提醒
-        if (state.mode === 'community') {
-            return { hours: state.hours, tank_id: state.selectedId };
-        }
-        var params = { hours: state.hours, device_id: state.selectedId };
-        if (state.custom) {
-            params.date_from = state.custom.dateFrom;
-            params.hour_from = state.custom.hourFrom;
-            params.date_to = state.custom.dateTo;
-            params.hour_to = state.custom.hourTo;
-        }
+        var params = windowParams();
+        params[isCommunity() ? 'tank_id' : 'device_id'] = state.selectedId;
         return params;
     }
 
     /** 兩種模式的回應長得不一樣，但都是「一組項目 + 選定項目的時序」 */
     function applyData(res) {
         if (!res || res.error) { return false; }
-        var items = state.mode === 'community' ? res.tanks : res.devices;
+        var items = isCommunity() ? res.tanks : res.devices;
         if (!items) { return false; }
         state.devices = items;
         state.selectedId = res.selected_id;
-        var selected = items.filter(function (d) { return d.id === state.selectedId; })[0];
-        if (state.mode === 'community') {
-            renderTanks(items);
-        } else {
-            if (selected) { renderHero(selected); }
-            renderStations(items);
-        }
-        // 沒有對應 DOM（舊模板）或後端沒給資料時，這兩支自己 no-op／收起來
-        renderThermal(selected);
-        renderControl(selected);
-        refreshMarkers(items);
         state.lastSeries = res.series;
+        renderView();
         renderChart(res.series);
-        // 以下四支在社區頁沒有對應 DOM，會自己 no-op
+        // 以下幾支在社區頁沒有對應 DOM，會自己 no-op
         renderStats(res.series);
         renderTable(res.series);
         renderEmptyState(res.series);
@@ -892,41 +1253,94 @@
     }
 
     function fetchData() {
-        // 上一發還沒回來就不要疊——切站時連點會讓回應亂序，畫面停在舊站的資料
-        if (state.pending) { return Promise.resolve(false); }
+        // 上一發還沒回來就不要疊——切站時連點會讓回應亂序，畫面停在舊站的資料；
+        // 但這一下不能吃掉：記著，回來後再抓一次（那時 selectedId 已是最後點的那站）
+        if (state.pending) {
+            state.refetch = true;
+            return Promise.resolve(false);
+        }
         state.pending = true;
         return rpc(state.endpoint, requestParams()).then(function (res) {
             state.pending = false;
-            return applyData(res);
+            var ok = applyData(res);
+            if (state.refetch) {
+                state.refetch = false;
+                fetchData();
+            }
+            return ok;
         }, function (err) {
             state.pending = false;
+            state.refetch = false;
             throw err;
         });
     }
 
     function selectDevice(deviceId) {
+        if (!deviceId || deviceId === state.selectedId && !state.pending) {
+            // 同一站：不用重抓，但地圖小卡與選取框還是要對齊
+            renderView();
+            return;
+        }
         state.selectedId = deviceId;
+        renderView();          // 先把選取框移過去，資料回來再補數字
+        focusMarker(deviceId);
         fetchData();
     }
 
+    // ==================== 事件 ====================
+
     function bindEvents() {
-        var stations = $('wlStations');
-        if (stations) {
-            stations.addEventListener('click', function (ev) {
-                var btn = ev.target.closest('.wl-station');
-                if (btn) { selectDevice(parseInt(btn.dataset.deviceId, 10)); }
-            });
-        }
-        var tanks = $('wlTanks');
-        if (tanks) {
-            tanks.addEventListener('click', function (ev) {
-                var btn = ev.target.closest('.wl-tank');
-                // 沒裝表的池沒有資料可看，點了不換
-                if (btn && !btn.classList.contains('is-none')) {
-                    selectDevice(parseInt(btn.dataset.tankId, 10));
+        var summary = $('wlSummary');
+        if (summary) {
+            summary.addEventListener('click', function (ev) {
+                var btn = ev.target.closest('.wl-summary-item');
+                if (btn && !btn.disabled) {
+                    // 再點一次已選的那格＝回到全部
+                    setFilter(btn.dataset.filter === state.filter ? 'all' : btn.dataset.filter);
                 }
             });
         }
+        var overview = $('wlOverviewBody');
+        if (overview) {
+            var pick = function (ev) {
+                var row = ev.target.closest('.wl-ov-row');
+                if (row && !row.classList.contains('is-none')) {
+                    selectDevice(parseInt(row.dataset.deviceId, 10));
+                }
+            };
+            overview.addEventListener('click', pick);
+            overview.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                    ev.preventDefault();
+                    pick(ev);
+                }
+            });
+        }
+        var modes = $('wlMapModes');
+        if (modes) {
+            modes.addEventListener('click', function (ev) {
+                var btn = ev.target.closest('.wl-map-mode');
+                if (btn && !btn.disabled) { setMapMode(btn.dataset.mapMode); }
+            });
+        }
+        var range = $('wlReplayRange');
+        if (range) {
+            // 一開始動（按下、鍵盤）就確認時段資料夠新；拖動中逐格套用
+            var warm = function () { ensureTimeline(); };
+            range.addEventListener('pointerdown', warm);
+            range.addEventListener('focus', warm);
+            range.addEventListener('input', function () {
+                var index = parseInt(range.value, 10);
+                if (!state.timeline) { return; }
+                if (index >= state.timeline.ticks.length) { leaveReplay(true); } else { enterReplay(index); }
+            });
+            $('wlReplayPrev').addEventListener('click', function () { stepReplay(-1); });
+            $('wlReplayNext').addEventListener('click', function () { stepReplay(1); });
+        }
+        Array.prototype.forEach.call(document.querySelectorAll('[data-wl-replay-exit]'), function (btn) {
+            btn.addEventListener('click', function () { leaveReplay(true); });
+        });
+
         $('wlRanges').addEventListener('click', function (ev) {
             var btn = ev.target.closest('.wl-range');
             if (!btn) { return; }
@@ -942,6 +1356,16 @@
                 body.hidden = !opening;
                 toggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
                 toggle.classList.toggle('is-open', opening);
+            });
+        }
+        var tableToggle = $('wlTableToggle');
+        if (tableToggle) {
+            tableToggle.addEventListener('click', function () {
+                var wrap = $('wlTableWrap');
+                var opening = wrap.hidden;
+                wrap.hidden = !opening;
+                tableToggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+                tableToggle.classList.toggle('is-open', opening);
             });
         }
         var apply = $('wlCustomApply');
@@ -963,10 +1387,13 @@
         app = $('wlApp');
         if (!app) { return; }   // 不是水位頁就什麼都不做
         state.mode = app.dataset.mode === 'community' ? 'community' : 'project';
+        state.mapMode = isCommunity() ? 'fill' : 'state';
         state.projectId = parseInt(app.dataset.projectId, 10);
         // 端點由模板給，同一支 JS 服務工程頁與社區頁
         state.endpoint = app.dataset.endpoint ||
             ('/construction/' + state.projectId + '/water-level/data');
+        state.timelineEndpoint = app.dataset.timelineEndpoint ||
+            (isCommunity() ? null : ('/construction/' + state.projectId + '/water-level/timeline'));
         state.hours = parseInt(app.dataset.defaultHours, 10) || 24;
 
         // 自訂區間提示列的原始文字要留著——切回快捷區間時得還原
@@ -977,13 +1404,14 @@
         loadChartLib().catch(function (err) {
             if (window.console) { console.warn('[water-level]', err); }
         }).then(function () {
-            return rpc(state.endpoint, { hours: state.hours });
+            return rpc(state.endpoint, windowParams());
         }).then(function (res) {
-            var items = res && (state.mode === 'community' ? res.tanks : res.devices);
+            var items = res && (isCommunity() ? res.tanks : res.devices);
             if (!items) { return; }
             initMap(items);
             applyData(res);
             startPolling();
+            loadTimeline();
         });
     }
 

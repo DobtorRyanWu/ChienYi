@@ -69,18 +69,11 @@
         </field>
     </record>
 
-    <record id="action_water_level_device_status" model="ir.actions.act_window">
-        <field name="name">設備狀態總覽</field>
-        <field name="res_model">water.level.device</field>
-        <field name="view_mode">kanban,list,form</field>
-        <field name="view_ids" eval="[(5, 0, 0),
-            (0, 0, {'view_mode': 'kanban', 'view_id': ref('view_water_level_device_status_kanban')}),
-            (0, 0, {'view_mode': 'list', 'view_id': ref('view_water_level_device_list')}),
-            (0, 0, {'view_mode': 'form', 'view_id': ref('view_water_level_device_form')})]"/>
-        <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">還沒有監測站</p>
-            <p>每一台監測站一張卡：目前水位、設備溫度（散熱狀況）與抽水機組的運作狀態。</p>
-        </field>
+    <!-- 3.4.0：「設備狀態總覽」選單與它專用的動作拿掉——卡片改成「監測站」的一種檢視（看板），
+         全部站的現況改看「水位總覽」（下面的 client action，畫面在 static/src/overview/）。 -->
+    <record id="action_water_level_overview" model="ir.actions.client">
+        <field name="name">水位總覽</field>
+        <field name="tag">wl_overview</field>
     </record>
 
 </odoo>

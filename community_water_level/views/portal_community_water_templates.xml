@@ -92,12 +92,18 @@
                         <div id="wlApp"
                              data-mode="community"
                              t-att-data-endpoint="'/community/%s/water/data' % site.id"
+                             t-att-data-timeline-endpoint="'/community/%s/water/timeline' % site.id"
                              t-att-data-default-hours="default_hours">
 
-                            <!-- 兩層包裝＝大螢幕的左右兩欄：左欄站名列、池、時間範圍；右欄歷程圖、地圖。
-                                 DOM 順序不變，手機／平板疊起來與原本一樣；核心 JS 用 id 抓節點，不受包裝影響。
-                                 約定由 tests/test_community_page_layout.py 守著 -->
-                            <div class="cw-col cw-col-side">
+                            <!-- 版面與工程頁同一套（core 3.4.0 總覽）：狀況列 → 總覽表 → 大螢幕左明細右地圖。
+                                 核心 JS 用 id 抓節點；約定由 tests/test_community_page_layout.py 守著 -->
+
+                            <!-- ===== 回看中的提示 ===== -->
+                            <div class="wl-replay-banner" id="wlReplayBanner" role="status" hidden="hidden">
+                                <span class="wl-replay-banner-text" id="wlReplayBannerText"></span>
+                                <button type="button" class="wl-replay-exit" data-wl-replay-exit="1">回到現在</button>
+                            </div>
+
                             <div class="wl-site-line">
                                 <span t-esc="site.name"/>
                                 <span class="wl-site-meta">
@@ -106,88 +112,129 @@
                                 </span>
                             </div>
 
-                            <!-- ===== 水池儲水率（主體） ===== -->
-                            <section class="wl-tanks" id="wlTanks">
-                                <t t-foreach="tanks" t-as="tank">
-                                    <t t-set="info" t-value="tank_states[tank.id]"/>
-                                    <button type="button"
-                                            t-attf-class="wl-tank is-#{info['status']} #{tank_index == 0 and 'is-active' or ''}"
-                                            t-att-data-tank-id="tank.id">
-                                        <span class="wl-tank-head">
-                                            <span class="wl-tank-name"><t t-esc="tank.name"/></span>
-                                            <span class="wl-tank-usage"><t t-esc="info['usage']"/></span>
-                                        </span>
-                                        <t t-if="info['has_device']">
-                                            <span class="wl-tank-rate">
-                                                <t t-if="info['fill_rate'] is not None">
-                                                    <t t-esc="'%.1f' % info['fill_rate']"/><small>%</small>
-                                                </t>
-                                                <t t-else="">—</t>
-                                            </span>
-                                            <span class="wl-tank-bar">
-                                                <span class="wl-tank-bar-fill"
-                                                      t-attf-style="width: #{min(100, max(0, info['fill_rate'] or 0))}%"/>
-                                            </span>
-                                            <span class="wl-tank-sub">
-                                                <t t-if="info['volume'] is not None">
-                                                    <t t-esc="'%.1f' % info['volume']"/> /
-                                                    <t t-esc="'%.1f' % info['capacity']"/> m³
-                                                </t>
-                                                <t t-else="">目前無資料</t>
-                                                · <t t-esc="info['last_seen']"/>
-                                            </span>
-                                        </t>
-                                        <t t-else="">
-                                            <span class="wl-tank-none">尚未裝表</span>
-                                            <span class="wl-tank-sub">
-                                                有效容量 <t t-esc="'%.1f' % info['capacity']"/> m³
-                                            </span>
-                                        </t>
-                                    </button>
-                                </t>
+                            <!-- ===== 狀況列（兼篩選），JS 補齊 ===== -->
+                            <section class="wl-summary" id="wlSummary" role="group" aria-label="依狀況篩選水池">
+                                <button type="button" class="wl-summary-item is-active" data-filter="all">
+                                    <span class="wl-summary-k">全部</span>
+                                    <span class="wl-summary-v"><t t-esc="len(tanks)"/> 池</span>
+                                </button>
                             </section>
 
-                            <!-- ===== 選定那個池的水位控制（啟動／停止水位＋抽水機組）與設備溫度 =====
-                                 兩塊都由核心 JS 填；該池沒設定、設備沒回報過溫度就維持 hidden。只顯示，不能操作。 -->
-                            <section class="wl-card wl-control" id="wlControl" hidden="hidden">
-                                <div class="wl-card-title">水位控制</div>
-                                <div id="wlControlBody"></div>
-                            </section>
-                            <div class="wl-thermal wl-thermal-row" id="wlThermal" hidden="hidden"></div>
-
-                            <!-- ===== 時間範圍 ===== -->
-                            <section class="wl-ranges" id="wlRanges">
-                                <button type="button" class="wl-range is-active" data-hours="24">24 小時</button>
-                                <button type="button" class="wl-range" data-hours="168">7 天</button>
-                                <button type="button" class="wl-range" data-hours="720">30 天</button>
-                            </section>
-                            </div>
-
-                            <div class="cw-col cw-col-main">
-                            <!-- ===== 歷程圖 ===== -->
-                            <section class="wl-card">
+                            <!-- ===== 水池總覽（主體）：沒裝表的池照樣列出並標「尚未裝表」 ===== -->
+                            <section class="wl-card wl-overview-card">
                                 <div class="wl-card-title">
-                                    水位歷程
-                                    <span class="wl-card-note" id="wlChartNote"></span>
+                                    水池總覽
+                                    <span class="wl-card-note" id="wlOverviewNote">點一列看那個池的水位歷程</span>
                                 </div>
-                                <div class="wl-chart-wrap">
-                                    <canvas id="wlChart"></canvas>
-                                    <!-- 三元素版：core 的 renderEmptyState 會填「最後一筆是什麼時候」並給「改看最近 N 天」 -->
-                                    <div class="wl-chart-empty" id="wlChartEmpty">
-                                        <span class="wl-chart-empty-title" id="wlChartEmptyTitle">這段期間沒有資料</span>
-                                        <span class="wl-chart-empty-sub" id="wlChartEmptySub"></span>
-                                        <button type="button" class="wl-chart-empty-cta" id="wlChartEmptyCta"
-                                                hidden="hidden"></button>
-                                    </div>
+                                <div class="wl-overview-wrap">
+                                    <table t-attf-class="wl-overview #{overview_cols['thermal'] and 'has-thermal' or ''} #{overview_cols['pumps'] and 'has-pumps' or ''}"
+                                           id="wlOverview">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col" class="wl-ov-c-name">水池</th>
+                                                <th scope="col" class="wl-ov-c-fill">儲水率</th>
+                                                <th scope="col" class="wl-ov-c-volume">水量</th>
+                                                <th scope="col" class="wl-ov-c-state">狀態</th>
+                                                <th scope="col" class="wl-ov-c-thermal">設備溫度</th>
+                                                <th scope="col" class="wl-ov-c-pump">抽水機</th>
+                                                <th scope="col" class="wl-ov-c-seen">更新</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="wlOverviewBody">
+                                            <t t-foreach="tanks" t-as="tank">
+                                                <t t-set="info" t-value="tank_states[tank.id]"/>
+                                                <tr t-attf-class="wl-ov-row #{tank_index == 0 and 'is-active' or ''} #{not info['has_device'] and 'is-none' or ''}"
+                                                    t-att-data-device-id="tank.id">
+                                                    <td class="wl-ov-c-name">
+                                                        <span class="wl-ov-name"><t t-esc="tank.name"/></span>
+                                                        <span class="wl-ov-sub"><t t-esc="info['usage']"/></span>
+                                                    </td>
+                                                    <td class="wl-ov-c-fill">
+                                                        <t t-if="not info['has_device']">尚未裝表</t>
+                                                        <t t-elif="info['fill_rate'] is not None"><t t-esc="'%.1f' % info['fill_rate']"/>%</t>
+                                                        <t t-else="">—</t>
+                                                    </td>
+                                                    <td class="wl-ov-c-volume"></td>
+                                                    <td class="wl-ov-c-state"></td>
+                                                    <td class="wl-ov-c-thermal"></td>
+                                                    <td class="wl-ov-c-pump"></td>
+                                                    <td class="wl-ov-c-seen"><t t-esc="info['last_seen']"/></td>
+                                                </tr>
+                                            </t>
+                                        </tbody>
+                                    </table>
+                                    <div class="wl-overview-empty" id="wlOverviewEmpty" hidden="hidden">沒有符合這個篩選的水池</div>
                                 </div>
                             </section>
 
-                            <!-- ===== 站點位置（有座標才顯示） ===== -->
-                            <section class="wl-card" id="wlMapCard">
-                                <div class="wl-card-title">水池位置</div>
-                                <div class="wl-map" id="wlMap"></div>
-                                <div class="wl-map-hint" id="wlMapHint">點地圖上的水池可切換</div>
-                            </section>
+                            <!-- ===== 下半部：大螢幕左明細、右地圖；手機地圖在明細上面 ===== -->
+                            <div class="wl-split" id="wlSplit">
+                                <div class="wl-col-detail" id="wlDetail">
+                                    <div class="wl-detail-title" id="wlDetailTitle"><t t-esc="tanks[0].name"/></div>
+
+                                    <!-- 選定那個池的水位控制（啟動／停止水位＋抽水機組）與設備溫度：
+                                         兩塊都由核心 JS 填；該池沒設定、設備沒回報過溫度就維持 hidden。只顯示，不能操作。 -->
+                                    <section class="wl-card wl-control" id="wlControl" hidden="hidden">
+                                        <div class="wl-card-title">水位控制</div>
+                                        <div id="wlControlBody"></div>
+                                    </section>
+                                    <div class="wl-thermal wl-thermal-row" id="wlThermal" hidden="hidden"></div>
+
+                                    <!-- 時間範圍（地圖的回看也跟著這個區間） -->
+                                    <section class="wl-ranges" id="wlRanges">
+                                        <button type="button" class="wl-range is-active" data-hours="24">24 小時</button>
+                                        <button type="button" class="wl-range" data-hours="168">7 天</button>
+                                        <button type="button" class="wl-range" data-hours="720">30 天</button>
+                                    </section>
+
+                                    <!-- 歷程圖 -->
+                                    <section class="wl-card">
+                                        <div class="wl-card-title">
+                                            水位歷程
+                                            <span class="wl-card-note" id="wlChartNote"></span>
+                                        </div>
+                                        <div class="wl-chart-wrap">
+                                            <canvas id="wlChart"></canvas>
+                                            <!-- 三元素版：core 的 renderEmptyState 會填「最後一筆是什麼時候」並給「改看最近 N 天」 -->
+                                            <div class="wl-chart-empty" id="wlChartEmpty">
+                                                <span class="wl-chart-empty-title" id="wlChartEmptyTitle">這段期間沒有資料</span>
+                                                <span class="wl-chart-empty-sub" id="wlChartEmptySub"></span>
+                                                <button type="button" class="wl-chart-empty-cta" id="wlChartEmptyCta"
+                                                        hidden="hidden"></button>
+                                            </div>
+                                        </div>
+                                    </section>
+                                </div>
+
+                                <div class="wl-col-map">
+                                    <!-- 水池地圖（有座標才顯示）：選標記顯示什麼、圖例、回看 -->
+                                    <section class="wl-card wl-map-card" id="wlMapCard">
+                                        <div class="wl-card-title">水池地圖</div>
+                                        <div class="wl-map-modes" id="wlMapModes" role="group" aria-label="地圖標記顯示">
+                                            <button type="button" class="wl-map-mode is-active" data-map-mode="fill">儲水率</button>
+                                            <button type="button" class="wl-map-mode" data-map-mode="thermal"
+                                                    t-att-hidden="None if overview_cols['thermal'] else 'hidden'">溫度</button>
+                                            <button type="button" class="wl-map-mode" data-map-mode="pump"
+                                                    t-att-hidden="None if overview_cols['pumps'] else 'hidden'">抽水機</button>
+                                        </div>
+                                        <div class="wl-map" id="wlMap"></div>
+                                        <div class="wl-map-legend" id="wlMapLegend" aria-label="圖例"></div>
+                                        <div class="wl-replay" id="wlReplay">
+                                            <div class="wl-replay-head">
+                                                <span class="wl-replay-title">回看</span>
+                                                <span class="wl-replay-label" id="wlReplayLabel">現在</span>
+                                            </div>
+                                            <div class="wl-replay-row">
+                                                <button type="button" class="wl-replay-step" id="wlReplayPrev" aria-label="往前一格">‹</button>
+                                                <input type="range" class="wl-replay-range" id="wlReplayRange"
+                                                       min="0" max="1" step="1" value="1" aria-label="回看的時間點"/>
+                                                <button type="button" class="wl-replay-step" id="wlReplayNext" aria-label="往後一格">›</button>
+                                            </div>
+                                            <div class="wl-replay-note" id="wlReplayNote">往左拖看過去某個時刻各池的儲水率；區間跟著上方的 24 小時／7 天／30 天。</div>
+                                        </div>
+                                        <div class="wl-map-hint" id="wlMapHint">點地圖上的水池看小卡，明細會跟著切換</div>
+                                    </section>
+                                </div>
                             </div>
                         </div>
                     </t>

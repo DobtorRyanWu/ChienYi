@@ -132,11 +132,12 @@
               name="社區水情總覽"
               parent="water_level_core.menu_water_level_root"
               action="action_water_level_community_overview"
-              sequence="1"/>
+              sequence="5"/>
 
+    <!-- core 3.4.0 起選單分組：蓄水池歸「設定」 -->
     <menuitem id="menu_water_level_tank"
               name="蓄水池"
-              parent="water_level_core.menu_water_level_root"
+              parent="water_level_core.menu_water_level_config"
               action="action_water_level_tank"
-              sequence="8"/>
+              sequence="20"/>
 </odoo>
