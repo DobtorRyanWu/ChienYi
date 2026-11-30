@@ -85,6 +85,37 @@ CALIBRATION_TOLERANCE = 0.005
 CALIBRATION_SAMPLE_TICKS = 8000
 
 
+# ==================== 設備溫度與抽水機（示範） ====================
+# 2026-11：真設備卡在散熱，介面先用合成值做。以下數字是「看起來像一台戶外機箱」的示範參數，
+# **不是任何實機的量測統計**；每台可在 demo_profile 的 thermal／tank 裡覆寫。
+# 機體溫度的日均值與日夜起伏（°C）。白天熱、半夜涼。
+DEMO_TEMP_BASE_C = 58.0
+DEMO_TEMP_DAY_SWING_C = 8.0
+# 一天最熱的時刻（UTC 小時）。台灣下午兩點＝UTC 06:00。
+DEMO_TEMP_PEAK_UTC_HOUR = 6
+# 每一格的隨機抖動（°C，常態分布的標準差）
+DEMO_TEMP_NOISE_C = 1.2
+# 「散熱不良的一天」：每天有這個機率在白天多熱一段，讓偏高／過熱的畫面有機會出現
+DEMO_TEMP_HOT_DAY_PROBABILITY = 0.12
+DEMO_TEMP_HOT_DAY_RISE_C = 24.0
+# 溫度顯示解析度（°C）
+DEMO_TEMP_QUANTUM = 0.1
+SECONDS_PER_HOUR = 3600
+HOURS_PER_DAY = 24
+
+# 水池模擬（社區蓄水池）：每一格（10 分鐘）平均用掉多少水位、抽水機開著時每一格補多少（公尺）
+DEMO_TANK_USAGE_PER_TICK = 0.012
+DEMO_TANK_FILL_PER_TICK = 0.06
+# 用水量一天兩個尖峰（早上、晚上），起伏幅度佔平均的比例；尖峰在當地幾點（UTC+8 的 7 點＝UTC 23 點）
+DEMO_TANK_USAGE_SWING = 0.5
+DEMO_TANK_USAGE_PEAK_UTC_HOUR = 23
+DEMO_TANK_USAGE_PERIOD_HOURS = 12
+# 每一格用水量的隨機起伏（比例，均勻分布的半寬）
+DEMO_TANK_USAGE_NOISE = 0.3
+# 沒設啟停水位的池（例：消防池）幾乎不動：每一格有這個機率跳一個量化單位再跳回來
+DEMO_TANK_IDLE_JITTER_PROBABILITY = 0.03
+
+
 def tick_of(ts):
     """時間 → tick 索引。同時也是 reading 的 seq_no。"""
     return int((ts - TICK_EPOCH).total_seconds() // TICK_SECONDS)
@@ -451,3 +482,137 @@ def load_profile(raw):
         if key not in profile:
             raise ValueError('示範資料統計輪廓缺少必要欄位「%s」' % key)
     return profile
+
+
+# ==================== 設備溫度與抽水機（示範）：純函數 ====================
+
+def _hour_of_day_utc(tick):
+    """tick → 當天的第幾小時（UTC，含小數）。"""
+    seconds = (tick * TICK_SECONDS) % (HOURS_PER_DAY * SECONDS_PER_HOUR)
+    return seconds / SECONDS_PER_HOUR
+
+
+def synth_temp_c(device_uid, tick, params=None):
+    """合成某一格的設備溫度（°C）。同一個 (device_uid, tick) 永遠得到同一個值。
+
+    日夜起伏（下午最熱）＋每格小抖動；每天有小機率是「散熱不良的一天」，白天多熱一段。
+    :param params: demo_profile['thermal']，可覆寫 base／swing／noise／hot_day_probability／hot_day_rise
+    """
+    params = params or {}
+    base = float(params.get('base', DEMO_TEMP_BASE_C))
+    swing = float(params.get('swing', DEMO_TEMP_DAY_SWING_C))
+    noise = float(params.get('noise', DEMO_TEMP_NOISE_C))
+    hot_probability = float(params.get('hot_day_probability', DEMO_TEMP_HOT_DAY_PROBABILITY))
+    hot_rise = float(params.get('hot_day_rise', DEMO_TEMP_HOT_DAY_RISE_C))
+
+    hour = _hour_of_day_utc(tick)
+    # 1 = 一天最熱的時刻，-1 = 最涼
+    day_curve = math.cos(2 * math.pi * (hour - DEMO_TEMP_PEAK_UTC_HOUR) / HOURS_PER_DAY)
+    temp = base + swing * day_curve
+    day = tick // TICKS_PER_DAY
+    if random.Random(_seed(device_uid, 'thermal-hot-day', day)).random() < hot_probability:
+        # 只有白天那一半會多熱，半夜不受影響
+        temp += hot_rise * max(0.0, day_curve)
+    temp += random.Random(_seed(device_uid, 'thermal', tick)).gauss(0.0, noise)
+    return round(round(temp / DEMO_TEMP_QUANTUM) * DEMO_TEMP_QUANTUM, 1)
+
+
+def step_pump_demand(previous, level, start_level, stop_level):
+    """啟停磁滯：給前一刻狀態與現在水位，回傳抽水機現在該不該轉。
+
+    排水（啟動 > 停止）：水位 ≥ 啟動＝轉、≤ 停止＝停。
+    補水（啟動 < 停止）：水位 ≤ 啟動＝轉、≥ 停止＝停。
+    兩條線中間維持前一刻的狀態。
+    """
+    if start_level > stop_level:
+        if level >= start_level:
+            return True
+        if level <= stop_level:
+            return False
+    else:
+        if level <= start_level:
+            return True
+        if level >= stop_level:
+            return False
+    return bool(previous)
+
+
+def pump_states(pump_numbers, demand, tick):
+    """抽水機組每一台的狀態（update_health 的 pumps 格式）。
+
+    要抽水時只開「今天的主機」，其餘待機；主機每天輪替一台（常見的交替運轉）。
+    """
+    numbers = list(pump_numbers)
+    if not numbers:
+        return []
+    lead = numbers[(tick // TICKS_PER_DAY) % len(numbers)]
+    return [{'no': no, 'state': 'running' if (demand and no == lead) else 'standby'}
+            for no in numbers]
+
+
+def _quantize(value):
+    return round(round(value / VALUE_QUANTUM) * VALUE_QUANTUM, 2)
+
+
+def _quantize_dithered(value, rnd):
+    """量化到顯示解析度，尾數用機率決定進位或捨去（rnd 由該格的種子來，所以仍是決定性的）。
+
+    水池模擬每一格從「上一格已量化的值」往下推——這樣狀態只有（水位、抽水機開關）兩樣，
+    排程分很多次接著演才會跟一次演完一樣。但一格的用水量常常不到一個量化單位，
+    直接四捨五入會整格被吃掉、水位在離峰時段永遠不動；用機率進位，平均用水量才是對的。
+    """
+    units = value / VALUE_QUANTUM
+    base = math.floor(units + 1e-9)
+    if rnd.random() < units - base:
+        base += 1
+    return round(base * VALUE_QUANTUM, 2)
+
+
+def synth_tank_series(device_uid, start_tick, end_tick, initial_value, pump_on,
+                      start_level=None, stop_level=None, params=None):
+    """水池水位模擬：用水讓水位掉、抽水機補回來（或反過來排水），抽水機狀態會影響水位。
+
+    從 initial_value 與 pump_on 往後一格一格推，所以是接在現有資料後面演下去；
+    每一格的用水量由 (device_uid, tick) 決定，同樣的起點重算會得到同一批數字。
+
+    :param start_level, stop_level: 啟停水位（與 initial_value 同一個值域）。
+        都沒給＝沒有抽水控制的池（例：消防池），水位幾乎不動。
+    :param params: demo_profile['tank']，可覆寫 usage_per_tick／fill_per_tick／floor／ceiling
+    :return: [(ts, value), ...]。序號由呼叫端接在設備自己的游標後面。
+    """
+    params = params or {}
+    usage = float(params.get('usage_per_tick', DEMO_TANK_USAGE_PER_TICK))
+    fill = float(params.get('fill_per_tick', DEMO_TANK_FILL_PER_TICK))
+    floor = params.get('floor')
+    ceiling = params.get('ceiling')
+    controlled = bool(start_level and stop_level and start_level != stop_level)
+    # 補水：用水讓水位掉、抽水機補；排水：進水讓水位升、抽水機排
+    direction = -1.0 if (not controlled or start_level < stop_level) else 1.0
+
+    level = _quantize(float(initial_value))
+    rows = []
+    for tick in range(start_tick, end_tick):
+        rnd = random.Random(_seed(device_uid, 'tank', tick))
+        if controlled:
+            hour = _hour_of_day_utc(tick)
+            daily = 1.0 + DEMO_TANK_USAGE_SWING * math.cos(
+                2 * math.pi * (hour - DEMO_TANK_USAGE_PEAK_UTC_HOUR) / DEMO_TANK_USAGE_PERIOD_HOURS)
+            jitter = 1.0 + rnd.uniform(-DEMO_TANK_USAGE_NOISE, DEMO_TANK_USAGE_NOISE)
+            level += direction * usage * daily * jitter
+            if pump_on:
+                level -= direction * fill
+            if floor is not None:
+                level = max(float(floor), level)
+            if ceiling is not None:
+                level = min(float(ceiling), level)
+            value = _quantize_dithered(level, rnd)
+            # 下一格從量化後的值接著演（見 _quantize_dithered）
+            level = value
+            pump_on = step_pump_demand(pump_on, value, start_level, stop_level)
+        else:
+            # 沒有抽水控制：停在原地，偶爾抖一個量化單位（感測器雜訊）
+            value = _quantize(level)
+            if rnd.random() < DEMO_TANK_IDLE_JITTER_PROBABILITY:
+                value = _quantize(level + rnd.choice((-VALUE_QUANTUM, VALUE_QUANTUM)))
+        rows.append((ts_of(tick), value))
+    return rows

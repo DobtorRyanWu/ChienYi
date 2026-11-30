@@ -147,7 +147,12 @@ class CommunityWaterPortal(http.Controller):
                 status = 'high'
             else:
                 status = 'ok'
+        # 設備溫度（只有狀態區段，沒有度數）與水位控制（啟停水位、抽水機組），取這個池的代表設備；
+        # 沒裝表或沒設定就是 None，前台不畫那一塊
+        extra = device._frontend_status_payload() if device else {'thermal': None, 'control': None}
         return {
+            'thermal': extra['thermal'],
+            'control': extra['control'],
             'id': tank.id,
             'name': tank.name,
             'usage': dict(tank._fields['usage'].selection).get(tank.usage, ''),

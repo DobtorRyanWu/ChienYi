@@ -48,13 +48,20 @@ class TestCommunityPageLayout(HttpCase):
         self.assertEqual(len(doc.xpath(WATER_APP)), 1, '水情頁外框要帶 cw-water，大螢幕的放寬規則才套得上')
         self.assertEqual(len(doc.xpath(SIDE)), 1, '#wlApp 底下要恰好一個左欄 .cw-col-side')
         self.assertEqual(len(doc.xpath(MAIN)), 1, '#wlApp 底下要恰好一個右欄 .cw-col-main')
-        for node_id in ('wlTanks', 'wlRanges'):
+        for node_id in ('wlTanks', 'wlControl', 'wlThermal', 'wlRanges'):
             self.assertEqual(len(doc.xpath("%s//*[@id='%s']" % (SIDE, node_id))), 1, '#%s 要在左欄' % node_id)
         for node_id in ('wlChart', 'wlMapCard'):
             self.assertEqual(len(doc.xpath("%s//*[@id='%s']" % (MAIN, node_id))), 1, '#%s 要在右欄' % node_id)
-        # DOM 順序＝手機版由上而下的順序：池 → 時間範圍 → 圖表 → 地圖
-        order = [el.get('id') for el in doc.xpath("//*[@id='wlTanks' or @id='wlRanges' or @id='wlChart' or @id='wlMapCard']")]
-        self.assertEqual(order, ['wlTanks', 'wlRanges', 'wlChart', 'wlMapCard'])
+        # DOM 順序＝手機版由上而下的順序：池 → 水位控制 → 設備溫度 → 時間範圍 → 圖表 → 地圖
+        order = [el.get('id') for el in doc.xpath(
+            "//*[@id='wlTanks' or @id='wlControl' or @id='wlThermal' or @id='wlRanges'"
+            " or @id='wlChart' or @id='wlMapCard']")]
+        self.assertEqual(order, ['wlTanks', 'wlControl', 'wlThermal', 'wlRanges', 'wlChart', 'wlMapCard'])
+        # 水位控制與設備溫度預設收起來（4.1.0）：這個池沒設定、設備沒回報過溫度時不露出空白卡片，
+        # 由核心 JS 依資料決定要不要打開
+        for node_id in ('wlControl', 'wlThermal'):
+            node = doc.xpath("//*[@id='%s']" % node_id)[0]
+            self.assertIsNotNone(node.get('hidden'), '#%s 預設要收起來' % node_id)
 
     def test_site_list_page_does_not_widen(self):
         doc = self._page('/community')

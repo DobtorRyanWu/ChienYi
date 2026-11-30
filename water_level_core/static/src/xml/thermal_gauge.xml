@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="water_level_core.ThermalGauge">
+        <div t-attf-class="o_wl_thermal is-#{state}">
+            <span class="o_wl_thermal_end">C</span>
+            <span class="o_wl_thermal_bar">
+                <span t-if="hasNeedle" class="o_wl_thermal_needle"
+                      t-attf-style="left: #{position}%"/>
+            </span>
+            <span class="o_wl_thermal_end">H</span>
+            <span class="o_wl_thermal_label" t-esc="label"/>
+        </div>
+    </t>
+
+</templates>

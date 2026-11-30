@@ -44,7 +44,11 @@
     # 3.2.2: 前台水尺的警戒標籤對齊自己的虛線，不再被穿過或互相疊住；太靠近警戒線的刻度數字不畫
     # 3.2.3: update_health、ingest_readings 標 @api.private——裡面不查權限就 sudo 寫，公開時任何登入帳號
     #        （含自行註冊的前台帳號）都能經 RPC 偽造設備健康與水位、觸發告警（tests/test_rpc_private.py）
-    'version': '18.0.3.2.4',
+    # 3.3.0: 設備溫度（散熱狀況：度數只給內部使用者，前台只有正常／偏高／過熱與橫條位置）與水位控制
+    #        （啟動／停止水位、抽水機組狀態，只顯示不下指令）；後台「設備狀態總覽」；上報契約預留
+    #        device.temperature_c、device.pumps；示範合成器可合成溫度、抽水機狀態與水池補水鋸齒。
+    #        沒設定的站前後台畫面不變。
+    'version': '18.0.3.3.0',
     'category': 'Services/Water Level',
     'summary': '監測場域、監測站、時序水位紀錄、雜湊鏈稽核、告警與設備上報端點',
     'description': """
@@ -90,6 +94,7 @@
         # Views
         'views/water_level_site_views.xml',
         'views/water_level_views.xml',
+        'views/water_level_status_views.xml',
         'views/water_level_map_views.xml',
         'views/water_level_source_views.xml',
         'views/water_level_event_views.xml',
@@ -105,6 +110,9 @@
             'water_level_core/static/src/js/latlng_map_picker.js',
             'water_level_core/static/src/xml/latlng_map_picker.xml',
             'water_level_core/static/src/css/latlng_map_picker.css',
+            'water_level_core/static/src/js/thermal_gauge.js',
+            'water_level_core/static/src/xml/thermal_gauge.xml',
+            'water_level_core/static/src/css/thermal_gauge.css',
         ],
         # 前台水位圖表（工程頁與社區頁共用）。Chart.js 不進 bundle，由頁面 JS 動態載入；
         # Leaflet 與 construction_portal 列同一組路徑，Odoo 組 bundle 時同路徑只收一次。

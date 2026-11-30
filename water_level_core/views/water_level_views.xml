@@ -23,6 +23,12 @@
                        decoration-warning="level_state in ['lv2', 'lv3']"
                        decoration-success="level_state == 'normal'"/>
                 <field name="is_offline" string="斷線"/>
+                <field name="thermal_state" widget="badge" optional="show"
+                       decoration-danger="thermal_state in ['hot', 'critical']"
+                       decoration-warning="thermal_state == 'warm'"
+                       decoration-success="thermal_state == 'normal'"
+                       decoration-muted="thermal_state == 'unknown'"/>
+                <field name="pump_summary" optional="show"/>
                 <field name="has_api_key" string="已設金鑰" optional="show"/>
             </list>
         </field>
@@ -117,6 +123,21 @@
                     <notebook>
                         <page string="設備健康與韌性" name="health">
                             <group>
+                                <group string="散熱" name="thermal">
+                                    <field name="is_offline" invisible="1"/>
+                                    <field name="thermal_gauge_pos" widget="wl_thermal_gauge"
+                                           string="溫度計"/>
+                                    <field name="thermal_state" widget="badge"
+                                           decoration-danger="thermal_state in ['hot', 'critical']"
+                                           decoration-warning="thermal_state == 'warm'"
+                                           decoration-success="thermal_state == 'normal'"
+                                           decoration-muted="thermal_state == 'unknown'"/>
+                                    <field name="device_temp_c" invisible="not temp_reported_at"/>
+                                    <field name="temp_reported_at"/>
+                                    <field name="temp_warn_c"/>
+                                    <field name="temp_hot_c"/>
+                                    <field name="temp_critical_c"/>
+                                </group>
                                 <group string="電源">
                                     <field name="power_source"/>
                                     <field name="on_backup_power"/>
@@ -148,6 +169,38 @@
                                 <field name="feature_realtime_alert"/>
                             </group>
                         </page>
+                        <page string="水位控制" name="pump_control">
+                            <div class="alert alert-info" role="alert">
+                                這一頁只是把現場的設定與抽水機狀態留一份在這裡給畫面看。
+                                改啟動、停止水位<strong>不會</strong>送指令到設備；
+                                抽水機狀態由設備回報，不能在這裡切換。
+                            </div>
+                            <group>
+                                <group string="啟停水位（與警戒水位同一個基準）">
+                                    <field name="pump_start_level"/>
+                                    <field name="pump_stop_level"/>
+                                    <field name="pump_control_mode"/>
+                                </group>
+                                <group string="目前狀態">
+                                    <field name="last_value" string="目前水位(m)"/>
+                                    <field name="pump_summary"/>
+                                </group>
+                            </group>
+                            <field name="pump_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="pump_no"/>
+                                    <field name="name" placeholder="例如：1 號機"/>
+                                    <field name="state" widget="badge"
+                                           decoration-success="state == 'running'"
+                                           decoration-info="state == 'standby'"
+                                           decoration-danger="state == 'fault'"
+                                           decoration-muted="state == 'unknown'"/>
+                                    <field name="state_since"/>
+                                    <field name="active" widget="boolean_toggle"/>
+                                </list>
+                            </field>
+                        </page>
                     </notebook>
                 </sheet>
                 <chatter/>
@@ -165,6 +218,8 @@
                 <field name="site_id"/>
                 <filter name="filter_alerting" string="警戒中"
                         domain="[('level_state', '!=', 'normal')]"/>
+                <filter name="filter_thermal" string="溫度偏高或過熱"
+                        domain="[('thermal_state', 'in', ['warm', 'hot', 'critical'])]"/>
                 <separator/>
                 <filter name="filter_inactive" string="已停用"
                         domain="[('active', '=', False)]"/>

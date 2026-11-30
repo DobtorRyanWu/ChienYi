@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ============================================================ -->
+    <!-- 設備狀態總覽：水位、設備溫度（散熱）、抽水機組，一台一張卡        -->
+    <!-- 2026-11：真設備 12 月才到位，這個畫面先用示範資料做出來放著。      -->
+    <!-- ============================================================ -->
+
+    <record id="view_water_level_device_status_kanban" model="ir.ui.view">
+        <field name="name">water.level.device.status.kanban</field>
+        <field name="model">water.level.device</field>
+        <field name="arch" type="xml">
+            <!-- 只看不改：不能在這裡新增／改名／刪除場域，也不能把卡片拖到別的場域（設備的場域本來就鎖住） -->
+            <kanban default_group_by="site_id" class="o_kanban_small_column" create="0"
+                    group_create="false" group_edit="false" group_delete="false"
+                    records_draggable="false">
+                <field name="is_offline"/>
+                <field name="is_demo"/>
+                <field name="level_state"/>
+                <field name="thermal_state"/>
+                <field name="pump_control_mode"/>
+                <field name="pump_summary"/>
+                <templates>
+                    <t t-name="card">
+                        <div class="oe_kanban_global_click">
+                            <strong><field name="name"/></strong>
+                            <div t-if="record.is_demo.raw_value">
+                                <span class="badge text-bg-warning">示範資料</span>
+                            </div>
+
+                            <!-- 斷線一定要標出來：下面的數字是最後一次上報的，不是現況 -->
+                            <div t-if="record.is_offline.raw_value"
+                                 class="text-danger small fw-bold mt-1">
+                                ⚠ 設備斷線，以下為最後一次上報
+                            </div>
+
+                            <div class="d-flex align-items-baseline gap-2 mt-2">
+                                <span class="fs-4 fw-bold" style="font-variant-numeric:tabular-nums;">
+                                    <field name="last_value"/>
+                                </span>
+                                <span class="text-muted">m</span>
+                                <field name="level_state" widget="badge"
+                                       decoration-danger="level_state in ['lv1', 'low1']"
+                                       decoration-warning="level_state in ['lv2', 'lv3', 'low2', 'low3']"
+                                       decoration-success="level_state == 'normal'"/>
+                            </div>
+
+                            <div class="mt-2">
+                                <div class="text-muted small">設備溫度</div>
+                                <field name="thermal_gauge_pos" widget="wl_thermal_gauge"/>
+                            </div>
+
+                            <div t-if="record.pump_control_mode.raw_value or record.pump_summary.raw_value"
+                                 class="mt-2">
+                                <div class="text-muted small">水位控制</div>
+                                <div t-if="record.pump_control_mode.raw_value" class="small">
+                                    啟動 <field name="pump_start_level"/> m ·
+                                    停止 <field name="pump_stop_level"/> m
+                                    （<field name="pump_control_mode"/>）
+                                </div>
+                                <div t-if="record.pump_summary.raw_value" class="small fw-bold">
+                                    抽水機：<field name="pump_summary"/>
+                                </div>
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="action_water_level_device_status" model="ir.actions.act_window">
+        <field name="name">設備狀態總覽</field>
+        <field name="res_model">water.level.device</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'kanban', 'view_id': ref('view_water_level_device_status_kanban')}),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_water_level_device_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_water_level_device_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">還沒有監測站</p>
+            <p>每一台監測站一張卡：目前水位、設備溫度（散熱狀況）與抽水機組的運作狀態。</p>
+        </field>
+    </record>
+
+</odoo>
