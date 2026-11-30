@@ -9,18 +9,21 @@
 * 獨立類別（不繼承 ConstructionPortal）：同名方法會污染整個前台；要用它的守衛時呼叫 PORTAL 這個實例。
 """
 import base64
+import json
 import logging
 
 from werkzeug.exceptions import NotFound
 
 from odoo import _, fields, http
 from odoo.exceptions import AccessError, MissingError, UserError, ValidationError
-from odoo.http import request
+from odoo.http import Response, request
 
 from odoo.addons.construction_portal.controllers.portal import ConstructionPortal
 from odoo.addons.portal.controllers.portal import pager as portal_pager
 
-from ..models.official_doc import DIRECTION_INCOMING, DIRECTION_SELECTION, STATE_PENDING, STATE_SELECTION
+from ..models import official_doc_pdf as pdf
+from ..models.official_doc import (
+    DIRECTION_INCOMING, DIRECTION_SELECTION, PDF_AUTOFILL_LABELS, STATE_PENDING, STATE_SELECTION)
 
 _logger = logging.getLogger(__name__)
 
@@ -53,6 +56,10 @@ def _clean_date(value):
 class ConstructionOfficialDocPortal(http.Controller):
 
     # ── 共用 ──────────────────────────────────────────────────────────────
+    @staticmethod
+    def _json(payload, status=200):
+        return Response(json.dumps(payload, ensure_ascii=False), status=status, content_type='application/json')
+
     def _project(self, project_id):
         """看得到的工程；看不到回 None（呼叫端導回首頁）。"""
         try:
@@ -221,6 +228,7 @@ class ConstructionOfficialDocPortal(http.Controller):
             'default_direction': DIRECTION_INCOMING,
             'today': fields.Date.to_string(fields.Date.context_today(request.env.user)),
             'max_files': MAX_UPLOAD_FILES,
+            'max_pdf_bytes': pdf.MAX_PDF_BYTES,
             'flash_tone': tone,
             'flash_text': text,
             'page_name': 'construction_official_doc_new',
@@ -228,6 +236,28 @@ class ConstructionOfficialDocPortal(http.Controller):
             'nav_badges': PORTAL._get_nav_badges(project),
         }
         return request.render('construction_office.portal_official_doc_form', values)
+
+    @http.route(['/construction/<int:project_id>/official-doc/autofill'],
+                type='http', auth='user', website=True, methods=['POST'], csrf=True)
+    def official_doc_autofill(self, project_id, **post):
+        """新增頁選了電子公文 PDF 後，抽字帶出主旨、公文日期、文號、機關（JSON；只回建議值，不存任何東西）。
+
+        權限同新增公文：工程要看得到＋不是閱覽角色。表單上已經有值的欄位（post 帶來）不會被回傳＝不覆蓋。
+        PDF 不可信：大小、頁數的限制與失敗處理都在 models/official_doc_pdf.py；這裡不回任何例外內容。
+        """
+        if not self._project(project_id) or not request.env.user._portal_can_write():
+            return self._json({'status': 'forbidden', 'fields': {}, 'message': '權限不足'}, 403)
+        upload = request.httprequest.files.get('file')
+        if not upload:
+            return self._json({'status': 'no_file', 'fields': {}, 'message': '沒有收到檔案'}, 400)
+        raw = upload.read(pdf.MAX_PDF_BYTES + 1)            # 多讀 1 byte 才分得出「剛好上限」與「超過」
+        current = {name: (post.get(name) or '').strip() for name in PDF_AUTOFILL_LABELS}
+        direction = post.get('direction') if post.get('direction') in dict(DIRECTION_SELECTION) else None
+        result = request.env[DOC_MODEL]._pdf_autofill(raw, current, direction)
+        fields_out = {name: (value.isoformat() if name == 'doc_date' else value)
+                      for name, value in result['values'].items()}
+        return self._json(
+            {'status': result['status'], 'fields': fields_out, 'kept': result['kept'], 'message': result['message']})
 
     @http.route(['/construction/<int:project_id>/official-doc/create'],
                 type='http', auth='user', website=True, methods=['POST'], csrf=True)

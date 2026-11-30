@@ -368,11 +368,54 @@
                         <div style="margin-bottom: 16px;">
                             <label class="form-label" style="font-size: 0.85rem;" for="od_files">附件（掃描檔、照片，最多 <t t-esc="max_files"/> 個）</label>
                             <input type="file" id="od_files" name="files" class="form-control" multiple="multiple"/>
+                            <!-- 選了電子公文 PDF 會自動帶出主旨、日期、文號、機關（只填空的欄位）；結果以純文字顯示在這裡 -->
+                            <div id="od_pdf_hint" class="cy-task-sub" role="status" style="margin-top: 4px;"/>
                         </div>
                         <button type="submit" class="cy-btn cy-btn-primary cy-btn-block" style="min-height: 44px;">
                             <i class="fa fa-save"/> 儲存
                         </button>
                     </form>
+                    <script>
+                        (function () {
+                            var form = document.querySelector('form[action$="/official-doc/create"]');
+                            var fileInput = document.getElementById('od_files');
+                            var hint = document.getElementById('od_pdf_hint');
+                            if (!form || !fileInput || !hint || !window.fetch || !window.FormData) { return; }
+                            var MAX_PDF_BYTES = <t t-esc="max_pdf_bytes"/>;
+                            var TEXT_FIELDS = ['subject', 'doc_number', 'organization'];
+                            var dateInput = form.elements['doc_date'];
+                            var dateEdited = false;     // 公文日期預設是今天：人沒動過就當沒填
+                            if (dateInput) { dateInput.addEventListener('input', function () { dateEdited = true; }); }
+                            function show(text) { hint.textContent = text || ''; }
+                            fileInput.addEventListener('change', function () {
+                                var pdf = null;
+                                Array.prototype.forEach.call(fileInput.files || [], function (f) {
+                                    if (!pdf &amp;&amp; /\.pdf$/i.test(f.name)) { pdf = f; }
+                                });
+                                if (!pdf) { show(''); return; }
+                                if (pdf.size > MAX_PDF_BYTES) { show('PDF 太大，無法自動帶入，請手填。'); return; }
+                                var body = new FormData();
+                                body.append('csrf_token', form.elements['csrf_token'].value);
+                                body.append('file', pdf);
+                                var checked = form.querySelector('input[name="direction"]:checked');
+                                if (checked) { body.append('direction', checked.value); }
+                                TEXT_FIELDS.forEach(function (n) { body.append(n, form.elements[n].value); });
+                                body.append('doc_date', dateEdited ? dateInput.value : '');
+                                show('讀取 PDF 中…');
+                                fetch(form.action.replace(/create$/, 'autofill'), {
+                                    method: 'POST', body: body, credentials: 'same-origin'
+                                }).then(function (res) { return res.json(); }).then(function (data) {
+                                    var fields = data.fields || {};
+                                    TEXT_FIELDS.forEach(function (n) {
+                                        // 回來時再檢查一次：這段時間人若自己打了字，不蓋掉
+                                        if (fields[n] &amp;&amp; !form.elements[n].value) { form.elements[n].value = fields[n]; }
+                                    });
+                                    if (fields.doc_date &amp;&amp; dateInput &amp;&amp; !dateEdited) { dateInput.value = fields.doc_date; }
+                                    show(data.message);
+                                }).catch(function () { show('無法自動帶入，請手填。'); });
+                            });
+                        })();
+                    </script>
                 </div>
                 <t t-call="construction_portal.portal_bottom_nav_v10"/>
             </div>
