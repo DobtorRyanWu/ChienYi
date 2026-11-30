@@ -11,3 +11,4 @@ from . import test_rpc_private  # update_health／ingest_readings 不能被 RPC 
 from . import test_api_key_access  # 產生上報金鑰先檢查權限，不靠交易 rollback 擋（2026-11-16）
 from . import test_device_status  # 設備溫度（度數不外流）與水位控制（啟停水位、抽水機組）（2026-11-30）
 from . import test_demo_status_synth  # 示範資料：溫度、抽水機狀態、水池補水模擬（2026-11-30）
+from . import test_overview  # 水位總覽：等級共用判定（與前端 JS 同一份案例表）、距下一級警戒、回看時段（2026-11-30）

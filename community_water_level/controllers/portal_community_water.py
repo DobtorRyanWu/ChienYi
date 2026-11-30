@@ -17,6 +17,8 @@ feedback_customer_portal_method_collision），這裡的方法名一律加 _comm
 
 from datetime import timedelta
 
+import pytz
+
 from odoo import fields, http
 from odoo.exceptions import AccessError, MissingError
 from odoo.http import request
@@ -30,6 +32,8 @@ RAW_HOURS_LIMIT = 24
 HOUR_BUCKET_LIMIT = 24 * 7
 BUCKET_HOUR = 'hour'
 BUCKET_DAY = 'day'
+PERCENT_FULL = 100.0
+EPOCH_MS = 1000
 
 
 class CommunityWaterPortal(http.Controller):
@@ -59,10 +63,16 @@ class CommunityWaterPortal(http.Controller):
 
         tanks = request.env['water.level.tank'].sudo().search(
             [('site_id', '=', site.id)], order='sequence, id')
+        tank_states = {t.id: self._community_tank_payload(t) for t in tanks}
         values = {
             'site': site,
             'tanks': tanks,
-            'tank_states': {t.id: self._community_tank_payload(t) for t in tanks},
+            'tank_states': tank_states,
+            # 總覽表的「設備溫度」「抽水機」兩欄：沒有一個池有資料就不出現
+            'overview_cols': {
+                'thermal': any(info['thermal'] for info in tank_states.values()),
+                'pumps': any(info['pumps'] for info in tank_states.values()),
+            },
             'page_name': 'community_water',
             'metered_count': len(tanks.filtered(lambda t: t.device_ids)),
             'default_hours': RANGE_HOURS_DEFAULT,
@@ -111,6 +121,41 @@ class CommunityWaterPortal(http.Controller):
             'series': self._community_series(device, hours) if device else None,
         }
 
+    @http.route(['/community/<int:site_id>/water/timeline'],
+                type='json', auth='user', methods=['POST'])
+    def portal_community_water_timeline(self, site_id, hours=None, **post):
+        """總覽「回看」：這個社區每個池在區間內每個時段的儲水率（%）。
+
+        守衛與 /water/data 相同（_community_site_or_none：record rule 當門）；池只從這個社區挑。
+        先取代表設備每格的最高水位（核心 _overview_timeline），再用池自己的換算（_volume_at）轉成儲水率——
+        與「現在」的儲水率同一條換算。沒裝表的池不出現在 series 裡（前端照舊顯示「尚未裝表」）。
+        """
+        site = self._community_site_or_none(site_id)
+        if not site:
+            return {'error': 'Access denied'}
+        hours = self._community_clean_hours(hours)
+        tanks = request.env['water.level.tank'].sudo().search(
+            [('site_id', '=', site.id)], order='sequence, id')
+        pairs = [(tank, tank.primary_device_id or tank.device_ids[:1]) for tank in tanks]
+        pairs = [(tank, device) for tank, device in pairs if device]
+        devices = request.env['water.level.device'].sudo().browse([device.id for _tank, device in pairs])
+        end = fields.Datetime.now()
+        bucket = BUCKET_DAY if hours > HOUR_BUCKET_LIMIT else BUCKET_HOUR
+        result = devices._overview_timeline(end - timedelta(hours=hours), end, bucket, LOCAL_TZ_NAME)
+        levels_by_device = {s['id']: s['values'] for s in result['series']}
+        series = []
+        for tank, device in pairs:
+            capacity = tank._capacity()
+            series.append({
+                'id': tank.id,
+                'values': [None if level is None or not capacity
+                           else tank._volume_at(level) / capacity * PERCENT_FULL
+                           for level in levels_by_device.get(device.id, [])],
+            })
+        result['series'] = series
+        result['hours'] = hours
+        return result
+
     # ==================== 內部工具 ====================
 
     @staticmethod
@@ -150,9 +195,12 @@ class CommunityWaterPortal(http.Controller):
         # 設備溫度（只有狀態區段，沒有度數）與水位控制（啟停水位、抽水機組），取這個池的代表設備；
         # 沒裝表或沒設定就是 None，前台不畫那一塊
         extra = device._frontend_status_payload() if device else {'thermal': None, 'control': None}
+        # 抽水機台數：與工程站同一份（核心 _overview_row），斷線時運轉／故障台數是 None
+        pumps = device._overview_row()['pumps'] if device else None
         return {
             'thermal': extra['thermal'],
             'control': extra['control'],
+            'pumps': pumps,
             'id': tank.id,
             'name': tank.name,
             'usage': dict(tank._fields['usage'].selection).get(tank.usage, ''),
@@ -204,6 +252,7 @@ class CommunityWaterPortal(http.Controller):
             return {
                 'labels': [to_local(r.ts).strftime('%H:%M') for r in readings],
                 'values': [r.value for r in readings],
+                'epochs': [int(pytz.utc.localize(r.ts).timestamp() * EPOCH_MS) for r in readings],
                 'granularity': 'raw',
             }
 
@@ -221,8 +270,10 @@ class CommunityWaterPortal(http.Controller):
             (bucket, tz_name, device.id, since),
         )
         rows = request.env.cr.fetchall()
+        tz = pytz.timezone(tz_name)
         return {
             'labels': [row[0].strftime(label_format) for row in rows],
             'values': [float(row[1]) for row in rows],
+            'epochs': [int(tz.localize(row[0]).timestamp() * EPOCH_MS) for row in rows],
             'granularity': bucket,
         }

@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""社區水情頁的大螢幕兩欄版面，靠樣板與 CSS 之間的約定成立。
+"""社區水情頁的版面（4.2.0 起與工程頁同一套總覽版面），靠樣板與 CSS／核心 JS 之間的約定成立。
 
-community_water.css 在 ≥1200px 把 #wlApp 排成左右兩欄：左欄 .cw-col-side（站名列、池卡片、時間範圍），
-右欄 .cw-col-main（歷程圖、地圖）。這兩層包裝少了或放錯，CSS 不會報錯、頁面也照樣 200，
-只是大螢幕默默退回單欄——所以把約定寫成測試。放寬寬度只掛在水情頁（.cw-water），
-社區清單頁不跟著變寬。實際排版（各寬度的位置、地圖不缺塊）在 water-odoo/tools/check_community_layout.py。
+核心的 water_level_frontend.css 把 #wlSplit 在 ≥1100px 排成左右兩欄：左 .wl-col-detail（選定的池：水位控制、
+設備溫度、時間範圍、歷程圖），右 .wl-col-map（地圖、顯示切換、圖例、回看）；手機時地圖排在明細上面。
+這些包裝或 id 少了、放錯，CSS 不會報錯、頁面也照樣 200，只是版面默默壞掉或 JS 抓不到節點——所以把約定寫成測試。
+放寬寬度只掛在水情頁（.cw-water），社區清單頁不跟著變寬。實際排版在 water-odoo/tools/check_community_layout.py。
 """
 
 from lxml import html
@@ -12,8 +12,8 @@ from lxml import html
 from odoo.tests import HttpCase, new_test_user, tagged
 
 PASSWORD = 'cw-layout-Pass-2026'
-SIDE = "//div[@id='wlApp']/div[contains(concat(' ', @class, ' '), ' cw-col-side ')]"
-MAIN = "//div[@id='wlApp']/div[contains(concat(' ', @class, ' '), ' cw-col-main ')]"
+DETAIL = "//div[@id='wlSplit']/div[contains(concat(' ', @class, ' '), ' wl-col-detail ')]"
+MAP = "//div[@id='wlSplit']/div[contains(concat(' ', @class, ' '), ' wl-col-map ')]"
 WATER_APP = "//div[contains(concat(' ', @class, ' '), ' cw-app ') and contains(concat(' ', @class, ' '), ' cw-water ')]"
 
 
@@ -43,25 +43,31 @@ class TestCommunityPageLayout(HttpCase):
         self.assertTrue(res.url.endswith(url), '前提不成立：沒有停在 %s，實際 %s' % (url, res.url))
         return html.fromstring(res.content)
 
-    def test_water_page_splits_into_side_and_main_columns(self):
+    def test_water_page_overview_layout(self):
         doc = self._page('/community/%s/water' % self.site.id)
         self.assertEqual(len(doc.xpath(WATER_APP)), 1, '水情頁外框要帶 cw-water，大螢幕的放寬規則才套得上')
-        self.assertEqual(len(doc.xpath(SIDE)), 1, '#wlApp 底下要恰好一個左欄 .cw-col-side')
-        self.assertEqual(len(doc.xpath(MAIN)), 1, '#wlApp 底下要恰好一個右欄 .cw-col-main')
-        for node_id in ('wlTanks', 'wlControl', 'wlThermal', 'wlRanges'):
-            self.assertEqual(len(doc.xpath("%s//*[@id='%s']" % (SIDE, node_id))), 1, '#%s 要在左欄' % node_id)
-        for node_id in ('wlChart', 'wlMapCard'):
-            self.assertEqual(len(doc.xpath("%s//*[@id='%s']" % (MAIN, node_id))), 1, '#%s 要在右欄' % node_id)
-        # DOM 順序＝手機版由上而下的順序：池 → 水位控制 → 設備溫度 → 時間範圍 → 圖表 → 地圖
+        for node_id in ('wlReplayBanner', 'wlSummary', 'wlOverview', 'wlOverviewBody', 'wlSplit'):
+            self.assertEqual(len(doc.xpath("//*[@id='wlApp']//*[@id='%s']" % node_id)), 1, '#%s 要恰好一個' % node_id)
+        self.assertFalse(doc.xpath("//*[@id='wlTanks']"), '池卡片已換成總覽表')
+        self.assertEqual(len(doc.xpath(DETAIL)), 1, '#wlSplit 底下要恰好一個左欄 .wl-col-detail')
+        self.assertEqual(len(doc.xpath(MAP)), 1, '#wlSplit 底下要恰好一個右欄 .wl-col-map')
+        for node_id in ('wlDetailTitle', 'wlControl', 'wlThermal', 'wlRanges', 'wlChart'):
+            self.assertEqual(len(doc.xpath("%s//*[@id='%s']" % (DETAIL, node_id))), 1, '#%s 要在左欄' % node_id)
+        for node_id in ('wlMapCard', 'wlMapModes', 'wlMap', 'wlMapLegend', 'wlReplay'):
+            self.assertEqual(len(doc.xpath("%s//*[@id='%s']" % (MAP, node_id))), 1, '#%s 要在右欄' % node_id)
+        # DOM 順序：狀況列 → 總覽表 → 下半部（明細欄在地圖欄前面；手機上地圖靠 CSS order 排到明細上面）
         order = [el.get('id') for el in doc.xpath(
-            "//*[@id='wlTanks' or @id='wlControl' or @id='wlThermal' or @id='wlRanges'"
+            "//*[@id='wlSummary' or @id='wlOverview' or @id='wlControl' or @id='wlThermal' or @id='wlRanges'"
             " or @id='wlChart' or @id='wlMapCard']")]
-        self.assertEqual(order, ['wlTanks', 'wlControl', 'wlThermal', 'wlRanges', 'wlChart', 'wlMapCard'])
-        # 水位控制與設備溫度預設收起來（4.1.0）：這個池沒設定、設備沒回報過溫度時不露出空白卡片，
-        # 由核心 JS 依資料決定要不要打開
-        for node_id in ('wlControl', 'wlThermal'):
+        self.assertEqual(order, ['wlSummary', 'wlOverview', 'wlControl', 'wlThermal', 'wlRanges', 'wlChart', 'wlMapCard'])
+        # 沒裝表的池照樣列在總覽表裡
+        self.assertEqual(len(doc.xpath("//*[@id='wlOverviewBody']/tr")), 1, '一個池一列')
+        # 水位控制、設備溫度、回看橫幅預設收起來：沒資料時不露出空白卡片，由核心 JS 依資料決定要不要打開
+        for node_id in ('wlControl', 'wlThermal', 'wlReplayBanner'):
             node = doc.xpath("//*[@id='%s']" % node_id)[0]
             self.assertIsNotNone(node.get('hidden'), '#%s 預設要收起來' % node_id)
+        app = doc.xpath("//*[@id='wlApp']")[0]
+        self.assertEqual(app.get('data-timeline-endpoint'), '/community/%s/water/timeline' % self.site.id)
 
     def test_site_list_page_does_not_widen(self):
         doc = self._page('/community')

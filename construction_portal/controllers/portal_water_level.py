@@ -46,6 +46,7 @@ EXPORT_CHUNK = 5000
 
 HOURS_IN_DAY = 24
 SECONDS_PER_HOUR = 3600
+EPOCH_MS = 1000
 
 # 自訂區間的時間格式：前端送 'YYYY-MM-DD' + 小時（0-23）兩個欄位，
 # 不用 datetime-local——行動瀏覽器對它的分鐘粒度與 UI 差異太大。
@@ -78,6 +79,7 @@ class WaterLevelRoutesMixin:
         devices = request.env['water.level.device'].sudo().search(
             [('project_id', '=', project_id)], order='seq, id')
 
+        device_states = {d.id: self._water_level_device_payload(d) for d in devices}
         # 自訂區間的預設值：迄=今天、起=昨天，使用者一展開就是可以直接按查詢的狀態
         today_local = fields.Datetime.context_timestamp(
             request.env.user, fields.Datetime.now()).date()
@@ -88,7 +90,12 @@ class WaterLevelRoutesMixin:
             'day_count': self._get_project_day_count(project),
             'nav_badges': self._get_nav_badges(project),
             'devices': devices,
-            'device_states': {d.id: self._water_level_device_payload(d) for d in devices},
+            'device_states': device_states,
+            # 總覽表的「設備溫度」「抽水機」兩欄：整個工程沒有一站有資料就不出現（沒設定的站畫面不多一欄空白）
+            'overview_cols': {
+                'thermal': any(info['thermal'] for info in device_states.values()),
+                'pumps': any(info['pumps'] for info in device_states.values()),
+            },
             'default_hours': RANGE_HOURS_DEFAULT,
             'range_max_days': RANGE_HOURS_MAX // HOURS_IN_DAY,
             'custom_date_from': (today_local - timedelta(days=1)).strftime(DATE_INPUT_FORMAT),
@@ -130,6 +137,32 @@ class WaterLevelRoutesMixin:
             'hours': window['hours'],
             'series': self._water_level_series(selected, window),
         }
+
+    @http.route(['/construction/<int:project_id>/water-level/timeline'],
+                type='json', auth='user', methods=['POST'])
+    def portal_water_level_timeline(self, project_id, hours=None,
+                                    date_from=None, hour_from=None,
+                                    date_to=None, hour_to=None, **post):
+        """總覽「回看」：這個工程每一站在目前區間內每個時段的最高水位。
+
+        守衛與 /data 逐行相同（工程讀得到＋不是營造方）；站只從這個工程挑，前端給不了站的 id。
+        24 小時與 7 天以小時為一格、更長以天為一格（與歷程圖分桶同一條界線）。
+        """
+        try:
+            self._document_check_access('project.project', project_id)
+        except (AccessError, MissingError):
+            return {'error': 'Access denied'}
+        if not request.env.user._portal_other_data_visible():
+            return {'error': 'Access denied'}
+
+        window = self._water_level_window(hours, date_from, hour_from, date_to, hour_to)
+        devices = request.env['water.level.device'].sudo().search(
+            [('project_id', '=', project_id)], order='seq, id')
+        bucket = BUCKET_DAY if window['hours'] > HOUR_BUCKET_LIMIT else BUCKET_HOUR
+        result = devices._overview_timeline(
+            window['start'], window['end'], bucket, self._water_level_tz())
+        result['hours'] = window['hours']
+        return result
 
     # ==================== CSV 匯出 ====================
 
@@ -363,23 +396,11 @@ class WaterLevelRoutesMixin:
         return devices.filtered(lambda d: d == d.site_id.primary_device_id)[:1]
 
     def _water_level_device_payload(self, device):
-        """站台摘要。狀態把「斷線」疊在水位等級之上——設備死掉比水位超標更常發生，
-        也更容易被忽略，所以它要蓋過一切。"""
-        offline = device.is_offline
-        # 設備溫度（只有狀態區段，沒有度數）與水位控制（啟停水位、抽水機組）；沒設定的站兩個都是 None
-        status = device._frontend_status_payload()
-        return {
-            'thermal': status['thermal'],
-            'control': status['control'],
-            'id': device.id,
-            'name': device.name,
-            'is_demo': device.is_demo,
-            'seq': device.seq,
-            'map_label': device.map_label or '',
-            'latitude': device.latitude,
-            'longitude': device.longitude,
-            'value': device.last_value if not offline else None,
-            'state': 'offline' if offline else device.level_state,
+        """站台摘要＝核心的總覽一列（_overview_row：水位、狀態、距警戒、溫度區段、抽水機台數，不含度數）
+        再補上要照看的人時區算的時間文字。狀態把「斷線」疊在水位等級之上——設備死掉比水位超標更常發生，
+        也更容易被忽略，所以它要蓋過一切（核心已處理）。"""
+        row = device._overview_row()
+        row.update({
             'last_seen': self._water_level_last_seen_text(device),
             # 絕對時間：相對時間（「1 天前」）不足以讓人決定要改看幾天
             'last_ts': (self._water_level_to_local(device.last_seen).strftime(STAMP_FORMAT)
@@ -387,12 +408,8 @@ class WaterLevelRoutesMixin:
             'last_ts_age_h': (int((fields.Datetime.now() - device.last_seen).total_seconds()
                                   // SECONDS_PER_HOUR)
                               if device.last_seen else None),
-            'levels': {
-                'lv3': device.level_3 or None,
-                'lv2': device.level_2 or None,
-                'lv1': device.level_1 or None,
-            },
-        }
+        })
+        return row
 
     @staticmethod
     def _water_level_last_seen_text(device):
@@ -432,6 +449,7 @@ class WaterLevelRoutesMixin:
             labels = [t.strftime(STAMP_FORMAT if cross_day else '%H:%M') for t in locals_]
             stamps = [t.strftime(STAMP_FORMAT) for t in locals_]
             values = [r.value for r in readings]
+            epochs = [int(pytz.utc.localize(r.ts).timestamp() * EPOCH_MS) for r in readings]
         else:
             label_format = STAMP_FORMAT if granularity == BUCKET_HOUR else '%m/%d'
             request.env.cr.execute(
@@ -450,6 +468,8 @@ class WaterLevelRoutesMixin:
             labels = [row[0].strftime(label_format) for row in buckets]
             stamps = labels
             values = [float(row[1]) for row in buckets]
+            tz = pytz.timezone(tz_name)
+            epochs = [int(tz.localize(row[0]).timestamp() * EPOCH_MS) for row in buckets]
 
         stats = self._water_level_stats(device, window)
         # 表格最新在最上面：現場的人先看到的應該是「現在多高」
@@ -457,6 +477,7 @@ class WaterLevelRoutesMixin:
         return {
             'labels': labels,
             'values': values,
+            'epochs': epochs,
             'granularity': granularity,
             'rows': rows[:TABLE_ROW_LIMIT],
             'row_total': len(rows),

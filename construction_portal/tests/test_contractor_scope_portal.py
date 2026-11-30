@@ -674,6 +674,11 @@ class TestContractorScopePortal(TransactionCase):
         self.assertIn('devices', vals, '監造方照常看得到水位頁')
         _v, res, _s = self._call(self.sup_leader, self.ctrl.portal_water_level_data, self.p.id)
         self.assertIn('devices', res)
+        # 總覽回看（2.42.0）：與 /data 同一組守衛
+        _v, res, _s = self._call(self.field_a, self.ctrl.portal_water_level_timeline, self.p.id)
+        self.assertEqual(res, {'error': 'Access denied'}, '營造方打不到回看')
+        _v, res, _s = self._call(self.sup_leader, self.ctrl.portal_water_level_timeline, self.p.id)
+        self.assertIn('series', res, '監造方照常拿得到回看')
 
     # ═══ 營造廠主管（後台唯讀）：前台寫入全拒 ════════════════════════════════
     def test_manager_frontend_writes_all_denied(self):

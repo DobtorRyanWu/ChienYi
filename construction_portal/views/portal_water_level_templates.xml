@@ -3,7 +3,8 @@
     <!--
         水位監測 /construction/<pid>/water-level（v11）
         - 沿用 v11 外殼：web.frontend_layout + cy-v10-app + portal_v10_header + wb-* 變數
-        - 版面三塊：水尺大字 → 時序圖（三條警戒線）→ Leaflet 站點圖 + 上下游站台列
+        - 版面（2.42.0 總覽重做）：狀況列（兼篩選）→ 站台總覽表 → 大螢幕左明細（水尺大字、水位控制、區間、歷程圖）
+          右地圖（顯示切換、圖例、回看）、手機地圖在明細上面 → 逐筆資料（預設收合）
         - 斷線的站保留在清單與地圖上（灰色破折號），不隱藏：設備死掉比水位超標更常發生
         - 資料走 /water-level/data（type=json），前端 vanilla JS 30 秒輪詢
     -->
@@ -36,147 +37,249 @@
                              示範標示仍存在於：站名本身的「（示範）」字樣、後台監測站的緞帶、
                              以及匯出 CSV／匯出圖上的警語——那兩者會離開這一頁單獨流傳，不移除。 -->
                         <div id="wlApp"
+                             data-mode="project"
                              t-att-data-project-id="project.id"
                              t-att-data-default-hours="default_hours">
 
-                            <!-- ===== 目前水位：水尺 + 大字 ===== -->
-                            <section class="wl-hero">
-                                <div class="wl-hero-station" id="wlStationName">
-                                    <t t-esc="(primary_device or devices[0]).name"/>
-                                </div>
-                                <div class="wl-hero-body">
-                                    <!-- 水尺：刻度與水面由 JS 依警戒值算出來 -->
-                                    <div class="wl-gauge" id="wlGauge" aria-hidden="true">
-                                        <div class="wl-gauge-water" id="wlGaugeWater"></div>
-                                        <div class="wl-gauge-surface" id="wlGaugeSurface"></div>
-                                        <div class="wl-gauge-ticks" id="wlGaugeTicks"></div>
-                                    </div>
-                                    <!-- 警戒線：橫穿水尺後往右延伸成虛線，右端標等級與數值 -->
-                                    <div class="wl-hero-lines" id="wlHeroLines" aria-hidden="true"></div>
-                                    <div class="wl-readout">
-                                        <div class="wl-value-row">
-                                            <span class="wl-value" id="wlValue">--</span>
-                                            <span class="wl-unit">m</span>
-                                        </div>
-                                        <div class="wl-status" id="wlStatus">讀取中</div>
-                                        <div class="wl-seen" id="wlSeen"></div>
-                                        <div class="wl-levels" id="wlLevels"></div>
-                                        <!-- 設備溫度（像汽車水溫計的一小條）：設備回報過溫度才出現，JS 填 -->
-                                        <div class="wl-thermal" id="wlThermal" hidden="hidden"></div>
-                                    </div>
-                                </div>
-                            </section>
+                            <!-- ===== 回看中的提示（拖了地圖下方的回看才出現）：整頁數字都是那個時刻的，一定要看得出來 ===== -->
+                            <div class="wl-replay-banner" id="wlReplayBanner" role="status" hidden="hidden">
+                                <span class="wl-replay-banner-text" id="wlReplayBannerText"></span>
+                                <button type="button" class="wl-replay-exit" data-wl-replay-exit="1">回到現在</button>
+                            </div>
 
-                            <!-- ===== 水位控制：啟動／停止水位＋抽水機組狀態（有設定的站才出現，只顯示不操作） ===== -->
-                            <section class="wl-card wl-control" id="wlControl" hidden="hidden">
-                                <div class="wl-card-title">水位控制</div>
-                                <div id="wlControlBody"></div>
-                            </section>
-
-                            <!-- ===== 時間範圍 ===== -->
-                            <section class="wl-ranges" id="wlRanges">
-                                <button type="button" class="wl-range is-active" data-hours="24">24 小時</button>
-                                <button type="button" class="wl-range" data-hours="168">7 天</button>
-                                <button type="button" class="wl-range" data-hours="720">30 天</button>
-                            </section>
-
-                            <!-- ===== 自訂區間（預設收合，維持「開頁就看到 24 小時」的最短路徑） ===== -->
-                            <section class="wl-custom" id="wlCustom">
-                                <button type="button" class="wl-custom-toggle" id="wlCustomToggle"
-                                        aria-expanded="false" aria-controls="wlCustomBody">
-                                    <span>自訂區間</span>
-                                    <span class="wl-custom-caret" aria-hidden="true">▾</span>
+                            <!-- ===== 狀況列：每一格同時是篩選（總覽表與地圖一起篩），由 JS 依資料補齊 ===== -->
+                            <section class="wl-summary" id="wlSummary" role="group" aria-label="依狀況篩選站台">
+                                <button type="button" class="wl-summary-item is-active" data-filter="all">
+                                    <span class="wl-summary-k">全部</span>
+                                    <span class="wl-summary-v"><t t-esc="len(devices)"/> 站</span>
                                 </button>
-                                <div class="wl-custom-body" id="wlCustomBody" hidden="hidden">
-                                    <div class="wl-custom-row">
-                                        <label class="wl-custom-label" for="wlDateFrom">起</label>
-                                        <input type="date" class="wl-custom-date" id="wlDateFrom"
-                                               t-att-value="custom_date_from"/>
-                                        <select class="wl-custom-hour" id="wlHourFrom" aria-label="起始時">
-                                            <t t-foreach="hour_choices" t-as="hour">
-                                                <option t-att-value="str(hour)"
-                                                        t-esc="'%02d 時' % hour"/>
-                                            </t>
-                                        </select>
-                                    </div>
-                                    <div class="wl-custom-row">
-                                        <label class="wl-custom-label" for="wlDateTo">迄</label>
-                                        <input type="date" class="wl-custom-date" id="wlDateTo"
-                                               t-att-value="custom_date_to"/>
-                                        <select class="wl-custom-hour" id="wlHourTo" aria-label="結束時">
-                                            <t t-foreach="hour_choices" t-as="hour">
-                                                <option t-att-value="str(hour)"
-                                                        t-att-selected="hour == 23 and 'selected' or None"
-                                                        t-esc="'%02d 時' % hour"/>
-                                            </t>
-                                        </select>
-                                    </div>
-                                    <div class="wl-custom-actions">
-                                        <button type="button" class="wl-custom-apply" id="wlCustomApply">查詢</button>
-                                        <button type="button" class="wl-custom-clear" id="wlCustomClear">回到快捷</button>
-                                    </div>
-                                    <div class="wl-custom-note" id="wlCustomNote">
-                                        一次最多查 <t t-esc="range_max_days"/> 天。查自訂區間時會暫停自動更新。
-                                    </div>
-                                </div>
                             </section>
 
-                            <!-- ===== 區間摘要：hero 是「現在」，這裡是「這段期間」 ===== -->
-                            <section class="wl-stats" id="wlStats">
-                                <div class="wl-stat">
-                                    <span class="wl-stat-k">最高</span>
-                                    <span class="wl-stat-v" id="wlStatMax">--</span>
-                                </div>
-                                <div class="wl-stat">
-                                    <span class="wl-stat-k">最低</span>
-                                    <span class="wl-stat-v" id="wlStatMin">--</span>
-                                </div>
-                                <div class="wl-stat">
-                                    <span class="wl-stat-k">平均</span>
-                                    <span class="wl-stat-v" id="wlStatAvg">--</span>
-                                </div>
-                                <div class="wl-stat">
-                                    <span class="wl-stat-k">筆數</span>
-                                    <span class="wl-stat-v" id="wlStatCount">--</span>
-                                </div>
-                            </section>
-
-                            <!-- ===== 歷程圖 ===== -->
-                            <section class="wl-card">
+                            <!-- ===== 總覽表：一站一列（原本頁尾的「上下游站台」併進來）。點一列＝看那一站的明細 =====
+                                 首屏 server render，之後由 JS 依輪詢與篩選重畫。窄螢幕每列折成兩行（CSS）。 -->
+                            <section class="wl-card wl-overview-card">
                                 <div class="wl-card-title">
-                                    水位歷程
-                                    <span class="wl-card-note" id="wlChartNote"></span>
-                                    <span class="wl-card-actions">
-                                        <button type="button" class="wl-export-btn" id="wlExportPng">匯出圖</button>
-                                    </span>
+                                    站台總覽
+                                    <span class="wl-card-note" id="wlOverviewNote">由上游至下游・點一列看明細</span>
                                 </div>
-                                <div class="wl-chart-wrap">
-                                    <canvas id="wlChart"></canvas>
-                                    <div class="wl-chart-empty" id="wlChartEmpty">
-                                        <span class="wl-chart-empty-title" id="wlChartEmptyTitle">這段期間沒有資料</span>
-                                        <span class="wl-chart-empty-sub" id="wlChartEmptySub"></span>
-                                        <button type="button" class="wl-chart-empty-cta" id="wlChartEmptyCta"
-                                                hidden="hidden"></button>
-                                    </div>
+                                <div class="wl-overview-wrap">
+                                    <table t-attf-class="wl-overview #{overview_cols['thermal'] and 'has-thermal' or ''} #{overview_cols['pumps'] and 'has-pumps' or ''}"
+                                           id="wlOverview">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col" class="wl-ov-c-name">站</th>
+                                                <th scope="col" class="wl-ov-c-value">水位 (m)</th>
+                                                <th scope="col" class="wl-ov-c-state">狀態</th>
+                                                <th scope="col" class="wl-ov-c-margin">距警戒</th>
+                                                <th scope="col" class="wl-ov-c-thermal">設備溫度</th>
+                                                <th scope="col" class="wl-ov-c-pump">抽水機</th>
+                                                <th scope="col" class="wl-ov-c-seen">更新</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="wlOverviewBody">
+                                            <t t-foreach="devices" t-as="device">
+                                                <t t-set="info" t-value="device_states[device.id]"/>
+                                                <tr t-attf-class="wl-ov-row is-#{info['state']} #{device == (primary_device or devices[0]) and 'is-active' or ''}"
+                                                    t-att-data-device-id="device.id" tabindex="0">
+                                                    <td class="wl-ov-c-name">
+                                                        <span t-attf-class="wl-ov-tag is-#{info['state']}"><t t-esc="info['map_label'] or info['seq']"/></span>
+                                                        <span class="wl-ov-name"><t t-esc="device.name"/></span>
+                                                    </td>
+                                                    <td class="wl-ov-c-value">
+                                                        <t t-if="info['value'] is not None"><t t-esc="'%.2f' % info['value']"/></t>
+                                                        <t t-else="">—</t>
+                                                    </td>
+                                                    <td class="wl-ov-c-state"><span t-attf-class="wl-chip wl-chip-#{info['state']}">…</span></td>
+                                                    <td class="wl-ov-c-margin"></td>
+                                                    <td class="wl-ov-c-thermal"></td>
+                                                    <td class="wl-ov-c-pump"></td>
+                                                    <td class="wl-ov-c-seen"><t t-esc="info['last_seen']"/></td>
+                                                </tr>
+                                            </t>
+                                        </tbody>
+                                    </table>
+                                    <div class="wl-overview-empty" id="wlOverviewEmpty" hidden="hidden">沒有符合這個篩選的站</div>
                                 </div>
-                                <!-- 匯出的圖會離開這一頁單獨流傳，圖上自帶站名與區間，示範站再加警語 -->
-                                <img class="wl-png-preview" id="wlPngPreview" alt="水位歷程圖" hidden="hidden"/>
-                                <div class="wl-png-hint" id="wlPngHint" hidden="hidden">長按圖片可儲存</div>
                             </section>
 
-                            <!-- ===== 逐筆資料 =====
-                                 這是全站唯一的 <table>：兩欄數值要對齊、要能一眼比對相鄰時刻，
+                            <!-- ===== 下半部：大螢幕左明細、右地圖；手機地圖在明細上面（CSS order） ===== -->
+                            <div class="wl-split" id="wlSplit">
+                                <div class="wl-col-detail" id="wlDetail">
+
+                                    <!-- 目前水位：水尺 + 大字 -->
+                                    <section class="wl-hero">
+                                        <div class="wl-hero-station" id="wlStationName">
+                                            <t t-esc="(primary_device or devices[0]).name"/>
+                                        </div>
+                                        <div class="wl-hero-body">
+                                            <!-- 水尺：刻度與水面由 JS 依警戒值算出來 -->
+                                            <div class="wl-gauge" id="wlGauge" aria-hidden="true">
+                                                <div class="wl-gauge-water" id="wlGaugeWater"></div>
+                                                <div class="wl-gauge-surface" id="wlGaugeSurface"></div>
+                                                <div class="wl-gauge-ticks" id="wlGaugeTicks"></div>
+                                            </div>
+                                            <!-- 警戒線：橫穿水尺後往右延伸成虛線，右端標等級與數值 -->
+                                            <div class="wl-hero-lines" id="wlHeroLines" aria-hidden="true"></div>
+                                            <div class="wl-readout">
+                                                <div class="wl-value-row">
+                                                    <span class="wl-value" id="wlValue">--</span>
+                                                    <span class="wl-unit">m</span>
+                                                </div>
+                                                <div class="wl-status" id="wlStatus">讀取中</div>
+                                                <div class="wl-seen" id="wlSeen"></div>
+                                                <div class="wl-levels" id="wlLevels"></div>
+                                                <!-- 設備溫度（像汽車水溫計的一小條）：設備回報過溫度才出現，JS 填 -->
+                                                <div class="wl-thermal" id="wlThermal" hidden="hidden"></div>
+                                            </div>
+                                        </div>
+                                    </section>
+
+                                    <!-- 水位控制：啟動／停止水位＋抽水機組狀態（有設定的站才出現，只顯示不操作） -->
+                                    <section class="wl-card wl-control" id="wlControl" hidden="hidden">
+                                        <div class="wl-card-title">水位控制</div>
+                                        <div id="wlControlBody"></div>
+                                    </section>
+
+                                    <!-- 時間範圍（地圖的回看也跟著這個區間） -->
+                                    <section class="wl-ranges" id="wlRanges">
+                                        <button type="button" class="wl-range is-active" data-hours="24">24 小時</button>
+                                        <button type="button" class="wl-range" data-hours="168">7 天</button>
+                                        <button type="button" class="wl-range" data-hours="720">30 天</button>
+                                    </section>
+
+                                    <!-- 自訂區間（預設收合，維持「開頁就看到 24 小時」的最短路徑） -->
+                                    <section class="wl-custom" id="wlCustom">
+                                        <button type="button" class="wl-custom-toggle" id="wlCustomToggle"
+                                                aria-expanded="false" aria-controls="wlCustomBody">
+                                            <span>自訂區間</span>
+                                            <span class="wl-custom-caret" aria-hidden="true">▾</span>
+                                        </button>
+                                        <div class="wl-custom-body" id="wlCustomBody" hidden="hidden">
+                                            <div class="wl-custom-row">
+                                                <label class="wl-custom-label" for="wlDateFrom">起</label>
+                                                <input type="date" class="wl-custom-date" id="wlDateFrom"
+                                                       t-att-value="custom_date_from"/>
+                                                <select class="wl-custom-hour" id="wlHourFrom" aria-label="起始時">
+                                                    <t t-foreach="hour_choices" t-as="hour">
+                                                        <option t-att-value="str(hour)"
+                                                                t-esc="'%02d 時' % hour"/>
+                                                    </t>
+                                                </select>
+                                            </div>
+                                            <div class="wl-custom-row">
+                                                <label class="wl-custom-label" for="wlDateTo">迄</label>
+                                                <input type="date" class="wl-custom-date" id="wlDateTo"
+                                                       t-att-value="custom_date_to"/>
+                                                <select class="wl-custom-hour" id="wlHourTo" aria-label="結束時">
+                                                    <t t-foreach="hour_choices" t-as="hour">
+                                                        <option t-att-value="str(hour)"
+                                                                t-att-selected="hour == 23 and 'selected' or None"
+                                                                t-esc="'%02d 時' % hour"/>
+                                                    </t>
+                                                </select>
+                                            </div>
+                                            <div class="wl-custom-actions">
+                                                <button type="button" class="wl-custom-apply" id="wlCustomApply">查詢</button>
+                                                <button type="button" class="wl-custom-clear" id="wlCustomClear">回到快捷</button>
+                                            </div>
+                                            <div class="wl-custom-note" id="wlCustomNote">
+                                                一次最多查 <t t-esc="range_max_days"/> 天。查自訂區間時會暫停自動更新。
+                                            </div>
+                                        </div>
+                                    </section>
+
+                                    <!-- 區間摘要：hero 是「現在」，這裡是「這段期間」 -->
+                                    <section class="wl-stats" id="wlStats">
+                                        <div class="wl-stat">
+                                            <span class="wl-stat-k">最高</span>
+                                            <span class="wl-stat-v" id="wlStatMax">--</span>
+                                        </div>
+                                        <div class="wl-stat">
+                                            <span class="wl-stat-k">最低</span>
+                                            <span class="wl-stat-v" id="wlStatMin">--</span>
+                                        </div>
+                                        <div class="wl-stat">
+                                            <span class="wl-stat-k">平均</span>
+                                            <span class="wl-stat-v" id="wlStatAvg">--</span>
+                                        </div>
+                                        <div class="wl-stat">
+                                            <span class="wl-stat-k">筆數</span>
+                                            <span class="wl-stat-v" id="wlStatCount">--</span>
+                                        </div>
+                                    </section>
+
+                                    <!-- 歷程圖 -->
+                                    <section class="wl-card">
+                                        <div class="wl-card-title">
+                                            水位歷程
+                                            <span class="wl-card-note" id="wlChartNote"></span>
+                                            <span class="wl-card-actions">
+                                                <button type="button" class="wl-export-btn" id="wlExportPng">匯出圖</button>
+                                            </span>
+                                        </div>
+                                        <div class="wl-chart-wrap">
+                                            <canvas id="wlChart"></canvas>
+                                            <div class="wl-chart-empty" id="wlChartEmpty">
+                                                <span class="wl-chart-empty-title" id="wlChartEmptyTitle">這段期間沒有資料</span>
+                                                <span class="wl-chart-empty-sub" id="wlChartEmptySub"></span>
+                                                <button type="button" class="wl-chart-empty-cta" id="wlChartEmptyCta"
+                                                        hidden="hidden"></button>
+                                            </div>
+                                        </div>
+                                        <!-- 匯出的圖會離開這一頁單獨流傳，圖上自帶站名與區間，示範站再加警語 -->
+                                        <img class="wl-png-preview" id="wlPngPreview" alt="水位歷程圖" hidden="hidden"/>
+                                        <div class="wl-png-hint" id="wlPngHint" hidden="hidden">長按圖片可儲存</div>
+                                    </section>
+                                </div>
+
+                                <div class="wl-col-map">
+                                    <!-- 地圖：上排選「標記顯示什麼」，下方圖例與回看。點標記出小卡、左邊明細同步切過去 -->
+                                    <section class="wl-card wl-map-card" id="wlMapCard">
+                                        <div class="wl-card-title">站點地圖</div>
+                                        <div class="wl-map-modes" id="wlMapModes" role="group" aria-label="地圖標記顯示">
+                                            <button type="button" class="wl-map-mode is-active" data-map-mode="state">狀態</button>
+                                            <button type="button" class="wl-map-mode" data-map-mode="value">水位</button>
+                                            <button type="button" class="wl-map-mode" data-map-mode="thermal"
+                                                    t-att-hidden="None if overview_cols['thermal'] else 'hidden'">溫度</button>
+                                            <button type="button" class="wl-map-mode" data-map-mode="pump"
+                                                    t-att-hidden="None if overview_cols['pumps'] else 'hidden'">抽水機</button>
+                                        </div>
+                                        <div class="wl-map" id="wlMap"></div>
+                                        <div class="wl-map-legend" id="wlMapLegend" aria-label="圖例"></div>
+                                        <div class="wl-replay" id="wlReplay">
+                                            <div class="wl-replay-head">
+                                                <span class="wl-replay-title">回看</span>
+                                                <span class="wl-replay-label" id="wlReplayLabel">現在</span>
+                                            </div>
+                                            <div class="wl-replay-row">
+                                                <button type="button" class="wl-replay-step" id="wlReplayPrev" aria-label="往前一格">‹</button>
+                                                <input type="range" class="wl-replay-range" id="wlReplayRange"
+                                                       min="0" max="1" step="1" value="1" aria-label="回看的時間點"/>
+                                                <button type="button" class="wl-replay-step" id="wlReplayNext" aria-label="往後一格">›</button>
+                                            </div>
+                                            <div class="wl-replay-note" id="wlReplayNote">往左拖看過去某個時刻各站的水位；區間跟著左邊的 24 小時／7 天／30 天。</div>
+                                        </div>
+                                        <div class="wl-map-hint" id="wlMapHint">點地圖上的站點看小卡，左邊明細會跟著切換</div>
+                                    </section>
+                                </div>
+                            </div>
+
+                            <!-- ===== 逐筆資料（預設收合）=====
+                                 這是逐筆比對用的 <table>：兩欄數值要對齊、要能一眼比對相鄰時刻，
                                  卡片列表做不到（使用者指定表格）。不要「順手」改回卡片。 -->
                             <section class="wl-card" id="wlTableCard">
                                 <div class="wl-card-title">
-                                    水位歷程資料
+                                    <button type="button" class="wl-table-toggle" id="wlTableToggle"
+                                            aria-expanded="false" aria-controls="wlTableWrap">
+                                        水位歷程資料 <span class="wl-custom-caret" aria-hidden="true">▾</span>
+                                    </button>
                                     <span class="wl-card-note" id="wlTableNote"></span>
                                     <span class="wl-card-actions">
                                         <a class="wl-export-btn" id="wlExportCsv"
                                            t-attf-href="/construction/#{project.id}/water-level/export.csv">匯出表</a>
                                     </span>
                                 </div>
-                                <div class="wl-table-wrap" id="wlTableWrap">
+                                <div class="wl-table-wrap" id="wlTableWrap" hidden="hidden">
                                     <table class="wl-table">
                                         <thead>
                                             <tr>
@@ -187,52 +290,7 @@
                                         <tbody id="wlTableBody"></tbody>
                                     </table>
                                     <div class="wl-table-empty" id="wlTableEmpty">這段期間沒有資料</div>
-                                </div>
-                                <div class="wl-table-more" id="wlTableMore" hidden="hidden"></div>
-                            </section>
-
-                            <!-- ===== 站點位置 ===== -->
-                            <section class="wl-card">
-                                <div class="wl-card-title">站點位置</div>
-                                <div class="wl-map" id="wlMap"></div>
-                                <div class="wl-map-hint" id="wlMapHint">點地圖上的站點可切換</div>
-                            </section>
-
-                            <!-- ===== 上下游站台列（server render 首屏，之後由 JS 更新） ===== -->
-                            <section class="wl-card">
-                                <div class="wl-card-title">
-                                    上下游站台
-                                    <span class="wl-card-note">由上游至下游</span>
-                                </div>
-                                <div class="wl-stations" id="wlStations">
-                                    <t t-foreach="devices" t-as="device">
-                                        <t t-set="info" t-value="device_states[device.id]"/>
-                                        <button type="button"
-                                                t-attf-class="wl-station #{device_index == 0 and 'is-active' or ''} #{info['state'] == 'offline' and 'is-offline' or ''}"
-                                                t-att-data-device-id="device.id">
-                                            <span class="wl-station-flow">
-                                                <span class="wl-station-dot"></span>
-                                                <span class="wl-station-line" t-if="device_index &lt; len(devices) - 1"></span>
-                                            </span>
-                                            <span class="wl-station-body">
-                                                <span class="wl-station-name"><t t-esc="device.name"/></span>
-                                                <span class="wl-station-seen"><t t-esc="info['last_seen']"/></span>
-                                            </span>
-                                            <span class="wl-station-value">
-                                                <t t-if="info['value'] is not None">
-                                                    <t t-esc="'%.2f' % info['value']"/><small> m</small>
-                                                </t>
-                                                <t t-else="">—</t>
-                                            </span>
-                                            <span t-attf-class="wl-chip wl-chip-#{info['state']}">
-                                                <t t-if="info['state'] == 'offline'">斷線</t>
-                                                <t t-elif="info['state'] == 'lv1'">一級</t>
-                                                <t t-elif="info['state'] == 'lv2'">二級</t>
-                                                <t t-elif="info['state'] == 'lv3'">三級</t>
-                                                <t t-else="">正常</t>
-                                            </span>
-                                        </button>
-                                    </t>
+                                    <div class="wl-table-more" id="wlTableMore" hidden="hidden"></div>
                                 </div>
                             </section>
                         </div>

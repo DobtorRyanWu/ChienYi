@@ -108,35 +108,24 @@
 }
 
 /* =====================================================================
- * 水情頁自適應版面（2026-10-21 使用者選定「左右兩欄」）
- * 手機 <768px：不動（上面的單欄版面）。
- * 平板 768–1199px：內容放寬到 960、池卡片一排多張、圖表與地圖加高，仍上下疊。
- * 大螢幕 ≥1200px：內容放寬到 1400，#wlApp 排成左右兩欄——
- *   左欄 .cw-col-side（站名列、池卡片直排、時間範圍），右欄 .cw-col-main（歷程圖在上、地圖在下）。
- * 只掛在 .cw-water（水情頁），社區清單頁不跟著變寬；池卡片、圖表、地圖本身的樣式在核心（wl-*），
- * 8069 的工區頁也用那一份，所以這裡只用 .cw-water 底下的選擇器覆寫尺寸與排列。
- * 樣板的兩層包裝由 tests/test_community_page_layout.py 守著；
- * 實際排版（各寬度位置、地圖不缺塊）用 water-odoo/tools/check_community_layout.py 驗。
- * 圖表（Chart.js responsive）與地圖（Leaflet trackResize）跨斷點時會自己跟著容器重算。
+ * 水情頁自適應版面（2026-11-30 改成與工程頁同一套總覽版面，core 3.4.0）
+ * 排列（狀況列 → 總覽表 → 左明細右地圖）與各區塊樣式都在核心的 water_level_frontend.css（wl-*）；
+ * 這裡只管水情頁外框放多寬，以及地圖黏住時要避開本頁自己的頁首（cw-header 52px）。
+ * 只掛在 .cw-water（水情頁），社區清單頁不跟著變寬。
+ * 樣板的掛點與順序由 tests/test_community_page_layout.py 守著；
+ * 實際排版用 water-odoo/tools/check_community_layout.py 驗。
  * ===================================================================== */
+.cw-water { --wb-wl-sticky-top: 64px; }
+.cw-water .wl-detail-title { margin: 2px 4px 10px; font-size: 1rem; font-weight: 700; color: var(--wb-t1); }
+
 @media (min-width: 768px) {
   .cw-water .cw-content { max-width: 960px; padding: 18px 24px 40px; }
-  .cw-water .wl-tanks { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   .cw-water .wl-chart-wrap { height: 300px; }
-  .cw-water .wl-map { height: 300px; }
 }
 
 @media (min-width: 1200px) {
   .cw-water .cw-content { max-width: 1400px; padding: 24px 32px 48px; }
-  .cw-water #wlApp {
-    display: grid;
-    grid-template-columns: 340px minmax(0, 1fr);
-    gap: 20px;
-    align-items: start;
-  }
-  .cw-water .wl-tanks { grid-template-columns: 1fr; }
-  .cw-water .wl-chart-wrap { height: 380px; }
-  .cw-water .wl-map { height: 340px; }
+  .cw-water .wl-chart-wrap { height: 340px; }
 }
 
 /* ===== 事件清單與詳情 ===== */

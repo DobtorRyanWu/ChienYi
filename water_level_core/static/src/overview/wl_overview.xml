@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 後台「水位總覽」：狀況列（兼篩選）→ 總覽表 → 左明細、右地圖（顯示切換、圖例、回看）。與前台同一套版面。 -->
+    <t t-name="water_level_core.Overview">
+        <div class="o_action o_wl_overview">
+        <Layout display="display">
+            <div class="o_wl_page">
+                <div class="o_wl_head">
+                    <h1>水位總覽</h1>
+                    <select t-if="sites.length &gt; 1" class="form-select form-select-sm o_wl_site"
+                            aria-label="監測場域" t-on-change="onSiteChange">
+                        <option value="0" t-att-selected="!state.siteId">全部場域（<t t-esc="sites.length"/>）</option>
+                        <t t-foreach="sites" t-as="site" t-key="site.id">
+                            <option t-att-value="site.id" t-att-selected="state.siteId === site.id" t-esc="site.name"/>
+                        </t>
+                    </select>
+                    <span class="o_wl_sp"/>
+                    <span t-if="state.refreshedAt" class="text-muted small">更新於 <t t-esc="state.refreshedAt"/></span>
+                    <button type="button" class="btn btn-sm btn-light" t-on-click="() => this.refresh()" title="重新整理">
+                        <i class="fa fa-refresh" aria-hidden="true"/> 重新整理
+                    </button>
+                </div>
+
+                <div t-if="state.error" class="alert alert-danger" role="alert" t-esc="state.error"/>
+                <div t-if="!state.loading and !state.devices.length and !state.error" class="o_wl_card o_wl_empty">
+                    目前沒有您可以查看的監測站。（管理員：監測站在「水位監測 › 監測站」建立。）
+                </div>
+
+                <t t-if="state.devices.length">
+                    <!-- 回看中的提示 -->
+                    <div t-if="inReplay" class="o_wl_replay_banner" role="status">
+                        <span t-esc="replayBanner"/>
+                        <button type="button" class="btn btn-sm btn-primary" t-on-click="() => this.leaveReplay()">回到現在</button>
+                    </div>
+
+                    <!-- 狀況列：每一格都是篩選 -->
+                    <div class="o_wl_summary" role="group" aria-label="依狀況篩選監測站">
+                        <t t-foreach="summaryCells" t-as="cell" t-key="cell.key">
+                            <button type="button" t-att-class="'o_wl_sum ' + cell.tone + (cell.active ? ' is-active' : '')"
+                                    t-att-disabled="cell.disabled" t-att-aria-pressed="cell.active ? 'true' : 'false'"
+                                    t-att-title="cell.disabled ? '回看時沒有這項資料（只有現在的狀態，沒有保存歷史）' : ''"
+                                    t-on-click="() => this.setFilter(cell)">
+                                <span class="o_wl_sum_k" t-esc="cell.k"/>
+                                <span class="o_wl_sum_v" t-esc="cell.v"/>
+                            </button>
+                        </t>
+                    </div>
+
+                    <!-- 總覽表 -->
+                    <div class="o_wl_card">
+                        <div class="o_wl_card_title">監測站總覽 <span class="text-muted small">點一列看明細</span></div>
+                        <div class="table-responsive">
+                            <table class="table table-sm o_wl_table mb-0">
+                                <thead>
+                                    <tr>
+                                        <th t-if="showSiteColumn">場域</th>
+                                        <th>站</th>
+                                        <th class="text-end">水位 (m)</th>
+                                        <th>狀態</th>
+                                        <th>距警戒</th>
+                                        <th t-if="liveSummary.hasThermal">設備溫度</th>
+                                        <th t-if="liveSummary.hasPumps">抽水機</th>
+                                        <th>更新</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <t t-foreach="visibleItems" t-as="item" t-key="item.id">
+                                        <tr t-att-class="rowClass(item)" tabindex="0"
+                                            t-on-click="() => this.selectDevice(item.id)"
+                                            t-on-keydown="(ev) => this.onRowKey(ev, item.id)">
+                                            <td t-if="showSiteColumn" class="text-muted" t-esc="item.site[1]"/>
+                                            <td>
+                                                <span t-att-class="'o_wl_tag is-' + toneOf(item)" t-esc="item.map_label or item.seq"/>
+                                                <b t-esc="item.name"/>
+                                            </td>
+                                            <td class="text-end fw-bold" t-esc="fmtValue(item.value)"/>
+                                            <td><span t-att-class="'o_wl_chip is-' + toneOf(item)" t-esc="chipLabel(item)"/></td>
+                                            <td t-esc="marginText(item)"/>
+                                            <td t-if="liveSummary.hasThermal">
+                                                <span t-if="item.replay or !thermalKey(item)" class="text-muted">—</span>
+                                                <span t-else="" t-att-class="'o_wl_thermal_txt is-' + thermalKey(item)"
+                                                      t-esc="labels.THERMAL_LABEL[thermalKey(item)]"/>
+                                            </td>
+                                            <td t-if="liveSummary.hasPumps">
+                                                <span t-if="item.replay" class="text-muted">—</span>
+                                                <span t-else="" t-att-class="item.pumps and item.pumps.fault ? 'text-danger fw-bold' : ''"
+                                                      t-esc="pumpText(item)"/>
+                                            </td>
+                                            <td class="text-muted small" t-esc="item.replay ? '—' : item.last_seen"/>
+                                        </tr>
+                                    </t>
+                                </tbody>
+                            </table>
+                            <div t-if="!visibleItems.length" class="text-muted text-center py-3">沒有符合這個篩選的站</div>
+                        </div>
+                    </div>
+
+                    <div class="o_wl_split">
+                        <!-- 左：選中站的明細 -->
+                        <div class="o_wl_detail">
+                            <div class="o_wl_card" t-if="selected">
+                                <div class="o_wl_detail_head">
+                                    <div>
+                                        <div class="text-muted small" t-esc="selected.site[1]"/>
+                                        <h2 t-esc="selected.name"/>
+                                    </div>
+                                    <span class="o_wl_sp"/>
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button" class="btn btn-light" t-on-click="openDevice">監測站</button>
+                                        <button type="button" class="btn btn-light" t-on-click="openEvents">事件</button>
+                                        <button type="button" class="btn btn-light" t-on-click="openReadings">紀錄</button>
+                                    </div>
+                                </div>
+                                <div class="o_wl_big">
+                                    <span class="o_wl_big_v" t-esc="fmtValue(selected.value)"/><span class="text-muted"> m</span>
+                                    <span t-att-class="'o_wl_status is-' + toneOf(selected)" t-esc="stateLabel(selected)"/>
+                                </div>
+                                <div class="text-muted small">
+                                    <t t-if="selected.replay">回看 <t t-esc="replayLabel"/></t>
+                                    <t t-else="" t-esc="selected.last_seen"/>
+                                    <t t-if="selected.margin">・<t t-esc="marginText(selected)"/></t>
+                                </div>
+                                <div t-if="!selected.replay and selected.thermal" class="o_wl_line">
+                                    <span class="text-muted">設備溫度</span>
+                                    <span t-att-class="'o_wl_thermal_txt is-' + thermalKey(selected)"
+                                          t-esc="labels.THERMAL_LABEL[thermalKey(selected)]"/>
+                                </div>
+                                <div t-if="selected.control" class="o_wl_line">
+                                    <span class="o_wl_ctl_start">啟動 <b t-esc="fmtValue(selected.control.start)"/> m</span>
+                                    <span class="o_wl_ctl_stop">停止 <b t-esc="fmtValue(selected.control.stop)"/> m</span>
+                                    <span class="text-muted small" t-esc="labels.CONTROL_MODE_LABEL[selected.control.mode] or ''"/>
+                                </div>
+                                <div t-if="selected.pumps" class="o_wl_line">
+                                    <span class="text-muted">抽水機</span>
+                                    <span t-if="selected.replay" class="text-muted">回看時不顯示（只有現在的狀態，沒有保存歷史）</span>
+                                    <span t-else="" t-esc="pumpText(selected)"/>
+                                </div>
+
+                                <div class="btn-group btn-group-sm o_wl_ranges" role="group" aria-label="時間範圍">
+                                    <t t-foreach="ranges" t-as="range" t-key="range.hours">
+                                        <button type="button" t-att-class="'btn ' + (state.hours === range.hours ? 'btn-primary' : 'btn-light')"
+                                                t-on-click="() => this.setRange(range.hours)" t-esc="range.label"/>
+                                    </t>
+                                </div>
+                                <div class="o_wl_card_title mt-2">水位歷程 <span class="text-muted small" t-esc="chartNote"/></div>
+                                <div class="o_wl_chart"><canvas t-ref="chart"/></div>
+                                <div t-if="state.series and !state.series.points.length" class="text-muted small text-center">這段期間沒有資料</div>
+                            </div>
+                        </div>
+
+                        <!-- 右：地圖 -->
+                        <div class="o_wl_mapcol">
+                            <div class="o_wl_card">
+                                <div class="o_wl_card_title">站點地圖</div>
+                                <div t-if="!hasLeaflet" class="alert alert-warning">地圖函式庫未載入（web_leaflet_lib）。</div>
+                                <div class="btn-group btn-group-sm w-100 mb-2" role="group" aria-label="地圖標記顯示">
+                                    <t t-foreach="mapModes" t-as="mode" t-key="mode.key">
+                                        <button t-if="modeVisible(mode.key)" type="button"
+                                                t-att-class="'btn ' + (state.mapMode === mode.key ? 'btn-primary' : 'btn-light')"
+                                                t-att-disabled="modeDisabled(mode.key)"
+                                                t-on-click="() => this.setMapMode(mode.key)" t-esc="mode.label"/>
+                                    </t>
+                                </div>
+                                <div class="o_wl_map" t-ref="map"/>
+                                <div t-if="state.tileFallback" class="text-muted small">OpenStreetMap 底圖載不到，已改用 CARTO。</div>
+                                <div class="o_wl_legend">
+                                    <t t-foreach="legend" t-as="entry" t-key="entry.tone">
+                                        <span><i t-att-class="'o_wl_dot is-' + entry.tone"/><t t-esc="entry.label"/></span>
+                                    </t>
+                                </div>
+                                <div class="o_wl_replay" t-att-class="{ 'is-active': inReplay }">
+                                    <div class="d-flex justify-content-between">
+                                        <b class="small">回看</b>
+                                        <span class="o_wl_replay_label" t-esc="replayLabel"/>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <button type="button" class="btn btn-sm btn-light" aria-label="往前一格"
+                                                t-att-disabled="!replayMax or state.replayIndex === 0"
+                                                t-on-click="() => this.stepReplay(-1)">‹</button>
+                                        <input type="range" class="form-range flex-grow-1" min="0" t-att-max="replayMax" step="1"
+                                               t-att-value="inReplay ? state.replayIndex : replayMax" t-att-disabled="!replayMax"
+                                               aria-label="回看的時間點" t-on-input="onReplayInput"/>
+                                        <button type="button" class="btn btn-sm btn-light" aria-label="往後一格"
+                                                t-att-disabled="!inReplay" t-on-click="() => this.stepReplay(1)">›</button>
+                                    </div>
+                                    <div class="text-muted small">往左拖看過去某個時刻各站的水位；區間跟著左邊的 24 小時／7 天／30 天。</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </t>
+            </div>
+        </Layout>
+        </div>
+    </t>
+
+</templates>

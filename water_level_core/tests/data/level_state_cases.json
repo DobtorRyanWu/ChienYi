@@ -1,0 +1,18 @@
+{
+  "_說明": "警戒等級與「距下一級警戒」的共用案例。Python（tests/test_overview.py 對 _level_state_for／_alert_margin_for）與前端 JS（tests/js/check_overview_logic.mjs 對 levelStateFor／alertMarginFor）跑同一份；任一邊改了規則，另一邊就會紅。levels 裡 null＝沒訂這一級。margin_line 為 null 代表沒有下一級（沒設警戒或全部越過）。",
+  "cases": [
+    {"name": "高水位：三條都沒到", "direction": "high", "levels": {"lv3": 11.1, "lv2": 11.4, "lv1": 11.7}, "value": 10.54, "state": "normal", "margin_line": "lv3", "margin": 0.56},
+    {"name": "高水位：剛好壓三級線算三級", "direction": "high", "levels": {"lv3": 11.1, "lv2": 11.4, "lv1": 11.7}, "value": 11.1, "state": "lv3", "margin_line": "lv2", "margin": 0.3},
+    {"name": "高水位：二級與一級之間", "direction": "high", "levels": {"lv3": 11.1, "lv2": 11.4, "lv1": 11.7}, "value": 11.5, "state": "lv2", "margin_line": "lv1", "margin": 0.2},
+    {"name": "高水位：超過一級，沒有下一級", "direction": "high", "levels": {"lv3": 11.1, "lv2": 11.4, "lv1": 11.7}, "value": 12.0, "state": "lv1", "margin_line": null, "margin": 0},
+    {"name": "高水位：只訂二級", "direction": "high", "levels": {"lv3": null, "lv2": 11.4, "lv1": null}, "value": 11.0, "state": "normal", "margin_line": "lv2", "margin": 0.4},
+    {"name": "沒設任何警戒", "direction": "high", "levels": {}, "value": 3.0, "state": "normal", "margin_line": null, "margin": 0},
+    {"name": "高水位站不看低水位線", "direction": "high", "levels": {"lv3": 11.1, "low3": 5.0}, "value": 4.0, "state": "normal", "margin_line": "lv3", "margin": 7.1},
+    {"name": "低水位：三條都沒到", "direction": "low", "levels": {"low3": 0.9, "low2": 0.6, "low1": 0.3}, "value": 1.2, "state": "normal", "margin_line": "low3", "margin": 0.3},
+    {"name": "低水位：剛好壓低水位注意線", "direction": "low", "levels": {"low3": 0.9, "low2": 0.6, "low1": 0.3}, "value": 0.9, "state": "low3", "margin_line": "low2", "margin": 0.3},
+    {"name": "低水位：低於嚴重缺水", "direction": "low", "levels": {"low3": 0.9, "low2": 0.6, "low1": 0.3}, "value": 0.1, "state": "low1", "margin_line": null, "margin": 0},
+    {"name": "高低都要：靠近低水位那邊", "direction": "both", "levels": {"low3": 0.9, "lv3": 3.0}, "value": 1.0, "state": "normal", "margin_line": "low3", "margin": 0.1},
+    {"name": "高低都要：靠近高水位那邊", "direction": "both", "levels": {"low3": 0.9, "lv3": 3.0}, "value": 2.8, "state": "normal", "margin_line": "lv3", "margin": 0.2},
+    {"name": "高低都要：已越過低水位注意，下一條是低水位警戒（不是遠在上面的三級）", "direction": "both", "levels": {"low3": 0.9, "low2": 0.6, "lv3": 3.0}, "value": 0.7, "state": "low3", "margin_line": "low2", "margin": 0.1}
+  ]
+}

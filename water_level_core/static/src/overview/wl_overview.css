@@ -1,0 +1,136 @@
+/* 後台「水位總覽」。狀態色與前台 water_level_frontend.css 的 --wb-wl-* 是同一組數值（後台沒有 --wb-* 變數），
+   要改顏色兩邊一起改。版面用 Bootstrap 與 Odoo 的變數，不用前台的 --wb-*。 */
+.o_wl_overview {
+    --o-wl-water: #769FCD;
+    --o-wl-brand: #769FCD;
+    --o-wl-normal: #22b357;
+    --o-wl-lv3: #d68b1a;
+    --o-wl-lv2: #e2660f;
+    --o-wl-lv1: #e8364f;
+    --o-wl-low3: #c99a2e;
+    --o-wl-low2: #c2701b;
+    --o-wl-low1: #a63a2a;
+    --o-wl-offline: #8b90a0;
+    --o-wl-nodata: #b6bac4;
+    --o-wl-unknown: #6b7280;
+    --o-wl-pump-start: #0f8f8a;
+    --o-wl-pump-stop: #64748b;
+}
+.o_wl_page { padding: 16px 20px 32px; overflow: auto; height: 100%; }
+.o_wl_head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.o_wl_head h1 { margin: 0; font-size: 1.4rem; }
+.o_wl_site { width: auto; max-width: 320px; }
+.o_wl_sp { flex: 1; }
+.o_wl_card {
+    background: var(--o-view-background-color, #fff);
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+}
+.o_wl_card_title { font-weight: 700; margin-bottom: 8px; }
+.o_wl_empty { text-align: center; color: var(--bs-secondary-color, #6c757d); padding: 32px; }
+
+/* 回看橫幅 */
+.o_wl_replay_banner {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 12px; padding: 8px 12px;
+    border: 1px solid var(--o-wl-brand); border-radius: 8px;
+    background: #eaf1f9; font-weight: 700;
+}
+
+/* 狀況列 */
+.o_wl_summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.o_wl_sum {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+    padding: 8px 12px; text-align: left;
+    background: var(--o-view-background-color, #fff);
+    border: 1px solid var(--bs-border-color, #dee2e6); border-radius: 8px;
+}
+.o_wl_sum.is-active { border-color: var(--o-wl-brand); box-shadow: inset 0 0 0 1px var(--o-wl-brand); }
+.o_wl_sum:disabled { opacity: 0.45; }
+.o_wl_sum_k { font-size: 0.75rem; color: var(--bs-secondary-color, #6c757d); }
+.o_wl_sum_v { font-size: 1.1rem; font-weight: 700; }
+.o_wl_sum.is-alert .o_wl_sum_v { color: var(--o-wl-lv1); }
+.o_wl_sum.is-warn .o_wl_sum_v { color: var(--o-wl-lv3); }
+.o_wl_sum.is-off .o_wl_sum_v { color: var(--o-wl-offline); }
+
+/* 總覽表 */
+.o_wl_table td, .o_wl_table th { vertical-align: middle; white-space: nowrap; }
+.o_wl_row { cursor: pointer; }
+.o_wl_row.is-flagged > td { background: rgba(214, 139, 26, 0.07); }
+.o_wl_row.is-flagged.is-lv1 > td, .o_wl_row.is-flagged.is-low1 > td { background: rgba(232, 54, 79, 0.08); }
+.o_wl_row.is-flagged.is-offline > td { background: rgba(139, 144, 160, 0.1); }
+.o_wl_row.is-active > td { background: #eaf1f9; }
+.o_wl_row.is-active > td:first-child { box-shadow: inset 3px 0 0 var(--o-wl-brand); }
+.o_wl_row:focus-visible { outline: 2px solid var(--o-wl-brand); outline-offset: -2px; }
+.o_wl_tag {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 24px; height: 22px; padding: 0 5px; margin-right: 8px;
+    border-radius: 11px; color: #fff; font-size: 0.72rem; font-weight: 700;
+    background: var(--o-wl-unknown);
+}
+.o_wl_chip, .o_wl_status {
+    display: inline-block; padding: 1px 8px; border-radius: 999px;
+    color: #fff; font-size: 0.75rem; font-weight: 700; background: var(--o-wl-unknown);
+}
+.o_wl_status { margin-left: 10px; font-size: 0.85rem; padding: 2px 10px; vertical-align: middle; }
+.o_wl_thermal_txt.is-normal { color: var(--o-wl-normal); }
+.o_wl_thermal_txt.is-warm { color: var(--o-wl-lv3); font-weight: 700; }
+.o_wl_thermal_txt.is-hot { color: var(--o-wl-lv1); font-weight: 700; }
+.o_wl_thermal_txt.is-unknown { color: var(--bs-secondary-color, #6c757d); }
+
+/* 狀態色：標籤、徽章、標記、圖例共用 */
+.o_wl_tag.is-normal, .o_wl_chip.is-normal, .o_wl_status.is-normal, .o_wl_mk.is-normal, .o_wl_dot.is-normal { background: var(--o-wl-normal); }
+.o_wl_tag.is-lv3, .o_wl_chip.is-lv3, .o_wl_status.is-lv3, .o_wl_mk.is-lv3, .o_wl_dot.is-lv3 { background: var(--o-wl-lv3); }
+.o_wl_tag.is-lv2, .o_wl_chip.is-lv2, .o_wl_status.is-lv2, .o_wl_mk.is-lv2, .o_wl_dot.is-lv2 { background: var(--o-wl-lv2); }
+.o_wl_tag.is-lv1, .o_wl_chip.is-lv1, .o_wl_status.is-lv1, .o_wl_mk.is-lv1, .o_wl_dot.is-lv1 { background: var(--o-wl-lv1); }
+.o_wl_tag.is-low3, .o_wl_chip.is-low3, .o_wl_status.is-low3, .o_wl_mk.is-low3, .o_wl_dot.is-low3 { background: var(--o-wl-low3); }
+.o_wl_tag.is-low2, .o_wl_chip.is-low2, .o_wl_status.is-low2, .o_wl_mk.is-low2, .o_wl_dot.is-low2 { background: var(--o-wl-low2); }
+.o_wl_tag.is-low1, .o_wl_chip.is-low1, .o_wl_status.is-low1, .o_wl_mk.is-low1, .o_wl_dot.is-low1 { background: var(--o-wl-low1); }
+.o_wl_tag.is-offline, .o_wl_chip.is-offline, .o_wl_status.is-offline, .o_wl_mk.is-offline, .o_wl_dot.is-offline { background: var(--o-wl-offline); }
+.o_wl_tag.is-nodata, .o_wl_chip.is-nodata, .o_wl_status.is-nodata, .o_wl_mk.is-nodata, .o_wl_dot.is-nodata { background: var(--o-wl-nodata); }
+.o_wl_mk.is-thermal-normal, .o_wl_dot.is-thermal-normal { background: var(--o-wl-normal); }
+.o_wl_mk.is-thermal-warm, .o_wl_dot.is-thermal-warm { background: var(--o-wl-lv3); }
+.o_wl_mk.is-thermal-hot, .o_wl_dot.is-thermal-hot { background: var(--o-wl-lv1); }
+.o_wl_mk.is-thermal-unknown, .o_wl_mk.is-thermal-none, .o_wl_dot.is-thermal-unknown { background: var(--o-wl-offline); }
+.o_wl_mk.is-pump-running, .o_wl_dot.is-pump-running { background: var(--o-wl-normal); }
+.o_wl_mk.is-pump-standby, .o_wl_dot.is-pump-standby { background: var(--o-wl-pump-stop); }
+.o_wl_mk.is-pump-fault, .o_wl_dot.is-pump-fault { background: var(--o-wl-lv1); }
+.o_wl_mk.is-pump-unknown, .o_wl_mk.is-pump-none, .o_wl_dot.is-pump-unknown { background: var(--o-wl-offline); }
+.o_wl_mk.is-thermal-none, .o_wl_mk.is-pump-none { opacity: 0.55; }
+
+/* 下半部：左明細、右地圖 */
+.o_wl_split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 991px) { .o_wl_split { grid-template-columns: 1fr; } }
+.o_wl_mapcol { position: sticky; top: 0; }
+.o_wl_detail_head { display: flex; align-items: flex-start; gap: 10px; }
+.o_wl_detail_head h2 { margin: 0; font-size: 1.15rem; }
+.o_wl_big { margin-top: 6px; }
+.o_wl_big_v { font-size: 2.4rem; font-weight: 300; font-variant-numeric: tabular-nums; }
+.o_wl_line { display: flex; align-items: baseline; gap: 12px; margin-top: 6px; }
+.o_wl_ctl_start { color: var(--o-wl-pump-start); }
+.o_wl_ctl_stop { color: var(--o-wl-pump-stop); }
+.o_wl_ranges { margin-top: 12px; }
+.o_wl_chart { position: relative; height: 260px; }
+.o_wl_map { height: 420px; border-radius: 6px; overflow: hidden; }
+.o_wl_legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 0.8rem; }
+.o_wl_legend span { display: inline-flex; align-items: center; gap: 5px; }
+.o_wl_dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--o-wl-unknown); }
+.o_wl_replay { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--bs-border-color, #dee2e6); }
+.o_wl_replay.is-active .o_wl_replay_label { color: var(--o-wl-brand); font-weight: 700; }
+
+/* 地圖標記與小卡 */
+.o_wl_mk {
+    width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    border: 2px solid #fff; border-radius: 50%;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    color: #fff; font-size: 11px; font-weight: 700; background: var(--o-wl-unknown);
+}
+.o_wl_mk.is-wide { border-radius: 11px; white-space: nowrap; }
+.o_wl_mk.is-active { outline: 3px solid var(--o-wl-brand); outline-offset: 1px; }
+.o_wl_popup { min-width: 190px; font-size: 0.82rem; }
+.o_wl_popup_name { font-weight: 700; margin-bottom: 6px; }
+.o_wl_popup_row { display: flex; justify-content: space-between; gap: 14px; }
