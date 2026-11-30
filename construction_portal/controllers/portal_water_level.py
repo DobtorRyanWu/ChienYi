@@ -366,7 +366,11 @@ class WaterLevelRoutesMixin:
         """站台摘要。狀態把「斷線」疊在水位等級之上——設備死掉比水位超標更常發生，
         也更容易被忽略，所以它要蓋過一切。"""
         offline = device.is_offline
+        # 設備溫度（只有狀態區段，沒有度數）與水位控制（啟停水位、抽水機組）；沒設定的站兩個都是 None
+        status = device._frontend_status_payload()
         return {
+            'thermal': status['thermal'],
+            'control': status['control'],
             'id': device.id,
             'name': device.name,
             'is_demo': device.is_demo,

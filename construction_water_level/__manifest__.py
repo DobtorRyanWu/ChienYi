@@ -9,7 +9,9 @@
     #        升級指令：有社區資料的庫要 -u construction_water_level -i community_water_level
     #        同一次跑（migrations/18.0.3.0.0 與核心的 pre_init_hook 都會擋）。
     #        2026-10-21 起社區模組移到獨立專案 water-odoo、不在本 repo：ChienYi 的庫（8069、jt）只裝核心＋本模組。
-    'version': '18.0.3.0.3',  # 3.0.3（2026-11-29）：只加了文件 docs/SOURCE_SPEC_REQUEST.md（43204210）；照換版工具規則升版號
+    # 3.0.3（2026-11-29）：只加了文件 docs/SOURCE_SPEC_REQUEST.md（43204210）；照換版工具規則升版號
+    # 3.1.0（2026-11-30）：核心 3.3.0 新增抽水機模型 water.level.pump，這裡補工程管理員的權限
+    'version': '18.0.3.1.0',
     'category': 'Construction/Supervision',
     'summary': '水位監測接上工程案件：場域綁工程、前台依工程成員看水位',
     'description': """

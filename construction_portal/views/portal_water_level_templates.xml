@@ -61,8 +61,16 @@
                                         <div class="wl-status" id="wlStatus">讀取中</div>
                                         <div class="wl-seen" id="wlSeen"></div>
                                         <div class="wl-levels" id="wlLevels"></div>
+                                        <!-- 設備溫度（像汽車水溫計的一小條）：設備回報過溫度才出現，JS 填 -->
+                                        <div class="wl-thermal" id="wlThermal" hidden="hidden"></div>
                                     </div>
                                 </div>
+                            </section>
+
+                            <!-- ===== 水位控制：啟動／停止水位＋抽水機組狀態（有設定的站才出現，只顯示不操作） ===== -->
+                            <section class="wl-card wl-control" id="wlControl" hidden="hidden">
+                                <div class="wl-card-title">水位控制</div>
+                                <div id="wlControlBody"></div>
                             </section>
 
                             <!-- ===== 時間範圍 ===== -->

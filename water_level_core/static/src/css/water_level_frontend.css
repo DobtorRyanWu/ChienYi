@@ -39,6 +39,9 @@
   --wb-wl-low2: #c2701b;
   --wb-wl-low1: #a63a2a;
   --wb-wl-unknown: #6b7280;
+  /* 抽水機啟動／停止水位：與警戒的橘紅系分開，用青綠與灰藍（這是設定值，不是警戒） */
+  --wb-wl-pump-start: #0f8f8a;
+  --wb-wl-pump-stop: #64748b;
 }
 
 [data-theme="dark"] {
@@ -52,6 +55,8 @@
   --wb-wl-low2: #e08a44;
   --wb-wl-low1: #d9614f;
   --wb-wl-unknown: #9aa0ae;
+  --wb-wl-pump-start: #3cc4be;
+  --wb-wl-pump-stop: #9aa7ba;
 }
 
 /* ===== 空狀態 ===== */
@@ -106,6 +111,10 @@
 .wl-hero-line.is-lv3, .wl-hero-line-label.is-lv3 { color: var(--wb-wl-lv3); }
 .wl-hero-line.is-lv2, .wl-hero-line-label.is-lv2 { color: var(--wb-wl-lv2); }
 .wl-hero-line.is-lv1, .wl-hero-line-label.is-lv1 { color: var(--wb-wl-lv1); }
+/* 抽水機啟動／停止水位：點線（警戒線是虛線），顏色也分開 */
+.wl-hero-line.is-pump-start, .wl-hero-line-label.is-pump-start { color: var(--wb-wl-pump-start); }
+.wl-hero-line.is-pump-stop, .wl-hero-line-label.is-pump-stop { color: var(--wb-wl-pump-stop); }
+.wl-hero-line.is-pump-start, .wl-hero-line.is-pump-stop { border-top-style: dotted; }
 
 /* 水尺：整頁的主角。刻度 10 公分一格、1 公尺一個數字，水面從底部灌上來 */
 .wl-gauge {
@@ -625,3 +634,99 @@
 @media (prefers-reduced-motion: reduce) {
   .wl-gauge-water, .wl-gauge-surface { transition: none; }
 }
+
+/* ===== 設備溫度：像汽車水溫計的一小條（C ├──▼──┤ H），不顯示度數、不搶水位大字的位置 ===== */
+.wl-thermal {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.72rem;
+  color: var(--wb-t3);
+}
+.wl-thermal[hidden] { display: none; }
+.wl-thermal-title { color: var(--wb-t2); }
+.wl-thermal-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wl-thermal-end { font-size: 0.66rem; font-weight: 700; color: var(--wb-t3); }
+/* 橫條三段：正常／偏高／過熱。分界與後端 thermal_gauge_pos 的固定位置對應（75、90 各落在自己那段中間） */
+.wl-thermal-bar {
+  position: relative;
+  width: 96px;
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(to right,
+      var(--wb-bg3) 0 67%,
+      var(--wb-wl-lv3) 67% 83%,
+      var(--wb-wl-lv1) 83% 100%);
+}
+.wl-thermal-needle {
+  position: absolute;
+  top: -4px;
+  width: 3px;
+  height: 13px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--wb-t1);
+  box-shadow: 0 0 0 1px var(--wb-bg2);
+}
+.wl-thermal-label { font-weight: 700; color: var(--wb-t2); }
+.wl-thermal.is-warm .wl-thermal-label { color: var(--wb-wl-lv3); }
+.wl-thermal.is-hot .wl-thermal-label { color: var(--wb-wl-lv1); }
+.wl-thermal.is-unknown .wl-thermal-bar { opacity: 0.45; }
+.wl-thermal.is-unknown .wl-thermal-label { font-weight: 400; color: var(--wb-t3); }
+/* 社區頁沒有水位大字區，溫度條自己一列，跟站名列同寬 */
+.wl-thermal.wl-thermal-row { margin: 2px 4px 16px; }
+
+/* ===== 水位控制：啟動／停止水位＋抽水機組狀態（只顯示，不能操作） ===== */
+.wl-control[hidden] { display: none; }
+.wl-control-levels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  font-size: 0.8rem;
+  color: var(--wb-t2);
+}
+.wl-control-level { font-variant-numeric: tabular-nums; }
+.wl-control-level-name { margin-right: 6px; }
+.wl-control-level b { font-size: 1rem; font-weight: 700; color: var(--wb-t1); }
+.wl-control-level.is-pump-start .wl-control-level-name { color: var(--wb-wl-pump-start); }
+.wl-control-level.is-pump-stop .wl-control-level-name { color: var(--wb-wl-pump-stop); }
+.wl-control-mode { font-size: 0.72rem; color: var(--wb-t3); }
+.wl-control-none { font-size: 0.78rem; color: var(--wb-t3); margin-top: 8px; }
+.wl-pumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.wl-pump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--wb-bdr-soft);
+  border-radius: var(--wb-radius-sm);
+  background: var(--wb-bg0);
+  font-size: 0.78rem;
+  color: var(--wb-t2);
+}
+.wl-pump-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--wb-wl-offline);
+  flex: none;
+}
+.wl-pump-name { font-weight: 700; color: var(--wb-t1); }
+.wl-pump.is-running { border-color: var(--wb-wl-normal); }
+.wl-pump.is-running .wl-pump-dot { background: var(--wb-wl-normal); }
+.wl-pump.is-running .wl-pump-state { color: var(--wb-wl-normal); font-weight: 700; }
+.wl-pump.is-fault { border-color: var(--wb-wl-lv1); }
+.wl-pump.is-fault .wl-pump-dot { background: var(--wb-wl-lv1); }
+.wl-pump.is-fault .wl-pump-state { color: var(--wb-wl-lv1); font-weight: 700; }
+.wl-pump.is-unknown .wl-pump-state { color: var(--wb-t3); }

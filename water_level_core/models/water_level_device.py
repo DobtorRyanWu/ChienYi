@@ -14,10 +14,17 @@
 
 import hashlib
 import hmac
+import json
+import logging
+import math
 import secrets
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
+
+from . import demo_synth
+
+_logger = logging.getLogger(__name__)
 
 # 預設斷線判定門檻（分鐘）。平時採樣多為 10 分鐘一筆，取兩個週期多一點當預設。
 DEFAULT_OFFLINE_MINUTES = 30
@@ -38,6 +45,31 @@ LEVEL_ADVANCED = 'advanced'
 LEVEL_FLAGSHIP = 'flagship'
 # 等級的高低次序，用來判斷「有沒有含某個等級以上的功能」
 SERVICE_LEVEL_RANK = {LEVEL_BASIC: 1, LEVEL_ADVANCED: 2, LEVEL_FLAGSHIP: 3}
+
+# === 設備溫度（散熱狀況）===
+# 三個門檻的預設值（°C）。取自 Jetson Orin Nano 設備程式設定檔記載的 85／90／95，
+# **還沒對實機驗證過**，所以每台都可以在後台改。
+DEFAULT_TEMP_WARN_C = 85.0
+DEFAULT_TEMP_HOT_C = 90.0
+DEFAULT_TEMP_CRITICAL_C = 95.0
+# 設備回報的溫度落在這個範圍外就當成壞值丟掉（不寫入、記 log），不要讓一筆 NaN 或 9999 把狀態弄亂
+TEMP_VALID_MIN_C = -40.0
+TEMP_VALID_MAX_C = 150.0
+# 溫度橫條（像汽車水溫計，前台、後台共用同一個位置值 0–100）：
+# 「正常」區段從最左端（THERMAL_GAUGE_COLD_C）線性排到 THERMAL_GAUGE_NORMAL_MAX，每 THERMAL_GAUGE_STEP 一格；
+# 偏高／過熱／危險各給一個固定位置。刻意不精確：老闆要的是「看得出狀態就好」。
+THERMAL_GAUGE_COLD_C = 30.0
+THERMAL_GAUGE_STEP = 10
+THERMAL_GAUGE_NORMAL_MAX = 60
+THERMAL_GAUGE_POS = {'warm': 75, 'hot': 90, 'critical': 100}
+# 前台只分三段：後台的「危險」在前台也寫「過熱」
+FRONTEND_THERMAL_STATE = {'normal': 'normal', 'warm': 'warm', 'hot': 'hot', 'critical': 'hot'}
+
+# === 抽水機組 ===
+# 設備可以回報的抽水機狀態（'unknown' 是我們自己的「還沒回報」，設備不能送）
+PUMP_REPORT_STATES = ('running', 'standby', 'fault')
+# 一站最多幾台抽水機：設備回報亂掉時不要建出一大堆
+MAX_PUMPS_PER_DEVICE = 8
 
 
 class WaterLevelDevice(models.Model):
@@ -193,6 +225,54 @@ class WaterLevelDevice(models.Model):
         string='時鐘偏移(秒)', digits=(10, 1), readonly=True)
     last_health_ts = fields.Datetime(string='最後健康回報', readonly=True)
 
+    # === 設備溫度（散熱狀況，由設備隨上報帶回來）===
+    # 度數與門檻只給內部使用者：前台只看得到狀態區段與橫條位置（thermal_state、thermal_gauge_pos）。
+    device_temp_c = fields.Float(
+        string='設備溫度(°C)', digits=(5, 1), readonly=True, groups='base.group_user',
+        help='設備自己量到的機體溫度，用來看散熱狀況。前台不顯示度數，只顯示正常／偏高／過熱。')
+    temp_reported_at = fields.Datetime(string='溫度回報時間', readonly=True)
+    temp_warn_c = fields.Float(
+        string='溫度偏高門檻(°C)', digits=(5, 1), default=DEFAULT_TEMP_WARN_C,
+        groups='base.group_user')
+    temp_hot_c = fields.Float(
+        string='溫度過熱門檻(°C)', digits=(5, 1), default=DEFAULT_TEMP_HOT_C,
+        groups='base.group_user')
+    temp_critical_c = fields.Float(
+        string='溫度危險門檻(°C)', digits=(5, 1), default=DEFAULT_TEMP_CRITICAL_C,
+        groups='base.group_user')
+    thermal_state = fields.Selection(
+        [('unknown', '未回報'),
+         ('normal', '正常'),
+         ('warm', '偏高'),
+         ('hot', '過熱'),
+         ('critical', '危險')],
+        string='溫度狀態', default='unknown',
+        compute='_compute_thermal', store=True,
+        help='只跟回報的溫度與三個門檻有關，是純函數。設備斷線時畫面另外顯示「未回報」。')
+    thermal_gauge_pos = fields.Integer(
+        string='溫度橫條位置', compute='_compute_thermal', store=True,
+        help='0–100，給溫度橫條的指標用。刻意只有幾個粗略位置，不能反推度數。')
+
+    # === 水位控制（抽水機啟停）===
+    # 這兩個值是「設備那邊的設定」留在這裡的一份，用來畫線；改它**不會**送指令給設備。
+    pump_start_level = fields.Float(
+        string='抽水機啟動水位(m)', digits=(10, 3),
+        help='水位到這裡抽水機啟動。與警戒水位同一個基準（水位高程）。'
+             '只是記錄與顯示用，改這個值不會送指令到設備。')
+    pump_stop_level = fields.Float(
+        string='抽水機停止水位(m)', digits=(10, 3),
+        help='水位到這裡抽水機停止。啟動高於停止＝排水；啟動低於停止＝補水。')
+    pump_control_mode = fields.Selection(
+        [('drain', '排水（高水位啟動）'),
+         ('fill', '補水（低水位啟動）')],
+        string='控制方式', compute='_compute_pump_control_mode', store=True)
+    # 抽水機模型不給前台帳號任何權限（前台走 controller 的 sudo 摘要），所以這個欄位也只給內部使用者，
+    # 否則前台帳號用 ORM 讀設備的全部欄位時會撞到 AccessError。
+    pump_ids = fields.One2many(
+        'water.level.pump', 'device_id', string='抽水機組', groups='base.group_user')
+    pump_summary = fields.Char(
+        string='抽水機', compute='_compute_pump_summary', compute_sudo=True)
+
     # 後台地圖用。leaflet_map view 只吃 Binary 影像當標記，不能用 CSS 上色，
     # 所以顏色要在後端畫成圖（見 water_level_marker.py）。
     marker_icon = fields.Binary(
@@ -255,6 +335,63 @@ class WaterLevelDevice(models.Model):
                 elif device.low_level_3 and value <= device.low_level_3:
                     state = 'low3'
             device.level_state = state
+
+    @api.depends('device_temp_c', 'temp_reported_at',
+                 'temp_warn_c', 'temp_hot_c', 'temp_critical_c')
+    def _compute_thermal(self):
+        """溫度狀態與橫條位置。沒回報過＝未回報；之後由重到輕比對三個門檻。"""
+        for device in self:
+            if not device.temp_reported_at:
+                device.thermal_state = 'unknown'
+                device.thermal_gauge_pos = 0
+                continue
+            temp = device.device_temp_c
+            if temp >= device.temp_critical_c:
+                state = 'critical'
+            elif temp >= device.temp_hot_c:
+                state = 'hot'
+            elif temp >= device.temp_warn_c:
+                state = 'warm'
+            else:
+                state = 'normal'
+            device.thermal_state = state
+            device.thermal_gauge_pos = device._thermal_gauge_position(state, temp)
+
+    def _thermal_gauge_position(self, state, temp):
+        """橫條指標位置（0–100）。正常區段線性分格，其餘狀態各一個固定位置。"""
+        self.ensure_one()
+        if state in THERMAL_GAUGE_POS:
+            return THERMAL_GAUGE_POS[state]
+        span = (self.temp_warn_c or DEFAULT_TEMP_WARN_C) - THERMAL_GAUGE_COLD_C
+        if span <= 0:
+            return 0
+        ratio = max(0.0, min(1.0, (temp - THERMAL_GAUGE_COLD_C) / span))
+        # 0、10、…、THERMAL_GAUGE_NORMAL_MAX 共 steps+1 個位置，把正常區段平均分給它們
+        steps = THERMAL_GAUGE_NORMAL_MAX // THERMAL_GAUGE_STEP
+        return min(steps, int(ratio * (steps + 1))) * THERMAL_GAUGE_STEP
+
+    @api.depends('pump_start_level', 'pump_stop_level')
+    def _compute_pump_control_mode(self):
+        for device in self:
+            start, stop = device.pump_start_level, device.pump_stop_level
+            if not start or not stop or start == stop:
+                device.pump_control_mode = False
+            else:
+                device.pump_control_mode = 'drain' if start > stop else 'fill'
+
+    @api.depends('pump_ids.state', 'pump_ids.active')
+    def _compute_pump_summary(self):
+        for device in self:
+            pumps = device.pump_ids
+            if not pumps:
+                device.pump_summary = False
+                continue
+            running = len(pumps.filtered(lambda p: p.state == 'running'))
+            fault = len(pumps.filtered(lambda p: p.state == 'fault'))
+            text = _('運轉 %(running)s／%(total)s 台', running=running, total=len(pumps))
+            if fault:
+                text += _('，故障 %s 台', fault)
+            device.pump_summary = text
 
     # 這個 compute 依賴「現在幾點」，本來就不能 store。但 depends 還是要寫：
     # 少了它，同一個交易裡改完 last_seen 之後讀 is_offline 會拿到快取的舊值
@@ -334,6 +471,24 @@ class WaterLevelDevice(models.Model):
                         '%(low)s水位不可高於%(high)s水位。'
                         '由低到高的正確順序是：嚴重缺水 → 低水位警戒 → 低水位注意 → 三級 → 二級 → 一級。',
                         low=low_label, high=high_label))
+
+    @api.constrains('temp_warn_c', 'temp_hot_c', 'temp_critical_c')
+    def _check_temp_thresholds(self):
+        """偏高 < 過熱 < 危險，三個都要填（有預設值）。"""
+        for device in self:
+            if not (0 < device.temp_warn_c < device.temp_hot_c < device.temp_critical_c):
+                raise ValidationError(_(
+                    '溫度門檻要由低到高：偏高 < 過熱 < 危險，而且都要大於 0。'))
+
+    @api.constrains('pump_start_level', 'pump_stop_level')
+    def _check_pump_levels(self):
+        """啟動、停止水位要嘛都填、要嘛都不填，而且不能相同（0 視為未填）。"""
+        for device in self:
+            start, stop = device.pump_start_level, device.pump_stop_level
+            if bool(start) != bool(stop):
+                raise ValidationError(_('抽水機啟動水位與停止水位要一起填，不能只填一個。'))
+            if start and start == stop:
+                raise ValidationError(_('抽水機啟動水位與停止水位不能相同。'))
 
     # ==================== 雜湊鏈 ====================
 
@@ -581,9 +736,144 @@ class WaterLevelDevice(models.Model):
             'clock_drift_sec': 'clock_drift_sec',
         }
         vals = {field: health[key] for key, field in mapping.items() if key in health}
+        now = fields.Datetime.now()
+        if 'temperature_c' in health:
+            temp = self._clean_temperature(health['temperature_c'])
+            if temp is not None:
+                vals.update(device_temp_c=temp, temp_reported_at=now)
         if vals:
-            vals['last_health_ts'] = fields.Datetime.now()
+            vals['last_health_ts'] = now
             self.sudo().write(vals)
+        if 'pumps' in health:
+            self._update_pumps(health['pumps'], now)
+
+    def _clean_temperature(self, raw):
+        """設備回報的溫度 → float；不是數字或超出合理範圍就回 None（不寫入）。"""
+        self.ensure_one()
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            _logger.warning('水位設備 %s 回報的溫度不是數字，略過：%r', self.device_uid, raw)
+            return None
+        temp = float(raw)
+        if not math.isfinite(temp) or not TEMP_VALID_MIN_C <= temp <= TEMP_VALID_MAX_C:
+            _logger.warning('水位設備 %s 回報的溫度超出合理範圍，略過：%r', self.device_uid, raw)
+            return None
+        return temp
+
+    def _update_pumps(self, pumps, now):
+        """設備回報的抽水機組狀態：[{'no': 1, 'state': 'running'|'standby'|'fault'}, ...]。
+
+        依機號找既有那一台（含已封存的——封存只是不顯示，機號仍是它的），沒有就新增。
+        狀態沒變就不寫，「狀態起始時間」才會是真的切換時間。格式不對的那一筆略過並記 log，
+        不要因為一筆壞資料丟掉整批。
+        """
+        self.ensure_one()
+        if not isinstance(pumps, (list, tuple)):
+            _logger.warning('水位設備 %s 回報的 pumps 不是清單，略過', self.device_uid)
+            return
+        Pump = self.env['water.level.pump'].sudo().with_context(active_test=False)
+        existing = {pump.pump_no: pump for pump in Pump.search([('device_id', '=', self.id)])}
+        for entry in pumps:
+            no = entry.get('no') if isinstance(entry, dict) else None
+            state = entry.get('state') if isinstance(entry, dict) else None
+            if (isinstance(no, bool) or not isinstance(no, int)
+                    or not 1 <= no <= MAX_PUMPS_PER_DEVICE
+                    or state not in PUMP_REPORT_STATES):
+                _logger.warning('水位設備 %s 回報的抽水機資料格式不對，略過：%r',
+                                self.device_uid, entry)
+                continue
+            pump = existing.get(no)
+            if not pump:
+                existing[no] = Pump.create({
+                    'device_id': self.id,
+                    'pump_no': no,
+                    'name': _('%s 號機', no),
+                    'sequence': no,
+                    'state': state,
+                    'state_since': now,
+                })
+            elif pump.state != state:
+                pump.write({'state': state, 'state_since': now})
+
+    # ==================== 前台共用：溫度與水位控制 ====================
+
+    def _frontend_status_payload(self):
+        """前台（工程頁、社區頁共用）要的溫度與水位控制摘要。
+
+        * 沒回報過溫度 → thermal 是 None；沒設啟停水位也沒有抽水機 → control 是 None。
+          前台看到 None 就不畫那一塊，所以沒設定的站畫面與以前完全一樣。
+        * **不含度數**：只給狀態區段與橫條位置。
+        * 斷線時一律「未回報」，不要給一個看起來正常的狀態。
+        """
+        self.ensure_one()
+        offline = self.is_offline
+        thermal = None
+        if self.temp_reported_at:
+            state = FRONTEND_THERMAL_STATE.get(self.thermal_state, 'unknown')
+            thermal = {
+                'state': 'unknown' if offline else state,
+                'pos': None if offline else self.thermal_gauge_pos,
+            }
+        control = None
+        pumps = self.pump_ids
+        has_levels = bool(self.pump_start_level and self.pump_stop_level)
+        if has_levels or pumps:
+            control = {
+                'start': self.pump_start_level if has_levels else None,
+                'stop': self.pump_stop_level if has_levels else None,
+                'mode': self.pump_control_mode or None,
+                'pumps': [{'name': pump.name,
+                           'state': 'unknown' if offline else pump.state}
+                          for pump in pumps],
+            }
+        return {'thermal': thermal, 'control': control}
+
+    # ==================== 示範資料：溫度與抽水機 ====================
+
+    def _pump_demand_from_readings(self):
+        """依水位歷程判斷「現在抽水機該不該轉」（啟停磁滯），沒有設定就回 None。
+
+        不用另外記前一次的狀態：最近一筆「碰到啟動線或停止線」的讀值就決定了現在的狀態——
+        排水：≥ 啟動水位＝轉、≤ 停止水位＝停；補水相反。兩條線中間的讀值不改變狀態，所以往回找。
+        """
+        self.ensure_one()
+        start, stop = self.pump_start_level, self.pump_stop_level
+        if not self.pump_control_mode:
+            return None
+        high, low = max(start, stop), min(start, stop)
+        self.env.cr.execute(
+            """SELECT value FROM water_level_reading
+                WHERE device_id = %s AND (value >= %s OR value <= %s)
+                ORDER BY ts DESC LIMIT 1""", (self.id, high, low))
+        row = self.env.cr.fetchone()
+        if not row:
+            return False
+        return demo_synth.step_pump_demand(False, row[0], start, stop)
+
+    def _demo_apply_status(self, until):
+        """示範來源專用：合成設備溫度與抽水機狀態，走跟真設備一樣的 update_health()。
+
+        只有 demo_profile 裡寫了 thermal／pump 的設備才合成——沒設定的站什麼都不會多出來。
+        """
+        self.ensure_one()
+        try:
+            profile = json.loads(self.demo_profile or '{}')
+        except ValueError:
+            return
+        if not isinstance(profile, dict):
+            return
+        tick = demo_synth.tick_of(until)
+        health = {}
+        if isinstance(profile.get('thermal'), dict):
+            health['temperature_c'] = demo_synth.synth_temp_c(
+                self.device_uid, tick, profile['thermal'])
+        pumps = self.pump_ids
+        if isinstance(profile.get('pump'), dict) and pumps:
+            demand = self._pump_demand_from_readings()
+            if demand is not None:
+                numbers = pumps.sorted('pump_no').mapped('pump_no')
+                health['pumps'] = demo_synth.pump_states(numbers, demand, tick)
+        if health:
+            self.update_health(health)
 
     def desired_versions(self):
         """宣告式更新：只告訴設備我們要哪一版，設備自己去取。Odoo 不存也不推二進位。"""

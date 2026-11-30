@@ -49,6 +49,8 @@ DEFAULT_DEMO_BASELINE_YEAR = 2025
 # 實測 0.3 時整體標準差是歷史的 3.2 倍、平均值墊高 0.08 公尺。
 # 展示要看告警不必靠它——後台有「手動觸發暴漲」按鈕。
 DEFAULT_DEMO_SURGE_PROBABILITY = 0.05
+# demo_profile 的 mode 寫這個值＝改走水池模擬（社區蓄水池示範）
+DEMO_MODE_TANK = 'tank'
 
 
 class WaterLevelSource(models.Model):
@@ -288,6 +290,8 @@ class WaterLevelSource(models.Model):
 
         （即使真的被重算，同一個 tick 也會得到同一個值——見 demo_synth 的決定性說明。）
         """
+        if self._demo_profile_mode(device) == DEMO_MODE_TANK:
+            return self._fetch_demo_tank(device, until)
         profile = demo_synth.load_profile(device.demo_profile)
 
         self.env.cr.execute(
@@ -325,6 +329,63 @@ class WaterLevelSource(models.Model):
         seq_key = self.key_seq or 'seq_no'
         return [{self.key_timestamp: ts, self.key_value: value, seq_key: seq}
                 for ts, value, seq in rows]
+
+    @staticmethod
+    def _demo_profile_mode(device):
+        """demo_profile 的 mode：'tank'＝水池模擬；沒寫或讀不懂就是原本的河川合成。"""
+        try:
+            profile = json.loads(device.demo_profile or '{}')
+        except ValueError:
+            return None
+        return profile.get('mode') if isinstance(profile, dict) else None
+
+    def _fetch_demo_tank(self, device, until):
+        """水池模擬（社區蓄水池示範）：抽水機啟停會影響水位，見 demo_synth.synth_tank_series。
+
+        與河川合成不同的兩點：
+        * **序號接在這台自己的游標後面**（不是用 tick）。這些池原本就有帶序號的舊示範資料，
+          改用 tick 當序號會從幾百一口氣跳到十幾萬，被缺號偵測抓成一個大缺口。
+        * 模擬在設備原始值域做（沒加基準高程），啟停水位要先減掉基準高程。
+        """
+        profile = json.loads(device.demo_profile)
+        self.env.cr.execute(
+            """SELECT ts, COALESCE(raw_value, value) FROM water_level_reading
+                WHERE device_id = %s ORDER BY ts DESC LIMIT 1""", (device.id,))
+        last_row = self.env.cr.fetchone()
+        if last_row:
+            start_tick = demo_synth.tick_of(last_row[0]) + 1
+        else:
+            start_tick = demo_synth.tick_of(until - timedelta(days=FIRST_PULL_DAYS))
+        end_tick = demo_synth.tick_of(until) + 1
+        limit = self.max_rows_per_pull or DEFAULT_MAX_ROWS
+        if end_tick - start_tick > limit:
+            # 落後太多時從最舊的開始補、逐輪追上（理由同河川合成）
+            end_tick = start_tick + limit
+            _logger.info('示範來源 %s：%s 落後過多，本輪只補 %s 筆',
+                         self.name, device.name, limit)
+        if end_tick <= start_tick:
+            return []
+
+        offset = device.datum_elevation or 0.0
+        controlled = bool(device.pump_control_mode)
+        start_level = (device.pump_start_level - offset) if controlled else None
+        stop_level = (device.pump_stop_level - offset) if controlled else None
+        if last_row and last_row[1] is not None:
+            initial_value = float(last_row[1])
+        elif controlled:
+            initial_value = (start_level + stop_level) / 2.0
+        else:
+            initial_value = float((profile.get('tank') or {}).get('initial', 0.0))
+
+        rows = demo_synth.synth_tank_series(
+            device.device_uid, start_tick, end_tick, initial_value,
+            pump_on=bool(device._pump_demand_from_readings()),
+            start_level=start_level, stop_level=stop_level,
+            params=profile.get('tank'))
+        seq_key = self.key_seq or 'seq_no'
+        next_seq = (device.last_seq_no or 0) + 1
+        return [{self.key_timestamp: ts, self.key_value: value, seq_key: next_seq + index}
+                for index, (ts, value) in enumerate(rows)]
 
     def _demo_manual_peak_rise(self, device):
         """手動觸發的那一場要漲多高（公尺），None = 照歷史原樣演。
@@ -508,6 +569,9 @@ class WaterLevelSource(models.Model):
                         result = device.ingest_readings(rows)
                         total_accepted += result['accepted']
                         total_dup += result['duplicated']
+                    if source.source_type == 'demo_synth':
+                        # 示範站的設備溫度與抽水機狀態（demo_profile 有設定的才會合成）
+                        device._demo_apply_status(now)
                 except Exception as exc:      # noqa: BLE001 —— 一台的問題不該讓整批停擺
                     errors.append('%s: %s' % (device.name, exc))
                     _logger.warning('水位來源 %s 撈取 %s 失敗：%s',

@@ -1,0 +1,52 @@
+/* 後台：設備溫度橫條（wl_thermal_gauge）。前台的同款樣式在 water_level_frontend.css。 */
+.o_wl_thermal {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 190px;
+    font-size: 12px;
+    color: var(--bs-secondary-color, #6c757d);
+}
+
+.o_wl_thermal_end {
+    font-weight: 600;
+    font-size: 11px;
+}
+
+/* 橫條分三段：正常（灰）／偏高（黃）／過熱（紅），分界對應 thermal_gauge_pos 的固定位置 */
+.o_wl_thermal_bar {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 110px;
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(
+        to right,
+        var(--bs-secondary-bg, #dee2e6) 0 67%,
+        var(--bs-warning, #ffc107) 67% 83%,
+        var(--bs-danger, #dc3545) 83% 100%
+    );
+}
+
+.o_wl_thermal_needle {
+    position: absolute;
+    top: -5px;
+    width: 4px;
+    height: 16px;
+    margin-left: -2px;
+    border-radius: 2px;
+    background: var(--bs-body-color, #212529);
+    box-shadow: 0 0 0 1px var(--bs-body-bg, #fff);
+}
+
+.o_wl_thermal_label {
+    min-width: 3em;
+    font-weight: 600;
+    color: var(--bs-body-color, #212529);
+}
+
+.o_wl_thermal.is-warm .o_wl_thermal_label { color: var(--bs-warning-text-emphasis, #997404); }
+.o_wl_thermal.is-hot .o_wl_thermal_label,
+.o_wl_thermal.is-critical .o_wl_thermal_label { color: var(--bs-danger, #dc3545); }
+.o_wl_thermal.is-unknown .o_wl_thermal_label { color: var(--bs-secondary-color, #6c757d); font-weight: 400; }
+.o_wl_thermal.is-unknown .o_wl_thermal_bar { opacity: .45; }

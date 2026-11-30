@@ -147,6 +147,14 @@
                                 </t>
                             </section>
 
+                            <!-- ===== 選定那個池的水位控制（啟動／停止水位＋抽水機組）與設備溫度 =====
+                                 兩塊都由核心 JS 填；該池沒設定、設備沒回報過溫度就維持 hidden。只顯示，不能操作。 -->
+                            <section class="wl-card wl-control" id="wlControl" hidden="hidden">
+                                <div class="wl-card-title">水位控制</div>
+                                <div id="wlControlBody"></div>
+                            </section>
+                            <div class="wl-thermal wl-thermal-row" id="wlThermal" hidden="hidden"></div>
+
                             <!-- ===== 時間範圍 ===== -->
                             <section class="wl-ranges" id="wlRanges">
                                 <button type="button" class="wl-range is-active" data-hours="24">24 小時</button>

@@ -13,6 +13,12 @@
               action="action_water_level_site"
               sequence="5"/>
 
+    <menuitem id="menu_water_level_device_status"
+              name="設備狀態總覽"
+              parent="menu_water_level_root"
+              action="action_water_level_device_status"
+              sequence="9"/>
+
     <menuitem id="menu_water_level_device"
               name="監測站"
               parent="menu_water_level_root"

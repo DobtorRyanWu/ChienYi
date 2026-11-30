@@ -49,6 +49,15 @@
     // 缺水會被標成正常，這種「錯得像對的」比直接壞掉更危險。
     var UNKNOWN_LABEL = '未知狀態';
 
+    // 設備溫度（像汽車水溫計）：後端只給狀態區段與橫條位置，不給度數
+    var THERMAL_LABEL = { normal: '正常', warm: '偏高', hot: '過熱', unknown: '未回報' };
+    // 抽水機組
+    var PUMP_LABEL = { running: '運轉中', standby: '待機', fault: '故障', unknown: '未回報' };
+    var CONTROL_MODE_LABEL = { drain: '高水位啟動排水', fill: '低水位啟動補水' };
+    var CONTROL_LINE_DASH = [2, 3];   // 啟停水位線的虛線樣式（警戒線是 [5, 4]，要分得出來）
+    var CONTROL_LINE_LABEL_FONT = '700 10px sans-serif';   // 歷程圖上「啟動」「停止」兩個小字
+    var CONTROL_AXIS_PAD_RATIO = 0.08; // 歷程圖 y 軸在啟停水位外側多留的比例（線才不會貼在圖框上）
+
     var app = null;
     var state = {
         // 'project' = 工程河川頁（水尺 + 上下游站台）；'community' = 社區蓄水池頁（儲水率卡片）
@@ -59,6 +68,9 @@
         selectedId: null,
         devices: [],
         chart: null,
+        // 歷程圖上的橫線（警戒線、啟停水位）。放在 state 而不是 renderChart 的區域變數：
+        // 畫線的 plugin 只在建圖那一次註冊，用區域變數的話切換站台後線會停在第一次選的那一站。
+        annotations: [],
         map: null,
         markers: {},
         timer: null,
@@ -99,7 +111,9 @@
 
     function gaugeTop(device) {
         var levels = device.levels || {};
-        var candidates = [levels.lv1, levels.lv2, levels.lv3, device.value];
+        var control = device.control || {};
+        var candidates = [levels.lv1, levels.lv2, levels.lv3, device.value,
+                          control.start, control.stop];
         var top = 0;
         candidates.forEach(function (v) { if (v && v > top) { top = v; } });
         return Math.max(top * GAUGE_HEADROOM, GAUGE_MIN_TOP);
@@ -118,10 +132,25 @@
         // 三條警戒線的位置（像素，距底部）：水尺數字離任何一條太近就不畫，避免虛線穿過數字
         var levels = device.levels || {};
         var gaugeH = linesEl.offsetHeight || ticksEl.offsetHeight;
-        var lineKeys = ['lv3', 'lv2', 'lv1'].filter(function (key) { return levels[key]; });
+        var lineLabel = { lv3: '三級', lv2: '二級', lv1: '一級' };
+        // 水尺上的橫線：三條警戒線，加上抽水機的啟動、停止水位（有設定才有）
+        var lines = [];
+        ['lv3', 'lv2', 'lv1'].forEach(function (key) {
+            if (levels[key]) {
+                lines.push({ key: key, value: levels[key],
+                             text: lineLabel[key] + ' ' + levels[key].toFixed(2) });
+            }
+        });
+        var control = device.control || {};
+        if (control.start && control.stop) {
+            lines.push({ key: 'pump-start', value: control.start,
+                         text: '啟動 ' + control.start.toFixed(2) });
+            lines.push({ key: 'pump-stop', value: control.stop,
+                         text: '停止 ' + control.stop.toFixed(2) });
+        }
         var nearLine = function (v) {
-            return lineKeys.some(function (key) {
-                return Math.abs(pct(v) - pct(levels[key])) / 100 * gaugeH < TICK_LABEL_CLEAR_PX;
+            return lines.some(function (line) {
+                return Math.abs(pct(v) - pct(line.value)) / 100 * gaugeH < TICK_LABEL_CLEAR_PX;
             });
         };
 
@@ -144,13 +173,12 @@
         // 三條警戒線：橫穿水尺再延伸到右邊，右端標等級與數值。
         // 先畫完所有線再畫標籤，標籤的底色才蓋得住線；標籤底邊貼在自己的線上，
         // 線距太近時往上疊開（以像素算），不互相壓住。
-        var lineLabel = { lv3: '三級', lv2: '二級', lv1: '一級' };
         var lineHtml = '';
         var labelHtml = '';
-        lineKeys.slice().sort(function (x, y) { return levels[x] - levels[y]; }).forEach(function (key) {
-            lineHtml += '<div class="wl-hero-line is-' + key + '" style="bottom:' + pct(levels[key]) + '%"></div>';
-            labelHtml += '<div class="wl-hero-line-label is-' + key + '" data-bottom="' + pct(levels[key]) +
-                         '">' + lineLabel[key] + ' ' + levels[key].toFixed(2) + '</div>';
+        lines.slice().sort(function (x, y) { return x.value - y.value; }).forEach(function (line) {
+            lineHtml += '<div class="wl-hero-line is-' + line.key + '" style="bottom:' + pct(line.value) + '%"></div>';
+            labelHtml += '<div class="wl-hero-line-label is-' + line.key + '" data-bottom="' + pct(line.value) +
+                         '">' + line.text + '</div>';
         });
         linesEl.innerHTML = lineHtml + labelHtml;
         var stackTop = 0;
@@ -217,6 +245,83 @@
         });
     }
 
+    // ==================== 設備溫度與水位控制 ====================
+    // 兩塊都是「後端有給才畫」：沒回報過溫度、沒設啟停水位的站，容器維持 hidden，畫面與以前一樣。
+
+    function renderThermal(item) {
+        var wrap = $('wlThermal');
+        if (!wrap) { return; }
+        var thermal = item && item.thermal;
+        if (!thermal) {
+            wrap.hidden = true;
+            wrap.innerHTML = '';
+            return;
+        }
+        var known = Object.prototype.hasOwnProperty.call(THERMAL_LABEL, thermal.state);
+        var stateKey = known ? thermal.state : 'unknown';
+        var hasNeedle = stateKey !== 'unknown' && thermal.pos !== null && thermal.pos !== undefined;
+        var pos = Math.max(0, Math.min(100, Number(thermal.pos) || 0));
+        wrap.hidden = false;
+        // 只換狀態 class：模板自己加的版位 class（社區頁的 wl-thermal-row）要留著
+        Object.keys(THERMAL_LABEL).forEach(function (key) { wrap.classList.remove('is-' + key); });
+        wrap.classList.add('is-' + stateKey);
+        wrap.innerHTML =
+            '<span class="wl-thermal-title">設備溫度</span>' +
+            '<span class="wl-thermal-gauge" role="img" aria-label="設備溫度：' + THERMAL_LABEL[stateKey] + '">' +
+            '<span class="wl-thermal-end">C</span>' +
+            '<span class="wl-thermal-bar">' +
+            (hasNeedle ? '<span class="wl-thermal-needle" style="left:' + pos + '%"></span>' : '') +
+            '</span>' +
+            '<span class="wl-thermal-end">H</span>' +
+            '</span>' +
+            '<span class="wl-thermal-label">' + THERMAL_LABEL[stateKey] + '</span>';
+    }
+
+    function renderControl(item) {
+        var card = $('wlControl');
+        var body = $('wlControlBody');
+        if (!card || !body) { return; }
+        var control = item && item.control;
+        if (!control) {
+            card.hidden = true;
+            body.innerHTML = '';
+            return;
+        }
+        card.hidden = false;
+        var html = '';
+        if (control.start && control.stop) {
+            html += '<div class="wl-control-levels">' +
+                    '<span class="wl-control-level is-pump-start"><span class="wl-control-level-name">啟動水位</span>' +
+                    '<b>' + control.start.toFixed(2) + '</b><small> m</small></span>' +
+                    '<span class="wl-control-level is-pump-stop"><span class="wl-control-level-name">停止水位</span>' +
+                    '<b>' + control.stop.toFixed(2) + '</b><small> m</small></span>' +
+                    (CONTROL_MODE_LABEL[control.mode]
+                        ? '<span class="wl-control-mode">' + CONTROL_MODE_LABEL[control.mode] + '</span>' : '') +
+                    '</div>';
+        }
+        var pumps = control.pumps || [];
+        if (pumps.length) {
+            html += '<div class="wl-pumps">';
+            pumps.forEach(function (pump) {
+                var known = Object.prototype.hasOwnProperty.call(PUMP_LABEL, pump.state);
+                var stateKey = known ? pump.state : 'unknown';
+                html += '<span class="wl-pump is-' + stateKey + '">' +
+                        '<span class="wl-pump-dot"></span>' +
+                        '<span class="wl-pump-name"></span>' +
+                        '<span class="wl-pump-state">' + PUMP_LABEL[stateKey] + '</span>' +
+                        '</span>';
+            });
+            html += '</div>';
+        } else {
+            html += '<div class="wl-control-none">尚未登錄抽水機</div>';
+        }
+        body.innerHTML = html;
+        // 機名走 textContent，避免名稱帶 HTML 造成注入
+        Array.prototype.forEach.call(body.querySelectorAll('.wl-pump-name'), function (el, idx) {
+            el.textContent = pumps[idx].name;
+        });
+    }
+
     // ==================== 圖表 ====================
 
     function renderChart(series) {
@@ -236,6 +341,20 @@
                 annotations.push({ value: levels[pair[0]], color: cssVar(pair[1]) });
             }
         });
+        // 抽水機啟動、停止水位：另一種虛線。y 軸要把這兩條包進來——水位平常就在兩條線之間來回，
+        // 不包的話線剛好落在圖的邊界外，看不到。
+        var control = device.control || {};
+        var yHint = { min: undefined, max: undefined };
+        if (control.start && control.stop) {
+            annotations.push({ value: control.start, color: cssVar('--wb-wl-pump-start'),
+                               dash: CONTROL_LINE_DASH, label: '啟動' });
+            annotations.push({ value: control.stop, color: cssVar('--wb-wl-pump-stop'),
+                               dash: CONTROL_LINE_DASH, label: '停止' });
+            var pad = Math.abs(control.start - control.stop) * CONTROL_AXIS_PAD_RATIO;
+            yHint.min = Math.min(control.start, control.stop) - pad;
+            yHint.max = Math.max(control.start, control.stop) + pad;
+        }
+        state.annotations = annotations;
 
         // 警戒線用自訂 plugin 畫，不引入 annotation plugin（那是外部相依）
         var levelLinePlugin = {
@@ -243,17 +362,26 @@
             afterDatasetsDraw: function (chart) {
                 var yScale = chart.scales.y;
                 var ctx = chart.ctx;
-                annotations.forEach(function (a) {
+                state.annotations.forEach(function (a) {
                     if (a.value < yScale.min || a.value > yScale.max) { return; }
                     var y = yScale.getPixelForValue(a.value);
                     ctx.save();
                     ctx.strokeStyle = a.color;
-                    ctx.setLineDash([5, 4]);
+                    ctx.setLineDash(a.dash || [5, 4]);
                     ctx.lineWidth = 1.5;
                     ctx.beginPath();
                     ctx.moveTo(chart.chartArea.left, y);
                     ctx.lineTo(chart.chartArea.right, y);
                     ctx.stroke();
+                    if (a.label) {
+                        // 啟停水位線在右端標是哪一條（警戒線沒有標，照舊）
+                        ctx.setLineDash([]);
+                        ctx.fillStyle = a.color;
+                        ctx.font = CONTROL_LINE_LABEL_FONT;
+                        ctx.textAlign = 'right';
+                        ctx.textBaseline = 'bottom';
+                        ctx.fillText(a.label, chart.chartArea.right - 4, y - 2);
+                    }
                     ctx.restore();
                 });
             },
@@ -275,6 +403,8 @@
         if (state.chart) {
             state.chart.data = data;
             state.chart.options.plugins.wlLevelLines = {};
+            state.chart.options.scales.y.suggestedMin = yHint.min;
+            state.chart.options.scales.y.suggestedMax = yHint.max;
             state.chart.update('none');
             return;
         }
@@ -290,6 +420,8 @@
                 scales: {
                     x: { grid: { display: false }, ticks: { maxTicksLimit: 6, color: cssVar('--wb-t3') } },
                     y: {
+                        suggestedMin: yHint.min,
+                        suggestedMax: yHint.max,
                         title: { display: true, text: '水位 (m)', color: cssVar('--wb-t3') },
                         ticks: { color: cssVar('--wb-t3') },
                         grid: { color: 'rgba(128,128,128,.16)' },
@@ -737,13 +869,16 @@
         if (!items) { return false; }
         state.devices = items;
         state.selectedId = res.selected_id;
+        var selected = items.filter(function (d) { return d.id === state.selectedId; })[0];
         if (state.mode === 'community') {
             renderTanks(items);
         } else {
-            var selected = items.filter(function (d) { return d.id === state.selectedId; })[0];
             if (selected) { renderHero(selected); }
             renderStations(items);
         }
+        // 沒有對應 DOM（舊模板）或後端沒給資料時，這兩支自己 no-op／收起來
+        renderThermal(selected);
+        renderControl(selected);
         refreshMarkers(items);
         state.lastSeries = res.series;
         renderChart(res.series);
