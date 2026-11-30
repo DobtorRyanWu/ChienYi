@@ -87,6 +87,17 @@
                         <label for="subject"/>
                         <h1><field name="subject" placeholder="公文主旨"/></h1>
                     </div>
+                    <!-- 上傳電子公文 PDF 自動帶欄位：只填空的欄位，帶完請看過再存；掃描檔照舊手填 -->
+                    <group string="從電子公文 PDF 帶入">
+                        <field name="import_pdf" filename="import_pdf_name" widget="binary"
+                               options="{'accepted_file_extensions': '.pdf'}"/>
+                        <field name="import_pdf_name" invisible="1"/>
+                        <field name="import_pdf_hint" readonly="1" invisible="not import_pdf_hint"/>
+                        <div colspan="2" class="text-muted small">
+                            上傳電子公文 PDF，會帶出主旨、公文日期、文號、機關（已經填了的欄位不會被蓋掉）；
+                            存檔時這份 PDF 會一併存成附件。掃描檔抽不出文字，請手填。
+                        </div>
+                    </group>
                     <group>
                         <group string="公文">
                             <field name="direction" widget="radio" options="{'horizontal': true}"/>

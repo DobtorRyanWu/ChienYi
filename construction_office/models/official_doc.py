@@ -27,12 +27,16 @@ register_no 是我方自己編的號（收文號／發文號），建立時自�
 附件就是掛在這筆公文上的 ir.attachment（res_model／res_id），attachment_ids 是唯讀的計算欄位。
 刻意不做成可寫的 Many2many：那樣呼叫端可以把別人單據的附件 id 塞進來，再從前台下載端點把檔案拿走。
 """
+import base64
+import binascii
 from datetime import timedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
 from odoo.addons.construction_supervision_base.utils.local_date import local_today
+
+from . import official_doc_pdf as pdf
 
 DIRECTION_INCOMING = 'incoming'
 DIRECTION_OUTGOING = 'outgoing'
@@ -68,6 +72,22 @@ REGISTER_ASSIGN_CONTEXT = 'office_register_no_assign'
 # 「最近收文」＝含今天往回幾天內收到的（公司儀表板的重要訊息；淞源 2026-11-26：有公文進來要看得到）
 RECENT_INCOMING_DAYS = 7
 RECENT_INCOMING_LIMIT = 20             # 最近收文最多列幾件（件數另外給全部）
+# 電子公文 PDF 帶欄位：可帶入的欄位（已經有值的不覆蓋）與給人看的欄位名稱
+PDF_AUTOFILL_LABELS = {
+    'subject': '主旨', 'doc_date': '公文日期', 'doc_number': '文號', 'organization': '機關／單位'}
+PDF_STATUS_MESSAGES = {
+    pdf.STATUS_SCANNED: '這份是掃描檔，抽不出文字，請手填。',
+    pdf.STATUS_NOT_PDF: '這個檔案不是 PDF，請手填。',
+    pdf.STATUS_TOO_LARGE: '檔案太大（上限 %d MB），請手填。' % (pdf.MAX_PDF_BYTES // (1024 * 1024)),
+    pdf.STATUS_UNREADABLE: '這個 PDF 讀不出來，請手填。',
+}
+PDF_NOTHING_FOUND = '這份 PDF 抽不出公文欄位，請手填。'
+PDF_ALL_KEPT = '欄位都已經有內容，沒有覆蓋。'
+PDF_FILLED = '已從 PDF 帶入：%s。請看過確認後再存檔。'
+PDF_FILLED_KEPT = '已從 PDF 帶入：%s。（%s 已有內容，沒有覆蓋。）請看過確認後再存檔。'
+# 非儲存欄位：上傳區的暫存值，建立／寫入時改存成附件
+PDF_TRANSIENT_FIELDS = ('import_pdf', 'import_pdf_name', 'import_pdf_hint')
+PDF_DEFAULT_ATTACHMENT_NAME = '公文.pdf'
 
 
 class ConstructionOfficialDoc(models.Model):
@@ -123,6 +143,13 @@ class ConstructionOfficialDoc(models.Model):
         string='剩餘天數', compute='_compute_deadline_status',
         help='待辦公文距離辦理期限的天數；負數＝已逾期幾天')
 
+    # 從電子公文 PDF 帶入（非儲存：只在表單上用；存檔時 PDF 會存成這筆公文的附件）
+    import_pdf = fields.Binary(
+        string='上傳電子公文 PDF', attachment=False, copy=False,
+        help='上傳電子公文 PDF，自動帶出主旨、公文日期、文號、機關。已經有內容的欄位不會被覆蓋；掃描檔抽不出文字，請手填。')
+    import_pdf_name = fields.Char(string='PDF 檔名', copy=False)
+    import_pdf_hint = fields.Char(string='帶入結果', copy=False, readonly=True)
+
     attachment_ids = fields.Many2many(
         'ir.attachment', string='附件', compute='_compute_attachment_ids', compute_sudo=True,
         help='掛在這筆公文上的檔案（後台在下方對話區用迴紋針上傳；手機在新增公文時上傳）')
@@ -175,12 +202,16 @@ class ConstructionOfficialDoc(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         scope = self._acting_contractor_company()
+        uploads = []
         for vals in vals_list:
+            uploads.append(self._pop_pdf_upload(vals))
             if scope is not None:
                 vals['company_id'] = scope.id       # 營造方建立的一律是自己的公司
             if vals.get('reply_deadline') and 'state' not in vals:
                 vals['state'] = STATE_PENDING       # 有辦理期限的新公文預設待辦
         docs = super().create(vals_list)
+        for doc, upload in zip(docs, uploads):
+            doc._attach_pdf_upload(upload)
         # 收發文號：沒有帶號進來的才取（匯入舊資料時可以自己帶）；發文沒填文號時順便帶發文字號
         docs.filtered(lambda doc: not doc.register_no)._assign_register_no(fill_doc_number=True)
         # 核心在建立時會把沒給值的多筆關聯欄位先快取成「空的」，連這個計算欄位也是；同一個交易裡緊接著
@@ -189,6 +220,9 @@ class ConstructionOfficialDoc(models.Model):
         return docs
 
     def write(self, vals):
+        upload = self._pop_pdf_upload(vals)
+        if upload:
+            self._attach_pdf_upload(upload)
         if 'company_id' in vals and self._acting_contractor_company() is not None:
             raise AccessError('營造方帳號不能更改公文的所屬公司。')
         renumber = self.browse()
@@ -202,6 +236,73 @@ class ConstructionOfficialDoc(models.Model):
         result = super().write(vals)
         renumber._assign_register_no()
         return result
+
+    # ── 電子公文 PDF 帶欄位 ──────────────────────────────────────────────
+    @api.model
+    def _pop_pdf_upload(self, vals):
+        """把表單上傳區的暫存值從 vals 拿掉（不是儲存欄位），回傳 (檔名, base64 內容) 或 None。"""
+        data = vals.pop('import_pdf', None)
+        name = vals.pop('import_pdf_name', None)
+        vals.pop('import_pdf_hint', None)
+        return (name or PDF_DEFAULT_ATTACHMENT_NAME, data) if data else None
+
+    def _attach_pdf_upload(self, upload):
+        """表單上傳的 PDF 存成這筆公文的附件（以使用者本人的權限建）。"""
+        if upload:
+            self.ensure_one()
+            self.env['ir.attachment'].create({
+                'name': upload[0], 'datas': upload[1], 'type': 'binary', 'res_model': self._name, 'res_id': self.id})
+
+    @api.model
+    def _pdf_autofill(self, raw, current=None, direction=None):
+        """讀電子公文 PDF，回傳要帶入的欄位值。已經有值的欄位（current 裡為真值）不覆蓋。
+
+        raw：PDF 的位元組；current：目前表單上各欄位的值；direction：收發文（發文時機關欄放受文者）。
+        回傳 {'status', 'values'（欄位名→值；doc_date 是 date）, 'kept'（抽到但因已有值而沒帶的欄位名）, 'message'}。
+        不丟例外：任何讀不出來都是空的 values 加一句提示。
+        """
+        current = current or {}
+        result = pdf.read_official_doc_pdf(raw)
+        fields_found = dict(result['fields'])
+        if direction == DIRECTION_OUTGOING:
+            fields_found['organization'] = fields_found.get('recipient')
+        found = {name: fields_found[name] for name in PDF_AUTOFILL_LABELS if fields_found.get(name)}
+        values = {name: value for name, value in found.items() if not current.get(name)}
+        kept = [name for name in found if name not in values]
+        if result['status'] != pdf.STATUS_OK:
+            message = PDF_STATUS_MESSAGES[result['status']]
+        elif not found:
+            message = PDF_NOTHING_FOUND
+        elif not values:
+            message = PDF_ALL_KEPT
+        else:
+            filled = '、'.join(PDF_AUTOFILL_LABELS[name] for name in PDF_AUTOFILL_LABELS if name in values)
+            if kept:
+                message = PDF_FILLED_KEPT % (filled, '、'.join(PDF_AUTOFILL_LABELS[name] for name in kept))
+            else:
+                message = PDF_FILLED % filled
+        return {'status': result['status'], 'values': values, 'kept': kept, 'message': message}
+
+    @api.onchange('import_pdf')
+    def _onchange_import_pdf(self):
+        """後台表單：上傳 PDF 後自動帶欄位。只填空的欄位；新單的公文日期預設是今天，視為沒填。"""
+        if not self.import_pdf:
+            self.import_pdf_hint = False
+            return
+        if len(self.import_pdf) > pdf.MAX_PDF_BYTES * 4 // 3 + 4:       # base64 比原檔大約 4/3，太大就不解碼
+            self.import_pdf_hint = PDF_STATUS_MESSAGES[pdf.STATUS_TOO_LARGE]
+            return
+        try:
+            raw = base64.b64decode(self.import_pdf)
+        except (binascii.Error, ValueError):
+            raw = b''
+        current = {name: self[name] for name in PDF_AUTOFILL_LABELS}
+        if not self._origin and self.doc_date == local_today():
+            current['doc_date'] = False
+        result = self._pdf_autofill(raw, current, self.direction)
+        for name, value in result['values'].items():
+            self[name] = value
+        self.import_pdf_hint = result['message']
 
     # ── 收發文號 ──────────────────────────────────────────────────────
     def _register_basis_date(self):
