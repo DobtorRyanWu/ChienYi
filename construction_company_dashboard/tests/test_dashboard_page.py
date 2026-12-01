@@ -35,7 +35,7 @@ REMOVED_XMLIDS = ('action_company_dashboard', 'view_company_dashboard_kanban', '
 REMOVED_VIEW_NAME = 'project.project.kanban.company.dashboard'
 JS_DIR = os.path.join('static', 'src')
 JS_COMMON = os.path.join(JS_DIR, 'dashboard_page', 'dash_common.js')
-PAGE_JS_FILES = ('overview.js', 'project.js', 'charts.js', 'map.js')   # 四個頁面元件
+PAGE_JS_FILES = ('overview.js', 'project.js', 'charts.js', 'map.js', 'timeline.js')   # 五個頁面元件
 # orm.call("model" 或 常數, "method"：常數要能在同一檔的 const X = "…" 解出來
 ORM_CALL = re.compile(r'orm\.call\(\s*([A-Za-z_][\w.]*|"[^"]+")\s*,\s*"([^"]+)"')
 CONST_STRING = re.compile(r'(?:export\s+)?const\s+([A-Z_][A-Z0-9_]*)\s*=\s*"([^"]+)"')

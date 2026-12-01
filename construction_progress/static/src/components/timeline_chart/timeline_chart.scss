@@ -1,0 +1,213 @@
+// 時程橫條（甘特圖）共用元件的樣式，class 一律 o_cy_tl_*。
+// 配色沿用公司儀表板統計圖表頁已驗過的那一組（construction_company_dashboard/static/src/dashboard_page/charts.js）：
+//   序列色＝這是哪一種橫條（預定／展延／實際）；狀態色＝好或壞，只用在有文字標明的地方。
+//   三個序列色用 dataviz 的 validate_palette.js 對白底驗過（色盲相鄰色差 9.2、一般色差 27.6，皆通過）；
+//   綠色對白底對比 2.82，低於 3:1，所以每條橫條的起訖與數值一定同時用文字寫出來。
+// 後台沒有深色模式（社群版），只定淺色。
+$o-cy-tl-surface: #fff;
+$o-cy-tl-head-bg: #f8f9fa;
+$o-cy-tl-group-bg: #f1f3f5;
+$o-cy-tl-ink: #2b2f36;
+$o-cy-tl-mute: #6c757d;
+$o-cy-tl-line: #e6e8eb;
+$o-cy-tl-line-major: #cfd4da;
+$o-cy-tl-hover: #f6f8fb;
+// 序列色
+$o-cy-tl-planned: #2a78d6;
+$o-cy-tl-extension: #eb6834;
+$o-cy-tl-actual: #1baf7a;
+// 疊在橫條上的細線（實際進度做到哪）：用墨色，壓在藍、橘上都看得清楚
+$o-cy-tl-progress: #1f2328;
+// 狀態色（一定搭配文字）
+$o-cy-tl-good: #0ca30c;
+$o-cy-tl-warning: #fab219;
+$o-cy-tl-critical: #d03b3b;
+$o-cy-tl-neutral: #9aa3ad;
+$o-cy-tl-good-soft: #e6f6ec;
+$o-cy-tl-warning-soft: #fff4e0;
+$o-cy-tl-warning-ink: #9a5c00;
+$o-cy-tl-critical-soft: #fdecea;
+$o-cy-tl-neutral-soft: #eceff2;
+
+$o-cy-tl-radius: 10px;
+$o-cy-tl-bar-radius: 4px;           // 橫條兩端的圓角
+$o-cy-tl-surface-gap: 1px;          // 每條橫條外圍留 1px 底色：兩條相鄰時中間就是 2px 的間隔
+$o-cy-tl-marker-ring: 2px;          // 標記點外圍的底色圈，疊在橫條上也看得清楚
+$o-cy-tl-hit-pad: 5px;              // 橫條可以點到的範圍比畫出來的大這麼多
+$o-cy-tl-marker-hit-pad: 6px;
+$o-cy-tl-tier-height: 24px;
+$o-cy-tl-ghost-opacity: 0.35;       // 由下層彙總出來、不是自己填的橫條畫淡一點
+$o-cy-tl-max-height: 70vh;
+$o-cy-tl-min-height: 180px;
+$o-cy-tl-font: 13px;
+$o-cy-tl-font-small: 12px;
+$o-cy-tl-tip-max-width: 280px;
+// 疊放順序（小的在下）：格線 < 橫條 < 疊在橫條上的細線 < 畫面外箭頭 < 固定在左邊的名稱欄 < 表頭 < 表頭左上角。
+// 名稱欄一定要比所有橫條高：圖往左捲時橫條會經過名稱欄底下，不能蓋到名稱上面。
+$o-cy-tl-z-grid: 0;
+$o-cy-tl-z-mark: 1;
+$o-cy-tl-z-thin: 2;
+$o-cy-tl-z-off: 4;
+$o-cy-tl-off-size: 22px;            // 「橫條在畫面外」箭頭的大小
+$o-cy-tl-z-label: 5;
+$o-cy-tl-z-head: 6;
+$o-cy-tl-z-corner: 7;
+$o-cy-tl-z-tip: 1080;               // 蓋過後台的對話框以下所有東西
+
+@mixin o-cy-tl-kinds {
+    &.o_cy_tl_k_planned { background: $o-cy-tl-planned; }
+    &.o_cy_tl_k_extension { background: $o-cy-tl-extension; }
+    &.o_cy_tl_k_actual { background: $o-cy-tl-actual; }
+    &.o_cy_tl_k_good { background: $o-cy-tl-good; }
+    &.o_cy_tl_k_warning { background: $o-cy-tl-warning; }
+    &.o_cy_tl_k_critical { background: $o-cy-tl-critical; }
+    &.o_cy_tl_k_neutral { background: $o-cy-tl-neutral; }
+    &.o_cy_tl_k_progress { background: $o-cy-tl-progress; }
+}
+
+.o_cy_tl_wrap {
+    position: relative; color: $o-cy-tl-ink; font-size: $o-cy-tl-font;
+}
+
+// ── 圖例與刻度切換 ─────────────────────────────────────────────────────
+.o_cy_tl_toolbar {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;
+}
+.o_cy_tl_legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: $o-cy-tl-mute; }
+.o_cy_tl_legend_item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.o_cy_tl_swatch {
+    display: inline-block; width: 18px; height: 10px; border-radius: $o-cy-tl-bar-radius; flex: none;
+    @include o-cy-tl-kinds;
+    &.o_cy_tl_swatch_marker { width: 10px; border-radius: 50%; }
+    &.o_cy_tl_swatch_thin { height: 4px; border-radius: 2px; }
+}
+.o_cy_tl_sp { flex: 1 1 auto; }
+
+// ── 可捲動的圖 ─────────────────────────────────────────────────────────
+.o_cy_tl {
+    position: relative; overflow: auto; max-height: $o-cy-tl-max-height; min-height: $o-cy-tl-min-height;
+    background: $o-cy-tl-surface; border: 1px solid $o-cy-tl-line; border-radius: $o-cy-tl-radius;
+}
+.o_cy_tl_empty {
+    padding: 32px 16px; text-align: center; color: $o-cy-tl-mute;
+    background: $o-cy-tl-surface; border: 1px solid $o-cy-tl-line; border-radius: $o-cy-tl-radius;
+}
+.o_cy_tl_inner { position: relative; }
+
+.o_cy_tl_head {
+    position: sticky; top: 0; z-index: $o-cy-tl-z-head; display: flex;
+    height: $o-cy-tl-tier-height * 2; background: $o-cy-tl-head-bg; border-bottom: 1px solid $o-cy-tl-line-major;
+}
+.o_cy_tl_head_label {
+    position: sticky; left: 0; z-index: $o-cy-tl-z-corner; flex: none; display: flex; align-items: center;
+    padding: 0 12px; background: $o-cy-tl-head-bg; border-right: 1px solid $o-cy-tl-line-major;
+    color: $o-cy-tl-mute; font-weight: 600;
+}
+.o_cy_tl_head_time { position: relative; flex: none; }
+.o_cy_tl_tier { position: absolute; left: 0; right: 0; height: $o-cy-tl-tier-height; }
+.o_cy_tl_tier_top { top: 0; font-weight: 600; }
+.o_cy_tl_tier_bottom { top: $o-cy-tl-tier-height; color: $o-cy-tl-mute; font-size: $o-cy-tl-font-small; }
+.o_cy_tl_cell {
+    position: absolute; top: 0; height: 100%; overflow: hidden; white-space: nowrap;
+    border-left: 1px solid $o-cy-tl-line; line-height: $o-cy-tl-tier-height; font-variant-numeric: tabular-nums;
+    // 太窄放不下字的格子，文字在 timeline_utils.js 就拿掉了（MIN_CELL_LABEL_WIDTH），這裡不會裁到字
+    > span { display: inline-block; padding: 0 6px; }
+}
+.o_cy_tl_tier_top .o_cy_tl_cell {
+    border-left-color: $o-cy-tl-line-major; overflow: visible;
+    // 捲到年（或月）的中間時，上層的字跟著固定在名稱欄右邊，隨時看得到現在是哪一年
+    > span { position: sticky; left: calc(var(--o-cy-tl-label-w, 0px) + 1px); background: $o-cy-tl-head-bg; }
+}
+.o_cy_tl_today_tag {
+    position: absolute; bottom: 0; transform: translateX(-50%); padding: 0 6px; border-radius: 4px 4px 0 0;
+    background: $o-cy-tl-ink; color: $o-cy-tl-surface; font-size: 11px; line-height: 16px; white-space: nowrap; pointer-events: none;
+}
+
+.o_cy_tl_body { position: relative; }
+.o_cy_tl_grid { position: absolute; top: 0; bottom: 0; z-index: $o-cy-tl-z-grid; pointer-events: none; }
+.o_cy_tl_gridline { position: absolute; top: 0; bottom: 0; width: 1px; background: $o-cy-tl-line; }
+.o_cy_tl_gridline_major { background: $o-cy-tl-line-major; }
+.o_cy_tl_today_line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: $o-cy-tl-ink; }
+
+// ── 列 ────────────────────────────────────────────────────────────────
+.o_cy_tl_row {
+    display: flex; border-bottom: 1px solid $o-cy-tl-line;
+    &:hover .o_cy_tl_label, &:hover .o_cy_tl_track { background-color: $o-cy-tl-hover; }
+}
+.o_cy_tl_row_group {
+    .o_cy_tl_label, .o_cy_tl_track { background-color: $o-cy-tl-group-bg; }
+    .o_cy_tl_name { font-weight: 600; }
+}
+.o_cy_tl_label {
+    position: sticky; left: 0; z-index: $o-cy-tl-z-label; flex: none; display: flex; align-items: center;
+    background: $o-cy-tl-surface; border-right: 1px solid $o-cy-tl-line-major; overflow: hidden;
+}
+.o_cy_tl_label_in { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; padding-right: 10px; margin-left: 10px; }
+.o_cy_tl_caret {
+    flex: none; width: 20px; height: 24px; padding: 0; border: 0; background: none; color: $o-cy-tl-mute; cursor: pointer;
+}
+.o_cy_tl_label_text { min-width: 0; flex: 1 1 auto; }
+.o_cy_tl_label_main { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.o_cy_tl_name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: $o-cy-tl-ink; }
+a.o_cy_tl_name { text-decoration: none; &:hover { text-decoration: underline; } }
+.o_cy_tl_sub {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: $o-cy-tl-mute; font-size: $o-cy-tl-font-small; font-variant-numeric: tabular-nums;
+}
+.o_cy_tl_badge {
+    flex: none; padding: 0 7px; border-radius: 9px; font-size: 11px; line-height: 18px; white-space: nowrap;
+    background: $o-cy-tl-neutral-soft; color: $o-cy-tl-ink;
+    &.o_cy_tl_badge_good { background: $o-cy-tl-good-soft; }
+    &.o_cy_tl_badge_warning { background: $o-cy-tl-warning-soft; color: $o-cy-tl-warning-ink; }
+    &.o_cy_tl_badge_critical { background: $o-cy-tl-critical-soft; }
+}
+.o_cy_tl_track { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; }
+// 橫條整條在畫面外時的箭頭：平常不顯示；timeline_chart.js 在捲動時把 data-off 標成 left／right 才出現
+.o_cy_tl_off {
+    position: sticky; z-index: $o-cy-tl-z-off; flex: none; visibility: hidden;
+    width: $o-cy-tl-off-size; height: $o-cy-tl-off-size; padding: 0; line-height: 1;
+    border: 1px solid $o-cy-tl-line-major; border-radius: 50%; background: $o-cy-tl-surface; color: $o-cy-tl-mute; cursor: pointer;
+    &:hover { color: $o-cy-tl-ink; border-color: $o-cy-tl-ink; }
+}
+.o_cy_tl_off_left { left: calc(var(--o-cy-tl-label-w, 0px) + 6px); }
+.o_cy_tl_off_right { right: 6px; }
+.o_cy_tl_track[data-off="left"] .o_cy_tl_off_left, .o_cy_tl_track[data-off="right"] .o_cy_tl_off_right { visibility: visible; }
+// 橫條在畫面外時，它旁邊的文字可能還露出半截、和箭頭疊在一起：那一列先不顯示文字，點箭頭捲過去就看得到
+.o_cy_tl_track[data-off="left"] .o_cy_tl_bar_label, .o_cy_tl_track[data-off="right"] .o_cy_tl_bar_label { visibility: hidden; }
+
+// ── 橫條與標記點 ───────────────────────────────────────────────────────
+.o_cy_tl_bar {
+    position: absolute; z-index: $o-cy-tl-z-mark; border-radius: $o-cy-tl-bar-radius;
+    box-shadow: 0 0 0 $o-cy-tl-surface-gap $o-cy-tl-surface; outline: none;
+    @include o-cy-tl-kinds;
+    &.o_cy_tl_ghost { opacity: $o-cy-tl-ghost-opacity; }
+    // 細線疊在粗橫條上：不要外圍的底色間隔（會把底下的橫條切開），圓角也小一點
+    // 不接滑鼠：不然會擋住底下那條橫條的說明（它的數字寫在底下橫條的說明與旁邊的文字裡）
+    &.o_cy_tl_thin { z-index: $o-cy-tl-z-thin; border-radius: 2px; box-shadow: none; pointer-events: none; &::before { content: none; } }
+    // 可以點到的範圍比畫出來的大
+    &::before { content: ""; position: absolute; inset: (-$o-cy-tl-hit-pad) 0; }
+    &:hover, &:focus-visible { filter: brightness(1.12); box-shadow: 0 0 0 2px $o-cy-tl-surface, 0 0 0 3px $o-cy-tl-ink; }
+}
+.o_cy_tl_bar_label {
+    position: absolute; z-index: $o-cy-tl-z-mark; white-space: nowrap; pointer-events: none;
+    color: $o-cy-tl-ink; font-size: $o-cy-tl-font-small; font-variant-numeric: tabular-nums;
+}
+.o_cy_tl_marker {
+    position: absolute; z-index: $o-cy-tl-z-thin + 1; border-radius: 50%;
+    box-shadow: 0 0 0 $o-cy-tl-marker-ring $o-cy-tl-surface; outline: none;
+    @include o-cy-tl-kinds;
+    &::before { content: ""; position: absolute; inset: -$o-cy-tl-marker-hit-pad; }
+    &:hover, &:focus-visible { box-shadow: 0 0 0 $o-cy-tl-marker-ring $o-cy-tl-surface, 0 0 0 4px $o-cy-tl-ink; }
+}
+
+// ── 提示框 ────────────────────────────────────────────────────────────
+.o_cy_tl_tip {
+    position: fixed; z-index: $o-cy-tl-z-tip; max-width: $o-cy-tl-tip-max-width; padding: 8px 10px; pointer-events: none;
+    background: $o-cy-tl-ink; color: $o-cy-tl-surface; border-radius: 6px; font-size: $o-cy-tl-font-small; line-height: 1.5;
+    box-shadow: 0 4px 14px rgba(20, 30, 50, 0.22);
+}
+.o_cy_tl_tip_title { margin-bottom: 2px; font-weight: 600; }
+.o_cy_tl_tip_line {
+    display: flex; gap: 8px; font-variant-numeric: tabular-nums;
+    > span { opacity: 0.75; }
+}

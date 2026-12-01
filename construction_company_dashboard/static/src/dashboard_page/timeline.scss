@@ -1,0 +1,24 @@
+// 公司儀表板「工程時程」頁。顏色變數與卡片樣式沿用 dashboard_page.scss（同一個資產包，先載入）；
+// 橫條本身的樣式在 construction_progress 的 timeline_chart.scss。
+$o-dash-timeline-field-gap: 14px;
+$o-dash-timeline-search-width: 260px;
+$o-dash-timeline-stale-opacity: 0.55;
+
+.o_dash_timeline_page {
+    // 篩選列：一列排開，窄畫面自動換行
+    .o_dash_timeline_filters {
+        display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px $o-dash-timeline-field-gap; padding: 10px 14px;
+    }
+    .o_dash_timeline_field {
+        display: flex; flex-direction: column; gap: 3px; margin: 0; min-width: 0;
+        > span:first-child { color: $o-dash-mute; font-size: 12px; }
+        select { min-width: 140px; max-width: 240px; }
+    }
+    .o_dash_timeline_search_field input { width: $o-dash-timeline-search-width; max-width: 100%; }
+    .o_dash_timeline_pager { display: flex; align-items: center; gap: 8px; }
+    .o_dash_timeline_page_label { color: $o-dash-mute; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    // 圖：重新讀資料時先把舊圖變淡，不閃骨架、版面不跳
+    .o_dash_timeline_chart { padding: 10px 14px 12px; transition: opacity 0.15s; }
+    .o_dash_timeline_loading { opacity: $o-dash-timeline-stale-opacity; }
+}

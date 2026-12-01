@@ -13,7 +13,7 @@ import { useSetupAction } from "@web/search/action_hook";
 import { Layout } from "@web/search/layout";
 import {
     DASH_PAGE_SIZE, DEFAULT_DOMAIN, LOAD_FAILED_MESSAGE, MAP_PAGE_TAG, OVERVIEW_PAGE_TAG, PROJECT_MODEL,
-    ROW_ORDER, ROW_SPECIFICATION, STATUS_OK, formatAmount, formatDateLabel, formatMoney, formatPercent, formatQty,
+    ROW_ORDER, ROW_SPECIFICATION, STATUS_OK, TIMELINE_PAGE_TAG, formatAmount, formatDateLabel, formatMoney, formatPercent, formatQty,
     loadSelectionLabels, openProjectPage, photoThumbUrl, shapeRow, workdayText,
 } from "./dash_common";
 import { CHARTS_PAGE_TAG } from "./charts";
@@ -517,6 +517,10 @@ export class CompanyDashboardOverview extends Component {
 
     async openMap() {
         await this.actionService.doAction({ type: "ir.actions.client", tag: MAP_PAGE_TAG, name: "標案地圖" });
+    }
+
+    async openTimeline() {
+        await this.actionService.doAction({ type: "ir.actions.client", tag: TIMELINE_PAGE_TAG, name: "工程時程" });
     }
 }
 
