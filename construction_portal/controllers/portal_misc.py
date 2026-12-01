@@ -17,6 +17,7 @@ from werkzeug.exceptions import NotFound
 from odoo.addons.construction_supervision_base.utils.local_date import local_today
 
 from ..models.project_deadline import REVIEW_PAGE_SECTIONS
+from ..utils.timeline_layout import DEFAULT_ZOOM, layout_chart, normalize_zoom
 
 # 這三支 mixin 都是從 portal.py 抽出來的，_logger 沒跟著搬過來——
 # 而用到它的地方全在 except 區塊裡，於是「記錄錯誤」自己炸成 NameError，
@@ -40,6 +41,17 @@ REVIEW_PAGE_SELECTIONS = {
     'review_application': ('state', 'final_review_result'),
     'plan_control': ('control_type', 'progress_status'),
 }
+
+
+# 手機工程時程頁的圖例（顏色只是輔助，每一列的狀態與日期一定同時用文字寫出來）。文字照後台單一工程頁的時程卡片；
+# 前台只用既有的顏色，「實際」與「完成、正常或超前」是同一個綠色，所以合併成一項
+TIMELINE_LEGEND = (
+    {'kind': 'planned', 'label': '預定、期限以前'},
+    {'kind': 'extension', 'label': '展延、延後'},
+    {'kind': 'actual', 'label': '實際、完成、正常或超前'},
+    {'kind': 'critical', 'label': '逾期、落後'},
+    {'kind': 'neutral', 'label': '停工、保固、還沒開始'},
+)
 
 
 class MiscRoutesMixin:
@@ -379,6 +391,41 @@ class MiscRoutesMixin:
             'nav_badges': self._get_nav_badges(project),
         }
         return request.render('construction_portal.portal_construction_reviews', values)
+
+    @http.route(['/construction/<int:project_id>/timeline'], type='http', auth='user', website=True)
+    def portal_construction_timeline(self, project_id, zoom=None, **kw):
+        """手機工程時程頁（唯讀；甘特圖第四段，使用者 2026-12-01：把甘特圖加進工程管理系統）。
+
+        一個工程的時程橫條，分泳道：工期、進度表、通報單、缺失改善、送審、檢試驗、驗收與保固、行事曆。
+        資料就是後台單一工程頁「時程」卡片的那一份（project.project._cy_timeline_data），這裡只換成百分比位置給模板畫。
+        * 以本人身分讀：_document_check_access 回的是提權過的紀錄，拿它算會繞過讀取規則，
+          而且「驗收與保固只給監造方」的判斷會看成系統帳號。所以用 request.env 重新取一次工程。
+        * 讀不到的泳道標「無權限查看」、出錯的標「讀取失敗」，不當成沒有資料；整份都算不出來就整頁說明。
+        * 刻度（週／月／季）用網址參數 zoom；不認得的值用預設。
+        """
+        try:
+            project = self._document_check_access('project.project', project_id)
+        except (AccessError, MissingError):
+            return request.redirect('/my')
+        today = local_today()
+        zoom = normalize_zoom(zoom, DEFAULT_ZOOM)
+        try:
+            data = request.env['project.project'].browse(project.id)._cy_timeline_data()
+            lanes, failed = data['lanes'], False
+        except Exception:
+            _logger.exception('手機工程時程讀取失敗（工程 %s）', project.id)
+            lanes, failed = [], True
+        values = {
+            'project': project,
+            'chart': layout_chart(lanes, today, zoom),
+            'legend': TIMELINE_LEGEND,
+            'zoom_url': f'/construction/{project.id}/timeline?zoom=',
+            'load_failed': failed,
+            'page_name': 'construction_timeline',
+            'day_count': self._get_project_day_count(project),
+            'nav_badges': self._get_nav_badges(project),
+        }
+        return request.render('construction_portal.portal_construction_timeline', values)
 
     @http.route(['/construction/<int:project_id>/document/upload'],
                 type='http', auth='user', website=True, methods=['POST'], csrf=True)

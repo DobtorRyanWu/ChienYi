@@ -7,14 +7,25 @@
 * 缺資料、沒權限、出錯一律顯示原因（「無權限查看」「讀取失敗」「缺 YYYY 年政府辦公日曆」「未建進度表」），
   不用 0 或空白冒充（§1-8）。
 * 這支 controller 是獨立類別（不繼承 ConstructionPortal），避免同名方法污染整個前台。
+* /construction/dashboard/timeline（甘特圖第四段，使用者 2026-12-01）：同一批可見工程排成時程橫條，
+  每個工程一列——契約工期（展延另色）、實際進度細線、實際開工～完工；內容與後台「工程時程」頁相同
+  （那一頁在瀏覽器裡整理，static/src/dashboard_page/timeline.js 的 shapeTimelineRow；這裡是同一套規則的伺服器版）。
 """
 import logging
+from datetime import timedelta
 
 from odoo import http
 from odoo.http import request
 
+from odoo.addons.construction_portal.models.project_timeline import (
+    KIND_ACTUAL, KIND_EXTENSION, KIND_PLANNED, PROJECT_FINISHED_STATES, TONE_CRITICAL, TONE_GOOD, TONE_NEUTRAL,
+    TONE_WARNING, TRACK_ACTUAL, bar, days_inclusive, fmt, row,
+)
+from odoo.addons.construction_portal.utils.timeline_layout import ZOOM_QUARTER, layout_chart, normalize_zoom
+from odoo.addons.construction_supervision_base.utils.local_date import local_today
+
 from ..models.project_dashboard import (
-    KEY_SEPARATOR, KPI_AMOUNT_KEYS, LOG_ERROR, LOG_FILLED, LOG_MISSING, LOG_NO_ACCESS,
+    BLOCKED_MESSAGES, KEY_SEPARATOR, KPI_AMOUNT_KEYS, LOG_ERROR, LOG_FILLED, LOG_MISSING, LOG_NO_ACCESS,
     LOG_NO_CALENDAR, LOG_NOT_REQUIRED, PROJECT_STATE_CONSTRUCTION, PUNCTUAL_LATE_SENT, PUNCTUAL_LATE_UNSENT,
     PUNCTUAL_NOT_DUE, PUNCTUAL_ON_TIME, STATUS_ERROR, STATUS_MESSAGES, STATUS_NO_ACCESS,
     STATUS_NOT_APPLICABLE, STATUS_OK, WORKDAY_ERROR, WORKDAY_NO_CALENDAR, WORKDAY_NO_DATES,
@@ -50,6 +61,24 @@ PUNCTUAL_TEXTS = {
     PUNCTUAL_NOT_DUE: ('未到期', 'muted'),
 }
 TONE_OK, TONE_BAD, TONE_WARN, TONE_MUTED, TONE_NORMAL = 'ok', 'bad', 'warn', 'muted', 'normal'
+
+# ── 多工程時程（/construction/dashboard/timeline）────────────────────────
+TIMELINE_ROWS_PER_PAGE = 24         # 一頁幾個工程；與後台「工程時程」頁相同（每一列都要算一次進度指標）
+# 開工日新的排前面，沒填開工日的排最後（與後台「工程時程」頁相同）
+TIMELINE_ORDER = 'contract_start_date desc nulls last, id desc'
+TIMELINE_DEFAULT_ZOOM = ZOOM_QUARTER    # 多個工程一起看，預設用最寬的刻度（與後台相同）
+KIND_PROGRESS = 'progress'          # 疊在契約工期橫條上的細線：實際進度做到契約工期的幾成
+FULL_PROGRESS = 100.0
+ROUND_HALF_UP = 0.5
+TEXT_NO_CONTRACT_DATES = '未設定契約工期'
+# 狀態標籤的色點（文字一定寫出狀態名稱，色點只是輔助）
+TIMELINE_STATE_TONE = {'closed': TONE_GOOD, 'suspended': TONE_WARNING, 'terminated': TONE_CRITICAL}
+TIMELINE_LEGEND = (
+    {'kind': KIND_PLANNED, 'label': '契約工期'},
+    {'kind': KIND_EXTENSION, 'label': '展延'},
+    {'kind': KIND_PROGRESS, 'label': '實際進度（細線：做到契約工期的幾成）', 'thin': True},
+    {'kind': KIND_ACTUAL, 'label': '實際開工～完工（未完工畫到今天）'},
+)
 
 
 def _split_keys(value):
@@ -94,6 +123,105 @@ class ConstructionDashboard(http.Controller):
             'pages': pages,
         }
         return request.render('construction_company_dashboard.portal_company_dashboard', values)
+
+    @http.route('/construction/dashboard/timeline', type='http', auth='user', website=True)
+    def construction_dashboard_timeline(self, state=None, page=1, zoom=None, **kw):
+        """多工程時程（唯讀）：工程範圍、狀態篩選與上面的卡片頁相同，每個工程一列橫條。"""
+        env = request.env
+        Project = env['project.project']
+        state = state if state in (FILTER_CONSTRUCTION, FILTER_ALL) else DEFAULT_FILTER
+        zoom = normalize_zoom(zoom, TIMELINE_DEFAULT_ZOOM)
+        domain = list(Project._get_portal_projects_domain(env.user.partner_id))
+        if state == FILTER_CONSTRUCTION:
+            domain.append(('state', '=', PROJECT_STATE_CONSTRUCTION))
+        total = Project.search_count(domain)
+        pages = max((total + TIMELINE_ROWS_PER_PAGE - 1) // TIMELINE_ROWS_PER_PAGE, 1)
+        try:
+            page = min(max(int(page), 1), pages)
+        except (TypeError, ValueError):
+            page = 1
+        projects = Project.search(domain, order=TIMELINE_ORDER, limit=TIMELINE_ROWS_PER_PAGE,
+                                  offset=(page - 1) * TIMELINE_ROWS_PER_PAGE)
+        today = local_today()
+        state_labels = dict(Project._fields['state'].selection)
+        rows = [self._timeline_row(project, state_labels, today) for project in projects]
+        values = {
+            'page_name': 'construction_dashboard_timeline',
+            'blocked_message': BLOCKED_MESSAGES.get(Project._dash_blocked_reason(), False),
+            'chart': layout_chart([{'key': 'projects', 'label': '', 'rows': rows}], today, zoom),
+            'legend': TIMELINE_LEGEND,
+            'zoom_url': f'/construction/dashboard/timeline?state={state}&page={page}&zoom=',
+            'state_filter': state,
+            'total': total,
+            'page': page,
+            'pages': pages,
+        }
+        return request.render('construction_company_dashboard.portal_company_dashboard_timeline', values)
+
+    # ── 多工程時程的一列 ──────────────────────────────────────────────────
+    @staticmethod
+    def _timeline_row(project, state_labels, today):
+        """一個工程 → 時程圖的一列（形狀同 construction_portal 的 _cy_timeline_data 的 row，多一個 url）。
+
+        * 契約工期一條（有展延就拆成原契約＋展延兩段），上面疊一條細線：從契約開工畫到「契約工期 × 累計實際進度」那一天。
+        * 有填實際開工日：下面多一條實際開工～完工（還在施工的畫到今天；已經不在施工又沒填完工日的只畫開工那一天）。
+        * 進度讀不到、出錯、沒有進度表：寫原因，不畫細線、不用 0 冒充。
+        每條橫條代表的日期與數字都同時寫在名稱下面那一行（顏色只是輔助）。
+        """
+        denied = _split_keys(project.dash_denied_keys)
+        errors = _split_keys(project.dash_error_keys)
+        if 'progress' in denied:
+            note = TEXT_NO_ACCESS
+        elif 'progress' in errors:
+            note = TEXT_ERROR
+        elif not project.dash_has_schedule:
+            note = TEXT_NO_SCHEDULE
+        else:
+            note = ''
+        planned, actual, variance = (project.dash_progress_planned, project.dash_progress_actual,
+                                     project.dash_progress_variance)
+        gap = f'落後 {-variance:.1f}%' if variance < 0 else (f'超前 {variance:.1f}%' if variance > 0 else '')
+        progress_text = note or '　'.join(filter(None, [f'預定 {planned:.1f}%', f'實際 {actual:.1f}%', gap]))
+        progress_lines = [['進度', note]] if note else (
+            [['累計預定進度', f'{planned:.1f}%'], ['累計實際進度', f'{actual:.1f}%']] + ([['進度差', gap]] if gap else []))
+
+        start, end, original = project.contract_start_date, project.contract_end_date, project.original_contract_end_date
+        bars, parts, tracks = [], [], 1
+        if start and end and start <= end:
+            total_days = days_inclusive(start, end)
+            extended = bool(original and start <= original < end)
+            bars.append(bar('contract', start, original if extended else end, KIND_PLANNED, '契約工期', [
+                ['契約開工', fmt(start)], ['契約完工', fmt(end)], ['工期', f'{total_days} 天']] + progress_lines))
+            parts.append(f'契約 {fmt(start)}～{fmt(end)}')
+            if extended:
+                extension_days = (end - original).days
+                bars.append(bar('extension', original + timedelta(days=1), end, KIND_EXTENSION, '展延', [
+                    ['原契約完工', fmt(original)], ['展延後完工', fmt(end)], ['展延', f'{extension_days} 天']]))
+                parts.append(f'展延 {extension_days} 天')
+            # 四捨五入（不用 round()：它遇到 .5 取偶數，會和後台瀏覽器裡的 Math.round 差一天）
+            done_days = int(total_days * min(max(actual, 0.0), FULL_PROGRESS) / FULL_PROGRESS + ROUND_HALF_UP)
+            if not note and done_days > 0:
+                thin = bar('progress', start, start + timedelta(days=done_days - 1), KIND_PROGRESS, '實際進度', progress_lines)
+                bars.append(dict(thin, thin=True))
+        else:
+            parts.append(TEXT_NO_CONTRACT_DATES)
+        parts.append(progress_text)
+
+        actual_start, actual_end = project.actual_start_date, project.actual_end_date
+        if actual_start:
+            tracks = 2
+            running = not actual_end and project.state not in PROJECT_FINISHED_STATES
+            shown_end = actual_end or (today if running and today >= actual_start else actual_start)
+            end_text = fmt(actual_end) if actual_end else ('施工中（畫到今天）' if running else '未填')
+            bars.append(bar('actual', actual_start, shown_end, KIND_ACTUAL, '實際開工～完工',
+                            [['實際開工', fmt(actual_start)], ['實際完工', end_text]], TRACK_ACTUAL))
+            parts.append(f'實際 {fmt(actual_start)}～{fmt(actual_end)}')
+
+        item = row(f'project-{project.id}', project.name, '｜'.join(parts),
+                   {'text': state_labels.get(project.state, project.state) or '',
+                    'tone': TIMELINE_STATE_TONE.get(project.state, TONE_NEUTRAL)}, tracks, bars)
+        item['url'] = f'/construction/{project.id}/timeline'
+        return item
 
     # ── 公司合計 ────────────────────────────────────────────────────────
     @staticmethod

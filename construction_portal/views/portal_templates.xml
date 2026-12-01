@@ -999,6 +999,13 @@
                         <span class="cy-drawer-item-label">檔案管理</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
+                    <!-- 工程時程（唯讀；2026-12-01 甘特圖第四段）：看得到這個工程就有；每條泳道讀不讀得到由頁面自己標 -->
+                    <a class="cy-drawer-item" t-if="project"
+                       t-attf-href="/construction/#{project.id}/timeline">
+                        <span class="cy-drawer-item-icon">📅</span>
+                        <span class="cy-drawer-item-label">工程時程</span>
+                        <span class="cy-drawer-item-arrow">›</span>
+                    </a>
                     <!-- 手機送審頁（2026-12-01 走查 P4）：讀得到材料送審或送審管制才出現。
                          用 request.env 判斷（project 可能是 sudo 過的紀錄，用它的 env 會變成一律讀得到） -->
                     <a class="cy-drawer-item" t-if="project and request.env['project.project']._cy_review_page_sections()"
