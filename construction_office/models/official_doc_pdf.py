@@ -9,9 +9,10 @@
 """
 import logging
 import re
+import subprocess
+import sys
 import unicodedata
 from datetime import date
-from io import BytesIO
 
 _logger = logging.getLogger(__name__)
 
@@ -23,6 +24,10 @@ STATUS_UNREADABLE = 'unreadable'    # 壞檔、加密檔、解析失敗
 
 MAX_PDF_BYTES = 10 * 1024 * 1024    # 檔案大小上限
 MAX_PAGES = 1                       # 只讀第一頁
+MAX_TEXT_CHARS = 20000              # 第一頁文字最多取這麼多（公文一頁遠低於此）
+CHILD_MEMORY_BYTES = 512 * 1024 * 1024   # 抽字子行程的位址空間上限（含 Python 與 pdfminer 本身）
+CHILD_CPU_SECONDS = 10              # 抽字子行程的 CPU 秒數上限
+CHILD_TIMEOUT_SECONDS = 20          # 抽字子行程的牆鐘逾時（含啟動）
 PDF_MAGIC = b'%PDF-'
 PDF_MAGIC_WINDOW = 1024             # PDF 規格允許檔頭前面有少量雜訊
 MAX_SUBJECT_CHARS = 300             # 同手機新增頁主旨欄的上限
@@ -132,10 +137,34 @@ def parse_official_doc_text(text):
     return fields
 
 
+class PdfChildError(Exception):
+    """抽字子行程沒有正常結束（被記憶體／CPU 上限殺掉、或 pdfminer 丟例外）。"""
+
+
+# 抽字放在子行程、自己設記憶體與 CPU 上限：惡意 PDF（例：3 MB 的壓縮內容流解開是 3 GB）
+# 只會讓子行程被殺，不會撐爆 Odoo 行程（2026-12-01 審查 #1：同行程解析會被 OOM kill）。
+# 子行程用 -I（不讀環境變數與使用者目錄），先設上限再匯入 pdfminer。
+_CHILD_CODE = '''
+import resource, sys
+memory, cpu, pages, chars = (int(value) for value in sys.argv[1:5])
+resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
+from io import BytesIO
+from pdfminer.high_level import extract_text
+text = extract_text(BytesIO(sys.stdin.buffer.read()), maxpages=pages)
+sys.stdout.buffer.write(text[:chars].encode('utf-8'))
+'''
+
+
 def extract_first_page_text(raw):
-    """PDF 的第一頁文字；失敗丟例外（呼叫端統一吞掉）。pdfminer 在這裡才匯入（用不到時不載入）。"""
-    from pdfminer.high_level import extract_text
-    return extract_text(BytesIO(raw), maxpages=MAX_PAGES)
+    """PDF 的第一頁文字（在有上限的子行程裡抽）；失敗丟例外（呼叫端統一吞掉）。"""
+    result = subprocess.run(
+        [sys.executable, '-I', '-c', _CHILD_CODE, str(CHILD_MEMORY_BYTES), str(CHILD_CPU_SECONDS),
+         str(MAX_PAGES), str(MAX_TEXT_CHARS)],
+        input=bytes(raw), capture_output=True, timeout=CHILD_TIMEOUT_SECONDS, check=False)
+    if result.returncode != 0:
+        raise PdfChildError(f'抽字子行程退出碼 {result.returncode}')
+    return result.stdout.decode('utf-8', errors='replace')
 
 
 def read_official_doc_pdf(raw):

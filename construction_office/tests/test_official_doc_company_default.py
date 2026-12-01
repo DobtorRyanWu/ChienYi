@@ -8,7 +8,7 @@
 """
 from odoo.tests import Form, tagged
 
-from .common import ADMIN_GROUP, OfficeCase
+from .common import ADMIN_GROUP, BOSS, OfficeCase
 
 
 @tagged('post_install', '-at_install', 'construction_office')
@@ -57,6 +57,15 @@ class TestOfficialDocCompanyDefault(OfficeCase):
         """監造方共用庫：工程掛監造公司 S，後台人員允許 S＋A，結果照舊是 S。"""
         doc = self.Doc.with_user(self.staff).sudo().create({'subject': '共用庫收文', 'project_id': self.p1.id})
         self.assertEqual(doc.company_id, self.co_s)
+
+    def test_portal_supervision_account_keeps_own_company(self):
+        """2026-12-01 審查 #2：監造方前台帳號（允許公司含營造 A）在掛營造 A 的工程上新增公文，
+        要歸監造方自己的公司、自己看得到；不能被歸給營造 A。"""
+        boss = self._user('office_sup_boss_pa', [BOSS], self.co_s, self.co_s | self.co_a,
+                          supervision=True, member_of=self.p_a)
+        doc = self.Doc.with_user(boss).sudo().create({'subject': '監造方前台建的', 'project_id': self.p_a.id})
+        self.assertEqual(doc.company_id, self.co_s)
+        self.assertEqual(self._visible(boss, doc), doc)
 
     def test_backend_form_new_doc_takes_project_company(self):
         form = Form(self.Doc.with_user(self.clerk).with_context(allowed_company_ids=[self.co_s.id, self.co_a.id]))

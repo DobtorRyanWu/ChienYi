@@ -144,11 +144,12 @@ class ConstructionOfficialDoc(models.Model):
         help='待辦公文距離辦理期限的天數；負數＝已逾期幾天')
 
     # 從電子公文 PDF 帶入（非儲存：只在表單上用；存檔時 PDF 會存成這筆公文的附件）
+    # store=False 要明寫：Binary／Char 預設會建資料庫欄位（2026-12-01 審查附帶發現）
     import_pdf = fields.Binary(
-        string='上傳電子公文 PDF', attachment=False, copy=False,
+        string='上傳電子公文 PDF', store=False, attachment=False, copy=False,
         help='上傳電子公文 PDF，自動帶出主旨、公文日期、文號、機關。已經有內容的欄位不會被覆蓋；掃描檔抽不出文字，請手填。')
-    import_pdf_name = fields.Char(string='PDF 檔名', copy=False)
-    import_pdf_hint = fields.Char(string='帶入結果', copy=False, readonly=True)
+    import_pdf_name = fields.Char(string='PDF 檔名', store=False, copy=False)
+    import_pdf_hint = fields.Char(string='帶入結果', store=False, copy=False, readonly=True)
 
     attachment_ids = fields.Many2many(
         'ir.attachment', string='附件', compute='_compute_attachment_ids', compute_sudo=True,
@@ -206,9 +207,11 @@ class ConstructionOfficialDoc(models.Model):
         營造廠客戶庫（例 songyuan1）的文書帳號是代操作員，預設公司＝主公司、工程掛在營造廠公司底下；
         照預設歸主公司的話，營造廠自己的人看不到、收文號也另起一組（2026-12-01 文書帳號走查 P1）。
         監造方共用庫的工程本來就掛監造公司，結果不變。工程只讀所屬公司這一欄（sudo：呼叫端已確認看得到工程）。
+        只適用後台內部帳號：前台帳號是某一方的人（監造方前台的允許公司可能含營造廠），歸工程所屬公司
+        會把監造方寫的公文歸給營造廠、自己反而看不到（2026-12-01 審查 #2），所以照原本的預設公司。
         """
         Company = self.env['res.company']
-        if not project_id:
+        if not project_id or self.env.user.share:
             return Company
         company = self.env['project.project'].browse(project_id).sudo().company_id
         return company if company in self.env.companies else Company

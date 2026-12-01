@@ -7,6 +7,8 @@
 import base64
 import json
 import os
+import time
+import zlib
 from datetime import date
 from io import BytesIO
 
@@ -26,6 +28,33 @@ TAIPEI_SUBJECT = '貴公司提送之「測試區箱涵新建工程」（契約�
 def _sample(name):
     with open(os.path.join(DATA_DIR, name), 'rb') as handle:
         return handle.read()
+
+
+BOMB_DECOMPRESSED_MB = 1024     # 解壓炸彈：內容流解開的大小（超過子行程記憶體上限）
+BOMB_SLACK_SECONDS = 10         # 時間上限外多給的餘裕（產生炸彈本身也要幾秒）
+MEGABYTE = 1024 * 1024
+
+
+def _bomb_pdf(decompressed_mb):
+    """一頁的 PDF，內容流是 FlateDecode 壓過的 decompressed_mb MB 空白（壓縮後約千分之一大小）。"""
+    packer = zlib.compressobj(9)
+    chunk = b' ' * MEGABYTE
+    stream = b''.join(packer.compress(chunk) for _ in range(decompressed_mb)) + packer.flush()
+    objects = [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << >> >>',
+        b'<< /Length %d /Filter /FlateDecode >>\nstream\n' % len(stream) + stream + b'\nendstream',
+    ]
+    body, offsets = b'%PDF-1.4\n', []
+    for number, content in enumerate(objects, start=1):
+        offsets.append(len(body))
+        body += b'%d 0 obj\n' % number + content + b'\nendobj\n'
+    xref = len(body)
+    body += b'xref\n0 %d\n0000000000 65535 f \n' % (len(objects) + 1)
+    body += b''.join(b'%010d 00000 n \n' % offset for offset in offsets)
+    body += b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(objects) + 1, xref)
+    return body
 
 
 @tagged('post_install', '-at_install', 'construction_office')
@@ -84,6 +113,20 @@ class TestPdfFieldParser(OfficeCase):
         self.assertEqual(result['fields'], {})
         # 檔頭對、內容是亂碼
         self.assertEqual(pdf.read_official_doc_pdf(b'%PDF-1.4\n' + os.urandom(2048))['fields'], {})
+
+    def test_decompression_bomb_is_unreadable_not_crash(self):
+        """2026-12-01 審查 #1：約 1 MB 的 PDF、內容流解壓是 1 GiB。原本在 Odoo 行程裡解析會被 OOM kill；
+        現在在有記憶體上限的子行程裡抽字，子行程被擋下、這邊回「讀不出來」。"""
+        started = time.monotonic()
+        result = pdf.read_official_doc_pdf(_bomb_pdf(BOMB_DECOMPRESSED_MB))
+        self.assertEqual(result, {'status': pdf.STATUS_UNREADABLE, 'fields': {}})
+        self.assertLess(time.monotonic() - started, pdf.CHILD_TIMEOUT_SECONDS + BOMB_SLACK_SECONDS)
+
+    def test_upload_fields_are_not_stored(self):
+        """上傳 PDF 的三個欄位只在表單上用，不建資料庫欄位（2026-12-01 審查附帶發現）。"""
+        Doc = self.env['construction.official.doc']
+        self.assertEqual([name for name in ('import_pdf', 'import_pdf_name', 'import_pdf_hint')
+                          if Doc._fields[name].store], [])
 
     def test_oversized_file_is_refused_before_parsing(self):
         huge = b'%PDF-1.4\n' + b'0' * (pdf.MAX_PDF_BYTES + 1)
