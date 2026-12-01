@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 契約工項施工時程（甘特圖第三段，2026-12-01）：每個契約工項兩條橫條——預定（可以拖曳或填日期）、
+         實際（由已確認的施工日誌自動帶）。畫面是 OWL client action（static/src/components/task_schedule/）。
+         從選單進來要自己選工程；從工程案件表單的按鈕進來直接看那個工程（按鈕會帶 active_id）。 -->
+    <record id="action_progress_task_schedule" model="ir.actions.client">
+        <field name="name">工項施工時程</field>
+        <field name="tag">progress_task_schedule</field>
+    </record>
+</odoo>

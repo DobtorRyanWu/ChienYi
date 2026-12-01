@@ -82,6 +82,9 @@ DASHBOARD_METHODS = frozenset({
     # 進度表區間的橫條（construction_progress 的 get_progress_bar_data；和 get_progress_chart_data 一樣以本人身分讀進度表）
     ('project.project', 'get_dash_project_timeline'),
     ('project.project', 'get_progress_bar_data'),
+    # 甘特圖第三段（2026-12-01）：契約工項施工時程的讀取（construction_progress task_schedule.py；以本人身分讀工項與日誌明細，
+    # 回 can_edit 讓畫面唯讀）。填預定日期的 project.task.set_planned_dates 不放（受限帳號照擋）
+    ('project.project', 'get_task_schedule_data'),
     # 標案地圖的額外資料與「用地點文字自動定位」（淞源 C6，2026-11-13；project_geo.py）。
     # 自動定位是寫入：方法裡對受限帳號直接拒絕（閘門放行只是讓前端的呼叫清單對得上）
     ('project.project', 'get_dash_map_extras'),

@@ -1,0 +1,53 @@
+// 契約工項施工時程頁（甘特圖第三段）。橫條本身的樣式在 ../timeline_chart/timeline_chart.scss。
+$o-task-schedule-bg: #f8f9fa;
+$o-task-schedule-card: #fff;
+$o-task-schedule-ink: #2b2f36;
+$o-task-schedule-mute: #6c757d;
+$o-task-schedule-line: #e6e8eb;
+$o-task-schedule-radius: 10px;
+$o-task-schedule-shadow: 0 1px 4px rgba(20, 30, 50, 0.08);
+$o-task-schedule-tag-bg: #eaf2fd;
+$o-task-schedule-stale-opacity: 0.55;
+$o-task-schedule-project-width: 360px;
+
+// 頁面根節點照核心 view 的結構（.o_action 直式 flex、填滿動作區），裡面自己上下捲動
+.o_task_schedule_action {
+    display: flex; flex-direction: column; height: 100%; max-height: 100%; min-height: 0; overflow: hidden;
+    // 少了這一行，內容會撐開到動作區外面而動作區 overflow hidden → 整頁不能上下捲（公司儀表板 11-08 踩過）
+    > .o_content { flex: 1 1 auto; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
+}
+.o_task_schedule {
+    padding: 12px 16px 24px; background: $o-task-schedule-bg; color: $o-task-schedule-ink; min-height: 100%;
+}
+.o_task_schedule_card {
+    background: $o-task-schedule-card; border-radius: $o-task-schedule-radius; box-shadow: $o-task-schedule-shadow;
+    padding: 10px 14px; margin-bottom: 10px;
+}
+// 篩選列、填日期的那一列：一列排開，窄畫面自動換行
+.o_task_schedule_filters, .o_task_schedule_editor {
+    display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px;
+}
+.o_task_schedule_field {
+    display: flex; flex-direction: column; gap: 3px; margin: 0; min-width: 0;
+    > span:first-child { color: $o-task-schedule-mute; font-size: 12px; }
+    select { width: $o-task-schedule-project-width; max-width: 100%; }
+    input[type=date] { width: 160px; }
+}
+.o_task_schedule_counts, .o_task_schedule_readonly, .o_task_schedule_editor_note {
+    color: $o-task-schedule-mute; font-size: 13px; padding-bottom: 5px; font-variant-numeric: tabular-nums;
+}
+.o_task_schedule_sp { flex: 1 1 auto; }
+.o_task_schedule_hint { color: $o-task-schedule-mute; text-align: center; padding: 28px 14px; }
+.o_task_schedule_editor_name {
+    display: flex; flex-direction: column; gap: 3px; min-width: 0; max-width: 100%; padding-bottom: 5px;
+    strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px; }
+}
+.o_task_schedule_editor_tag {
+    align-self: flex-start; padding: 0 8px; border-radius: 9px; background: $o-task-schedule-tag-bg; font-size: 11px; line-height: 18px;
+}
+// 圖：重新讀資料或存檔時先把舊圖變淡，不閃骨架、版面不跳
+.o_task_schedule_chart { transition: opacity 0.15s; }
+.o_task_schedule_stale { opacity: $o-task-schedule-stale-opacity; }
+.o_task_schedule_note {
+    margin-top: 8px; padding-top: 8px; border-top: 1px solid $o-task-schedule-line; color: $o-task-schedule-mute; font-size: 12px; line-height: 1.6;
+}

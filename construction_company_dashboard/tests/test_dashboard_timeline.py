@@ -139,3 +139,39 @@ class TestDashboardProjectTimeline(DashIndicatorCase):
             data = self._timeline(self.mgr, project_id)
             self.assertEqual((data['status'], data['lanes'], data['project']), ('no_access', None, None), project_id)
         self.assertEqual(self._timeline(self.sup, 'abc')['status'], 'error')
+
+
+TASK_SCHEDULE_MENU = 'construction_progress.menu_progress_task_schedule'
+TASK_SCHEDULE_TAG = 'progress_task_schedule'
+
+
+@tagged('post_install', '-at_install', MODULE)
+class TestDashboardTaskSchedule(DashIndicatorCase):
+    """契約工項施工時程（甘特圖第三段，2026-12-01）在受限帳號這一側：看得到、不能改。
+
+    畫面與資料在 construction_progress（tests/test_task_schedule_20261201.py）；這裡鎖住公司儀表板管的三件事：
+    讀資料的方法在閘門清單、新選單在後台角色帳號的選單白名單、營造廠主管讀得到自己工程的資料但 can_edit 是 False，
+    而且繞過畫面直接改預定日期會被拒絕。
+    """
+
+    def test_method_is_gated_and_menu_is_in_role_allowlist(self):
+        from ..models.ir_ui_menu import ROLE_MENU_XMLIDS
+        self.assertIn(('project.project', 'get_task_schedule_data'), DASHBOARD_METHODS)
+        self.assertNotIn(('project.task', 'set_planned_dates'), DASHBOARD_METHODS, '寫入的方法不放行給受限帳號')
+        self.assertIn(TASK_SCHEDULE_MENU, ROLE_MENU_XMLIDS)
+        menu = self.env.ref(TASK_SCHEDULE_MENU)
+        self.assertEqual((menu.action._name, menu.action.tag), ('ir.actions.client', TASK_SCHEDULE_TAG))
+
+    def test_restricted_manager_reads_but_cannot_edit(self):
+        from odoo.exceptions import AccessError
+        task = self.env['project.task'].create({'name': 'DASHB 施工時程工項', 'project_id': self.pa.id, 'item_no': '9'})
+        self.env.flush_all()
+        self.env.invalidate_all()
+        data = self._as(self.mgr, self.pa).get_task_schedule_data()
+        self.assertIs(data['can_edit'], False)
+        self.assertIn(task.id, [row['id'] for row in data['tasks']], '自己工程的工項讀得到')
+        with self.assertRaises(AccessError):
+            task.with_user(self.mgr).set_planned_dates('2026-12-01', '2026-12-10')
+        self.env.invalidate_all()
+        self.assertFalse(task.planned_date_start, '被拒絕之後資料沒有被改')
+

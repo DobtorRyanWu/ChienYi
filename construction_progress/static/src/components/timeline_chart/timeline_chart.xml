@@ -59,7 +59,7 @@
                         </div>
 
                         <t t-foreach="layout.rows" t-as="row" t-key="row.id">
-                            <div class="o_cy_tl_row" t-att-class="{ o_cy_tl_row_group: row.isGroup }" t-att-data-row="row.id" t-attf-style="height:#{row.height}px;">
+                            <div class="o_cy_tl_row" t-att-class="{ o_cy_tl_row_group: row.isGroup, o_cy_tl_row_selected: row.selected }" t-att-data-row="row.id" t-attf-style="height:#{row.height}px;">
                                 <div class="o_cy_tl_label" t-att-style="labelStyle">
                                     <div class="o_cy_tl_label_in" t-attf-style="padding-left:#{row.indent}px;">
                                         <button t-if="row.hasChildren" type="button" class="o_cy_tl_caret"
@@ -79,7 +79,9 @@
                                         </div>
                                     </div>
                                 </div>
-                                <div class="o_cy_tl_track" t-att-style="timeStyle" t-att-data-min="row.extentLeft" t-att-data-max="row.extentRight">
+                                <div class="o_cy_tl_track" t-att-class="{ o_cy_tl_creatable: row.creatable }" t-att-style="timeStyle"
+                                     t-att-data-min="row.extentLeft" t-att-data-max="row.extentRight"
+                                     t-on-pointerdown="(ev) => this.onTrackPointerDown(ev, row)">
                                     <!-- 橫條整條在畫面外時出現的箭頭（固定在時間軸左右兩邊），點了捲過去 -->
                                     <t t-if="row.extentLeft !== null">
                                         <button type="button" class="o_cy_tl_off o_cy_tl_off_left" tabindex="-1" title="橫條在左邊，點一下捲過去" aria-label="橫條在左邊，點一下捲過去"
@@ -89,13 +91,20 @@
                                     </t>
                                     <t t-foreach="row.bars" t-as="bar" t-key="bar.key">
                                         <div t-if="bar.thin" class="o_cy_tl_bar" t-att-class="bar.cls" t-att-style="bar.style" aria-hidden="true" t-att-data-bar="bar.key"/>
-                                        <div t-else="" class="o_cy_tl_bar" t-att-class="bar.cls" t-att-style="bar.style" tabindex="0" role="img"
+                                        <div t-else="" class="o_cy_tl_bar" t-att-class="bar.cls + (bar.editable ? ' o_cy_tl_editable' : '')" t-att-style="bar.style" tabindex="0" role="img"
                                              t-att-aria-label="bar.aria" t-att-data-bar="bar.key"
+                                             t-on-pointerdown="(ev) => this.onBarPointerDown(ev, row, bar, DRAG.move)"
                                              t-on-pointerenter="(ev) => this.showTip(ev, bar.tip)"
                                              t-on-pointermove="(ev) => this.moveTip(ev)"
                                              t-on-pointerleave="() => this.hideTip()"
                                              t-on-focus="(ev) => this.focusTip(ev, bar.tip)"
-                                             t-on-blur="() => this.hideTip()"/>
+                                             t-on-blur="() => this.hideTip()">
+                                            <!-- 可以編輯的橫條：兩端各一小段把手，拖它只改開始或只改結束 -->
+                                            <t t-if="bar.editable">
+                                                <span class="o_cy_tl_handle o_cy_tl_handle_start" t-on-pointerdown="(ev) => this.onBarPointerDown(ev, row, bar, DRAG.start)"/>
+                                                <span class="o_cy_tl_handle o_cy_tl_handle_end" t-on-pointerdown="(ev) => this.onBarPointerDown(ev, row, bar, DRAG.end)"/>
+                                            </t>
+                                        </div>
                                         <span t-if="bar.label" class="o_cy_tl_bar_label" t-att-style="bar.labelStyle" t-esc="bar.label"/>
                                     </t>
                                     <t t-foreach="row.markers" t-as="marker" t-key="marker.key">

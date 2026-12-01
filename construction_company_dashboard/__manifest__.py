@@ -134,7 +134,10 @@
     #        驗收與保固、行事曆排在同一條時間軸；第一次按展開才讀）：新方法 get_dash_project_timeline（先 check_access 工程，
     #        資料彙整在 construction_portal 2.45.0 的 _cy_timeline_data，以看的人的權限讀）。進度曲線卡片加「曲線｜橫條」開關
     #        （construction_progress 1.18.0）。方法閘門加 get_dash_project_timeline、get_progress_bar_data。沒有資料庫欄位異動。
-    "version": "18.0.2.23.0",
+    #        2.24.0（2026-12-01，甘特圖第三段）：construction_progress 1.19.0 的「工項施工時程」開給後台角色帳號（唯讀）——
+    #        選單列進 ROLE_MENU_XMLIDS、讀資料的 get_task_schedule_data 列進方法閘門；填預定日期的方法不放行，
+    #        受限帳號直接改工項照舊被範圍規則拒絕。營造廠主管的選單白名單不變（沒有這個選單）。沒有資料庫欄位異動。
+    "version": "18.0.2.24.0",
     "category": "Construction/Supervision",
     "summary": "公司儀表板：營造廠主管（唯讀）／監造主管／千溢內部各看各的；營造廠歸屬、工作天、指標",
     "description": """

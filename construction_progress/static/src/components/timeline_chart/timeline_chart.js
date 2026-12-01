@@ -6,7 +6,9 @@
 // rows 的形狀：
 //   { id, label, sublabel?, badge?: {text, tone}, depth?, hasChildren?, collapsed?, isGroup?, clickable?,
 //     tracks?（這一列上下幾條軌道；沒給就用 props.tracks）,
+//     creatable?（可以在這一列的空白處拖一段，建立新的橫條；要同時給 props.onBarCreate）,
 //     bars:    [{ key, start, end, kind, track?, ghost?, thin?, label?, tip?: {title, lines: [[名稱, 值], …]} }],
+//              editable＝可以拖曳整條改日期、拖兩端改開始或結束（要同時給 props.onBarChange）
 //              thin＝細線，疊在同一條軌道的粗橫條上（例：契約工期橫條上的「實際進度做到哪」）。細線不接滑鼠與鍵盤
 //              （不然會擋住底下那條橫條的說明），所以它代表的數字要同時寫在底下橫條的 tip 與 label 裡
 //     markers: [{ key, date, kind, track?, tip? }] }
@@ -14,7 +16,7 @@
 // legend 的形狀：[{ kind, label, marker?（圓點）, thin?（細線） }]。
 // 顏色只表示「這是哪一種橫條」；數值與狀態一定同時用文字寫出來（列名稱下方、橫條旁、提示框），不只靠顏色。
 import { Component, onMounted, onPatched, onWillRender, onWillUnmount, useEffect, useExternalListener, useRef, useState } from "@odoo/owl";
-import { ZOOMS, ZOOM_KEYS, ZOOM_MONTH, barGeometry, buildHeader, computeRange, dayOf, xOfDay } from "./timeline_utils";
+import { ZOOMS, ZOOM_KEYS, ZOOM_MONTH, barGeometry, buildHeader, computeRange, dayOf, isoOf, xOfDay } from "./timeline_utils";
 
 const LABEL_WIDTH = 300;            // 左邊名稱欄的寬度
 const LABEL_WIDTH_NARROW = 150;     // 手機或半個視窗時名稱欄縮窄，時間軸才有位置
@@ -39,6 +41,14 @@ const TODAY_VIEW_RATIO = 0.7;       // 捲到「今天」時，今天線放在�
 const ROW_SCROLL_MARGIN = 60;       // 點「橫條在畫面外」的箭頭捲過去時，橫條開頭離名稱欄多遠
 const TIP_OFFSET = 14;              // 提示框離游標多遠
 const TIP_FLIP_MARGIN = 300;        // 游標離視窗右緣不到這個距離時，提示框改放游標左邊
+// 拖曳編輯（只有給了 onBarChange／onBarCreate 的畫面才有）
+const DRAG_MOVE = "move";            // 拖整條：開始與結束一起移
+const DRAG_START = "start";          // 拖左端：改開始日
+const DRAG_END = "end";              // 拖右端：改結束日
+const DRAG_CREATE = "create";        // 在空白處拖一段：建立新的橫條
+const CREATE_MIN_PIXELS = 4;        // 空白處要拖超過這麼多像素才算建立（單純點一下不算）
+const MOUSE_BUTTON_MAIN = 0;
+const TOUCH_POINTER = "touch";       // 觸控不在空白處拖曳建立（那個手勢要留給捲動畫面）
 
 function estimateTextWidth(text) {
     let width = 0;
@@ -66,6 +76,11 @@ export class TimelineChart extends Component {
         focusDate: { type: [String, Boolean], optional: true },
         onRowClick: { type: Function, optional: true },
         onToggleRow: { type: Function, optional: true },
+        // 拖曳編輯：onBarChange(列, 橫條, 新開始, 新結束)、onBarCreate(列, 開始, 結束)，日期是 "YYYY-MM-DD"；可以回 Promise
+        onBarChange: { type: Function, optional: true },
+        onBarCreate: { type: Function, optional: true },
+        // 目前選取的那一列（id），畫面會標出來
+        selectedId: { type: [String, Number, Boolean], optional: true },
     };
     static defaultProps = {
         today: false,
@@ -78,11 +93,13 @@ export class TimelineChart extends Component {
         emptyText: "沒有可以顯示的時程",
         labelWidth: LABEL_WIDTH,
         focusDate: false,
+        selectedId: false,
     };
 
     setup() {
         this.scrollerRef = useRef("scroller");
         this.zooms = ZOOM_KEYS.map((key) => ({ key, label: ZOOMS[key].label }));
+        this.DRAG = { move: DRAG_MOVE, start: DRAG_START, end: DRAG_END };
         this.state = useState({
             zoom: ZOOM_KEYS.includes(this.props.defaultZoom) ? this.props.defaultZoom : ZOOM_MONTH,
             labelWidth: this.currentLabelWidth(),
@@ -93,6 +110,11 @@ export class TimelineChart extends Component {
             this.layout = this.computeLayout();
         });
         this.scrollFrame = null;
+        // 拖曳中的狀態（不是畫面狀態：拖的時候直接改那一條的位置，放開才通知頁面，不然每移一格整張圖重畫一次）
+        this.drag = null;
+        useExternalListener(window, "pointermove", (ev) => this.onDragMove(ev));
+        useExternalListener(window, "pointerup", () => this.onDragEnd());
+        useExternalListener(window, "pointercancel", () => this.cancelDrag());
         onMounted(() => this.scrollToStart());
         // 畫面更新後重新標出哪些列的橫條整條在畫面外（那些列顯示可以點的箭頭）
         onPatched(() => this.markOffscreenRows());
@@ -147,6 +169,10 @@ export class TimelineChart extends Component {
             left: geometry.left,
             right: geometry.left + geometry.width,
             thin: Boolean(bar.thin),
+            raw: bar,
+            startDay: dayOf(bar.start),
+            endDay: dayOf(bar.end),
+            editable: Boolean(bar.editable && this.props.onBarChange && !bar.thin),
             cls: `o_cy_tl_k_${bar.kind}${bar.ghost ? " o_cy_tl_ghost" : ""}${bar.thin ? " o_cy_tl_thin" : ""}`,
             style: `left:${geometry.left}px;width:${geometry.width}px;top:${top}px;height:${thickness}px;`,
             label: bar.label || "",
@@ -198,6 +224,9 @@ export class TimelineChart extends Component {
                 hasChildren: Boolean(row.hasChildren),
                 collapsed: Boolean(row.collapsed),
                 clickable: Boolean(row.clickable && this.props.onRowClick),
+                creatable: Boolean(row.creatable && this.props.onBarCreate),
+                selected: this.props.selectedId !== false && row.id === this.props.selectedId,
+                tracks,
                 indent: (row.depth || 0) * INDENT_PER_DEPTH,
                 height: row.isGroup ? GROUP_ROW_HEIGHT : this.rowHeight(tracks),
                 bars,
@@ -223,6 +252,8 @@ export class TimelineChart extends Component {
             rows,
             header,
             timeWidth,
+            range,
+            pxPerDay,
             // 一開始要看的那一天（有給 focusDate 而且在範圍裡）
             focusX: focusDay !== null && focusDay >= range.start && focusDay <= range.end ? xOfDay(focusDay, range, pxPerDay) : null,
             totalWidth: this.state.labelWidth + timeWidth,
@@ -335,7 +366,7 @@ export class TimelineChart extends Component {
     }
 
     showTip(ev, tip) {
-        if (tip) {
+        if (tip && !this.drag) {
             this.placeTip(ev.clientX, ev.clientY, tip);
         }
     }
@@ -349,7 +380,7 @@ export class TimelineChart extends Component {
     }
 
     focusTip(ev, tip) {
-        if (tip) {
+        if (tip && !this.drag) {
             const rect = ev.currentTarget.getBoundingClientRect();
             this.placeTip(rect.left, rect.bottom, tip);
         }
@@ -357,6 +388,133 @@ export class TimelineChart extends Component {
 
     hideTip() {
         this.state.tip = null;
+    }
+
+    // ── 拖曳編輯 ────────────────────────────────────────────────────────
+    /** 在橫條上按下：mode 是移整條、改開始、還是改結束（兩端各有一小段把手） */
+    onBarPointerDown(ev, row, bar, mode) {
+        if (!bar.editable || ev.button !== MOUSE_BUTTON_MAIN) {
+            return;
+        }
+        const el = ev.currentTarget.closest(".o_cy_tl_bar");
+        this.hideTip();
+        this.drag = {
+            mode, row, bar, el,
+            originX: ev.clientX,
+            left: bar.left,
+            width: bar.right - bar.left,
+            days: 0,
+            pxPerDay: this.layout.pxPerDay,
+            length: bar.endDay - bar.startDay + 1,
+        };
+        el.classList.add("o_cy_tl_dragging");
+        ev.preventDefault();
+        ev.stopPropagation();
+    }
+
+    /**
+     * 在可以建立橫條的列按下：開始拉一段新的。
+     * 按在空白處，或按在淡色的橫條上（那是由下層彙總出來的，不是這一列自己的，直接在它上面拉一段就是替這一列建立）。
+     */
+    onTrackPointerDown(ev, row) {
+        const onBlank = ev.target === ev.currentTarget;
+        const onGhost = ev.target.classList.contains("o_cy_tl_ghost") && !ev.target.classList.contains("o_cy_tl_thin");
+        if (!row.creatable || ev.button !== MOUSE_BUTTON_MAIN || ev.pointerType === TOUCH_POINTER || !(onBlank || onGhost)) {
+            return;
+        }
+        const track = ev.currentTarget;
+        const pxPerDay = this.layout.pxPerDay;
+        const startIndex = Math.floor((ev.clientX - track.getBoundingClientRect().left) / pxPerDay);
+        const el = document.createElement("div");
+        el.className = "o_cy_tl_bar o_cy_tl_k_planned o_cy_tl_ghost o_cy_tl_creating";
+        const top = this.trackTop(0, row.tracks) + (TRACK_HEIGHT - BAR_THICKNESS) / 2;
+        el.style.cssText = `left:${startIndex * pxPerDay}px;width:${pxPerDay}px;top:${top}px;height:${BAR_THICKNESS}px;`;
+        track.appendChild(el);
+        this.hideTip();
+        this.drag = { mode: DRAG_CREATE, row, el, originX: ev.clientX, startIndex, endIndex: startIndex, pxPerDay, pixels: 0 };
+        ev.preventDefault();
+    }
+
+    onDragMove(ev) {
+        const drag = this.drag;
+        if (!drag) {
+            return;
+        }
+        const dx = ev.clientX - drag.originX;
+        const days = Math.round(dx / drag.pxPerDay);
+        if (drag.mode === DRAG_CREATE) {
+            drag.pixels = Math.max(drag.pixels, Math.abs(dx));
+            drag.endIndex = drag.startIndex + days;
+            const first = Math.min(drag.startIndex, drag.endIndex);
+            const last = Math.max(drag.startIndex, drag.endIndex);
+            drag.el.style.left = `${first * drag.pxPerDay}px`;
+            drag.el.style.width = `${(last - first + 1) * drag.pxPerDay}px`;
+            return;
+        }
+        // 改開始不能超過結束、改結束不能早於開始（至少留一天）
+        const limit = drag.length - 1;
+        drag.days = drag.mode === DRAG_START ? Math.min(days, limit) : drag.mode === DRAG_END ? Math.max(days, -limit) : days;
+        const shift = drag.days * drag.pxPerDay;
+        if (drag.mode === DRAG_MOVE) {
+            drag.el.style.left = `${drag.left + shift}px`;
+        } else if (drag.mode === DRAG_START) {
+            drag.el.style.left = `${drag.left + shift}px`;
+            drag.el.style.width = `${drag.width - shift}px`;
+        } else {
+            drag.el.style.width = `${drag.width + shift}px`;
+        }
+    }
+
+    async onDragEnd() {
+        const drag = this.drag;
+        if (!drag) {
+            return;
+        }
+        this.drag = null;
+        if (drag.mode === DRAG_CREATE) {
+            const first = this.layout.range.start + Math.min(drag.startIndex, drag.endIndex);
+            const last = this.layout.range.start + Math.max(drag.startIndex, drag.endIndex);
+            try {
+                if (drag.pixels >= CREATE_MIN_PIXELS) {
+                    await this.props.onBarCreate(drag.row.raw, isoOf(first), isoOf(last));
+                }
+            } finally {
+                drag.el.remove();
+            }
+            return;
+        }
+        drag.el.classList.remove("o_cy_tl_dragging");
+        const restore = () => {
+            // 把拖的時候直接改掉的位置還原：頁面存檔成功會重新畫到新位置，失敗就留在原位
+            drag.el.style.left = `${drag.left}px`;
+            drag.el.style.width = `${drag.width}px`;
+        };
+        if (!drag.days) {
+            restore();
+            return;
+        }
+        const start = drag.bar.startDay + (drag.mode === DRAG_END ? 0 : drag.days);
+        const end = drag.bar.endDay + (drag.mode === DRAG_START ? 0 : drag.days);
+        try {
+            await this.props.onBarChange(drag.row.raw, drag.bar.raw, isoOf(start), isoOf(end));
+        } finally {
+            restore();
+        }
+    }
+
+    cancelDrag() {
+        const drag = this.drag;
+        if (!drag) {
+            return;
+        }
+        this.drag = null;
+        if (drag.mode === DRAG_CREATE) {
+            drag.el.remove();
+        } else {
+            drag.el.classList.remove("o_cy_tl_dragging");
+            drag.el.style.left = `${drag.left}px`;
+            drag.el.style.width = `${drag.width}px`;
+        }
     }
 
     get tipStyle() {

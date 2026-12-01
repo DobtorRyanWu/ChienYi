@@ -49,6 +49,8 @@ $o-cy-tl-z-mark: 1;
 $o-cy-tl-z-thin: 2;
 $o-cy-tl-z-off: 4;
 $o-cy-tl-off-size: 22px;            // 「橫條在畫面外」箭頭的大小
+$o-cy-tl-handle-width: 7px;         // 可以編輯的橫條兩端的把手寬度
+$o-cy-tl-selected-bg: #eaf2fd;      // 選取的那一列
 $o-cy-tl-z-label: 5;
 $o-cy-tl-z-head: 6;
 $o-cy-tl-z-corner: 7;
@@ -135,6 +137,12 @@ $o-cy-tl-z-tip: 1080;               // 蓋過後台的對話框以下所有東�
     display: flex; border-bottom: 1px solid $o-cy-tl-line;
     &:hover .o_cy_tl_label, &:hover .o_cy_tl_track { background-color: $o-cy-tl-hover; }
 }
+// 選取的那一列（頁面給 selectedId）：底色＋名稱欄左邊一條色帶
+.o_cy_tl_row_selected {
+    .o_cy_tl_label, .o_cy_tl_track { background-color: $o-cy-tl-selected-bg; }
+    .o_cy_tl_label { box-shadow: inset 3px 0 0 $o-cy-tl-planned; }
+    &:hover .o_cy_tl_label, &:hover .o_cy_tl_track { background-color: $o-cy-tl-selected-bg; }
+}
 .o_cy_tl_row_group {
     .o_cy_tl_label, .o_cy_tl_track { background-color: $o-cy-tl-group-bg; }
     .o_cy_tl_name { font-weight: 600; }
@@ -200,6 +208,20 @@ a.o_cy_tl_name { text-decoration: none; &:hover { text-decoration: underline; } 
     &::before { content: ""; position: absolute; inset: -$o-cy-tl-marker-hit-pad; }
     &:hover, &:focus-visible { box-shadow: 0 0 0 $o-cy-tl-marker-ring $o-cy-tl-surface, 0 0 0 4px $o-cy-tl-ink; }
 }
+
+// ── 拖曳編輯 ──────────────────────────────────────────────────────────
+// 可以編輯的橫條：整條可以抓著移動，兩端的把手改開始或結束。觸控時由這一條自己處理手勢（不捲動畫面）
+.o_cy_tl_editable { cursor: grab; touch-action: none; }
+.o_cy_tl_handle {
+    position: absolute; top: -$o-cy-tl-hit-pad; bottom: -$o-cy-tl-hit-pad; width: $o-cy-tl-handle-width; cursor: ew-resize;
+    z-index: 1;
+}
+.o_cy_tl_handle_start { left: 0; }
+.o_cy_tl_handle_end { right: 0; }
+.o_cy_tl_dragging { cursor: grabbing; opacity: 0.75; z-index: $o-cy-tl-z-thin; }
+// 可以在空白處拖一段建立橫條的列：游標換成十字
+.o_cy_tl_creatable { cursor: crosshair; }
+.o_cy_tl_creating { pointer-events: none; }
 
 // ── 提示框 ────────────────────────────────────────────────────────────
 .o_cy_tl_tip {
