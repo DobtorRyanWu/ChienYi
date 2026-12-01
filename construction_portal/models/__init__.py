@@ -10,3 +10,4 @@ from . import mail_thread  # 前台留言改看讀取權（前台角色 ORM 寫�
 from . import project_deadline  # 期限待辦彙整：各模型「有期限、還沒辦完」的事項排成一張清單（淞源 C5／C8）
 from . import res_company  # 期限提醒的兩個天數（公司設定；淞源 C8）
 from . import deadline_reminder  # 期限提醒：每日排程、提醒紀錄（淞源 C8）
+from . import project_timeline  # 單一工程的時程彙整：工期、進度表、通報單、缺失、送審、檢試驗、驗收保固、行事曆（甘特圖第二段）

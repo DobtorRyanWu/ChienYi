@@ -40,3 +40,4 @@ from . import test_w5_portal_20261125  # W5 甲組：預約式檢查結果對應
 from . import test_deadline_label_20261128
 from . import test_daily_log_day_tests_20261130  # 11-30：日誌頁列出當天檢試驗（m1126-14）
 from . import test_portal_review_page_20261201
+from . import test_project_timeline  # 單一工程的時程彙整：工期、缺失、通報單、行事曆等泳道（甘特圖第二段，2026-12-01）

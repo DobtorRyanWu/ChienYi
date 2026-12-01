@@ -8,8 +8,13 @@
 import os
 import re
 
+from freezegun import freeze_time
+
 from odoo.modules.module import get_manifest, get_module_path
 from odoo.tests import TransactionCase, tagged
+
+from ..models.method_gate import DASHBOARD_METHODS
+from .test_dashboard_indicators import FROZEN_NOW, DashIndicatorCase
 
 MODULE = 'construction_company_dashboard'
 PROGRESS_MODULE = 'construction_progress'
@@ -84,3 +89,53 @@ class TestDashboardTimeline(TransactionCase):
         self.assertIn('tag: TIMELINE_PAGE_TAG', _read(MODULE, PAGE_DIR, 'overview.js'))
         self.assertRegex(_read(MODULE, PAGE_DIR, 'timeline.js'),
                          r'registry\.category\("actions"\)\.add\(TIMELINE_PAGE_TAG,')
+
+
+MISSING_PROJECT_ID = 2 ** 31 - 1         # 不存在的工程 id
+STAFF_ONLY_LANE = 'acceptance'           # 驗收與保固：受限帳號不出現（construction_portal project_timeline.py）
+ACCEPTANCE_MODEL = 'acceptance.final'    # construction_acceptance（選裝）
+
+
+@tagged('post_install', '-at_install', MODULE)
+class TestDashboardProjectTimeline(DashIndicatorCase):
+    """單一工程頁的「時程」卡片（甘特圖第二段，2026-12-01）：後台入口 get_dash_project_timeline。
+
+    泳道內容的細節在 construction_portal 的 tests/test_project_timeline.py；這裡鎖住入口的三件事：
+    方法在閘門清單（營造廠主管、角色帳號才叫得到）、別家的工程回無權限（不是空的時程）、
+    受限帳號拿不到驗收與保固那條泳道。夾具：PA 是 A 的工程、PB 只有 B；mgr 是 A 的營造廠主管。
+    """
+
+    def _timeline(self, user, project_id):
+        self.env.invalidate_all()
+        return self._as(user, self.env['project.project']).get_dash_project_timeline(project_id)
+
+    def test_new_methods_are_in_the_method_gate(self):
+        self.assertIn(('project.project', 'get_dash_project_timeline'), DASHBOARD_METHODS)
+        self.assertIn(('project.project', 'get_progress_bar_data'), DASHBOARD_METHODS)
+
+    @freeze_time(FROZEN_NOW)
+    def test_supervisor_gets_lanes_with_contract_duration(self):
+        data = self._timeline(self.sup, self.pa.id)
+        self.assertEqual((data['status'], data['today'], data['project']['id']), ('ok', '2026-11-05', self.pa.id))
+        lanes = {lane['key']: lane for lane in data['lanes']}
+        # PA 契約 2026-11-02～11-30（夾具）：工期泳道一條契約橫條
+        contract = lanes['duration']['rows'][0]
+        self.assertEqual([(bar['key'], bar['start'], bar['end']) for bar in contract['bars']],
+                         [('contract', '2026-11-02', '2026-11-30')])
+        if ACCEPTANCE_MODEL in self.env:
+            self.assertIn(STAFF_ONLY_LANE, lanes, '監造方看得到驗收與保固泳道')
+
+    @freeze_time(FROZEN_NOW)
+    def test_restricted_manager_own_project_has_no_acceptance_lane(self):
+        data = self._timeline(self.mgr, self.pa.id)
+        self.assertEqual(data['status'], 'ok')
+        keys = [lane['key'] for lane in data['lanes']]
+        self.assertIn('duration', keys)
+        self.assertNotIn(STAFF_ONLY_LANE, keys)
+
+    @freeze_time(FROZEN_NOW)
+    def test_foreign_or_missing_project_is_no_access_not_empty(self):
+        for project_id in (self.pb.id, MISSING_PROJECT_ID):
+            data = self._timeline(self.mgr, project_id)
+            self.assertEqual((data['status'], data['lanes'], data['project']), ('no_access', None, None), project_id)
+        self.assertEqual(self._timeline(self.sup, 'abc')['status'], 'error')

@@ -5,6 +5,7 @@
 //
 // rows 的形狀：
 //   { id, label, sublabel?, badge?: {text, tone}, depth?, hasChildren?, collapsed?, isGroup?, clickable?,
+//     tracks?（這一列上下幾條軌道；沒給就用 props.tracks）,
 //     bars:    [{ key, start, end, kind, track?, ghost?, thin?, label?, tip?: {title, lines: [[名稱, 值], …]} }],
 //              thin＝細線，疊在同一條軌道的粗橫條上（例：契約工期橫條上的「實際進度做到哪」）。細線不接滑鼠與鍵盤
 //              （不然會擋住底下那條橫條的說明），所以它代表的數字要同時寫在底下橫條的 tip 與 label 裡
@@ -59,6 +60,10 @@ export class TimelineChart extends Component {
         rangeEnd: { type: [String, Boolean], optional: true },
         labelTitle: { type: String, optional: true },
         emptyText: { type: String, optional: true },
+        // 名稱欄的寬度（像素）；名稱下面那一行字比較長的畫面可以給寬一點。手機寬度一律用窄的
+        labelWidth: { type: Number, optional: true },
+        // 一開始把哪一天捲到畫面左邊（"YYYY-MM-DD"）；沒給就把今天放在畫面偏右。早就結束的工程用它先看到橫條
+        focusDate: { type: [String, Boolean], optional: true },
         onRowClick: { type: Function, optional: true },
         onToggleRow: { type: Function, optional: true },
     };
@@ -71,6 +76,8 @@ export class TimelineChart extends Component {
         rangeEnd: false,
         labelTitle: "",
         emptyText: "沒有可以顯示的時程",
+        labelWidth: LABEL_WIDTH,
+        focusDate: false,
     };
 
     setup() {
@@ -86,7 +93,7 @@ export class TimelineChart extends Component {
             this.layout = this.computeLayout();
         });
         this.scrollFrame = null;
-        onMounted(() => this.scrollToToday());
+        onMounted(() => this.scrollToStart());
         // 畫面更新後重新標出哪些列的橫條整條在畫面外（那些列顯示可以點的箭頭）
         onPatched(() => this.markOffscreenRows());
         onWillUnmount(() => {
@@ -97,7 +104,7 @@ export class TimelineChart extends Component {
         // 換刻度後整張圖的寬度變了，重新把今天捲進畫面
         useEffect(
             () => {
-                this.scrollToToday();
+                this.scrollToStart();
             },
             () => [this.state.zoom]
         );
@@ -107,17 +114,17 @@ export class TimelineChart extends Component {
     }
 
     currentLabelWidth() {
-        return window.innerWidth < NARROW_VIEWPORT ? LABEL_WIDTH_NARROW : LABEL_WIDTH;
+        return window.innerWidth < NARROW_VIEWPORT ? LABEL_WIDTH_NARROW : this.props.labelWidth;
     }
 
     // ── 版面 ────────────────────────────────────────────────────────────
-    get rowHeight() {
-        return Math.max(this.props.tracks * TRACK_HEIGHT + ROW_PADDING, MIN_ROW_HEIGHT);
+    rowHeight(tracks) {
+        return Math.max(tracks * TRACK_HEIGHT + ROW_PADDING, MIN_ROW_HEIGHT);
     }
 
-    /** 某一條軌道的上緣：幾條軌道合起來在列裡上下置中 */
-    trackTop(track) {
-        return (this.rowHeight - this.props.tracks * TRACK_HEIGHT) / 2 + (track || 0) * TRACK_HEIGHT;
+    /** 某一條軌道的上緣：這一列的幾條軌道合起來在列裡上下置中 */
+    trackTop(track, tracks) {
+        return (this.rowHeight(tracks) - tracks * TRACK_HEIGHT) / 2 + (track || 0) * TRACK_HEIGHT;
     }
 
     tipAria(tip) {
@@ -128,13 +135,13 @@ export class TimelineChart extends Component {
         return [tip.title, ...lines].filter(Boolean).join("，");
     }
 
-    decorateBar(bar, range, pxPerDay) {
+    decorateBar(bar, range, pxPerDay, tracks) {
         const geometry = barGeometry(bar.start, bar.end, range, pxPerDay, MIN_BAR_WIDTH);
         if (!geometry) {
             return null;
         }
         const thickness = bar.thin ? THIN_BAR_THICKNESS : BAR_THICKNESS;
-        const top = this.trackTop(bar.track) + (TRACK_HEIGHT - thickness) / 2;
+        const top = this.trackTop(bar.track, tracks) + (TRACK_HEIGHT - thickness) / 2;
         return {
             key: bar.key,
             left: geometry.left,
@@ -143,22 +150,24 @@ export class TimelineChart extends Component {
             cls: `o_cy_tl_k_${bar.kind}${bar.ghost ? " o_cy_tl_ghost" : ""}${bar.thin ? " o_cy_tl_thin" : ""}`,
             style: `left:${geometry.left}px;width:${geometry.width}px;top:${top}px;height:${thickness}px;`,
             label: bar.label || "",
-            labelStyle: `left:${geometry.left + geometry.width + LABEL_GAP}px;top:${this.trackTop(bar.track)}px;line-height:${TRACK_HEIGHT}px;`,
+            labelStyle: `left:${geometry.left + geometry.width + LABEL_GAP}px;top:${this.trackTop(bar.track, tracks)}px;line-height:${TRACK_HEIGHT}px;`,
             tip: bar.tip || null,
             aria: this.tipAria(bar.tip),
         };
     }
 
-    decorateMarker(marker, range, pxPerDay) {
+    decorateMarker(marker, range, pxPerDay, tracks) {
         const day = dayOf(marker.date);
         if (day === null) {
             return null;
         }
         // 標記點畫在那一天的正中間
         const center = xOfDay(day, range, pxPerDay) + pxPerDay / 2;
-        const top = this.trackTop(marker.track) + (TRACK_HEIGHT - MARKER_SIZE) / 2;
+        const top = this.trackTop(marker.track, tracks) + (TRACK_HEIGHT - MARKER_SIZE) / 2;
         return {
             key: marker.key,
+            left: center - MARKER_SIZE / 2,
+            right: center + MARKER_SIZE / 2,
             cls: `o_cy_tl_k_${marker.kind}`,
             style: `left:${center - MARKER_SIZE / 2}px;top:${top}px;width:${MARKER_SIZE}px;height:${MARKER_SIZE}px;`,
             tip: marker.tip || null,
@@ -175,24 +184,27 @@ export class TimelineChart extends Component {
         const todayDay = dayOf(this.props.today);
         const todayInRange = todayDay !== null && todayDay >= range.start && todayDay <= range.end;
         const rows = this.props.rows.map((row) => {
-            const bars = (row.bars || []).map((bar) => this.decorateBar(bar, range, pxPerDay)).filter(Boolean);
+            const tracks = row.tracks || this.props.tracks;
+            const bars = (row.bars || []).map((bar) => this.decorateBar(bar, range, pxPerDay, tracks)).filter(Boolean);
+            const markers = (row.markers || []).map((marker) => this.decorateMarker(marker, range, pxPerDay, tracks)).filter(Boolean);
+            const marks = [...bars, ...markers];
             return {
-            id: row.id,
-            raw: row,
-            label: row.label || "",
-            sublabel: row.sublabel || "",
-            badge: row.badge || null,
-            isGroup: Boolean(row.isGroup),
-            hasChildren: Boolean(row.hasChildren),
-            collapsed: Boolean(row.collapsed),
-            clickable: Boolean(row.clickable && this.props.onRowClick),
-            indent: (row.depth || 0) * INDENT_PER_DEPTH,
-            height: row.isGroup ? GROUP_ROW_HEIGHT : this.rowHeight,
-            bars,
-            // 這一列所有橫條的最左與最右（像素）：整條都在畫面外時顯示箭頭
-            extentLeft: bars.length ? Math.min(...bars.map((bar) => bar.left)) : null,
-            extentRight: bars.length ? Math.max(...bars.map((bar) => bar.right)) : null,
-            markers: (row.markers || []).map((marker) => this.decorateMarker(marker, range, pxPerDay)).filter(Boolean),
+                id: row.id,
+                raw: row,
+                label: row.label || "",
+                sublabel: row.sublabel || "",
+                badge: row.badge || null,
+                isGroup: Boolean(row.isGroup),
+                hasChildren: Boolean(row.hasChildren),
+                collapsed: Boolean(row.collapsed),
+                clickable: Boolean(row.clickable && this.props.onRowClick),
+                indent: (row.depth || 0) * INDENT_PER_DEPTH,
+                height: row.isGroup ? GROUP_ROW_HEIGHT : this.rowHeight(tracks),
+                bars,
+                markers,
+                // 這一列所有橫條與標記點的最左與最右（像素）：整列都在畫面外時顯示箭頭
+                extentLeft: marks.length ? Math.min(...marks.map((mark) => mark.left)) : null,
+                extentRight: marks.length ? Math.max(...marks.map((mark) => mark.right)) : null,
             };
         });
         // 最右邊的橫條旁如果有文字，時間軸右端多留放得下它的空白
@@ -206,10 +218,13 @@ export class TimelineChart extends Component {
             }
         }
         const timeWidth = daysWidth + labelOverflow;
+        const focusDay = dayOf(this.props.focusDate);
         return {
             rows,
             header,
             timeWidth,
+            // 一開始要看的那一天（有給 focusDate 而且在範圍裡）
+            focusX: focusDay !== null && focusDay >= range.start && focusDay <= range.end ? xOfDay(focusDay, range, pxPerDay) : null,
             totalWidth: this.state.labelWidth + timeWidth,
             // 今天線畫在今天那一格的左緣
             todayX: todayInRange ? xOfDay(todayDay, range, pxPerDay) : null,
@@ -240,6 +255,17 @@ export class TimelineChart extends Component {
     /** 時間軸看得到的寬度（扣掉固定在左邊的名稱欄） */
     visibleTimeWidth(el) {
         return Math.max(0, el.clientWidth - this.state.labelWidth);
+    }
+
+    /** 一開始（與換刻度後）捲到哪：有指定要看的那一天就捲到那裡，否則把今天捲進畫面 */
+    scrollToStart() {
+        const el = this.scrollerRef.el;
+        if (el && this.layout && this.layout.focusX !== null) {
+            el.scrollLeft = Math.max(0, this.layout.focusX - ROW_SCROLL_MARGIN);
+            this.markOffscreenRows();
+        } else {
+            this.scrollToToday();
+        }
     }
 
     scrollToToday() {

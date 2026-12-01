@@ -66,7 +66,8 @@ $o-cy-tl-z-tip: 1080;               // 蓋過後台的對話框以下所有東�
 }
 
 .o_cy_tl_wrap {
-    position: relative; color: $o-cy-tl-ink; font-size: $o-cy-tl-font;
+    // min-width 0：放在 flex／格線項目裡時，寬度由外面決定，圖太寬就自己捲，不把外面撐開
+    position: relative; min-width: 0; color: $o-cy-tl-ink; font-size: $o-cy-tl-font;
 }
 
 // ── 圖例與刻度切換 ─────────────────────────────────────────────────────

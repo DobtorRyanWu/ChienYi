@@ -22,3 +22,16 @@ $o-dash-timeline-stale-opacity: 0.55;
     .o_dash_timeline_chart { padding: 10px 14px 12px; transition: opacity 0.15s; }
     .o_dash_timeline_loading { opacity: $o-dash-timeline-stale-opacity; }
 }
+
+// 單一工程頁（甘特圖第二段）：「時程」卡片與進度曲線切換成橫條時的版面
+.o_dash_project_page {
+    .o_dash_timeline_box, .o_progress_bars { padding: 8px 14px 10px; }
+    // 進度曲線那張卡片是兩欄格線裡的一格：格線項目預設的最小寬度跟著內容走，橫條圖很寬，
+    // 不設成 0 會把整頁撐出橫向捲軸（圖自己有捲軸，卡片不必跟著變寬）
+    [data-block="progress_curve"] { min-width: 0; }
+    // 進度曲線切到橫條時佔整列
+    .o_dash_span_all { grid-column: 1 / -1; }
+    // 開關放在卡片標題列裡：標題是粗體，按鈕用一般字重
+    .o_progress_view_toggle .btn { font-weight: 400; }
+    .o_dash_timeline_toggle { font-weight: 400; }
+}

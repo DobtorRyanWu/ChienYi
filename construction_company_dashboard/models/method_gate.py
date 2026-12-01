@@ -78,6 +78,10 @@ DASHBOARD_METHODS = frozenset({
     ('project.project', 'get_dash_monthly_estimates'),
     # 待辦與重要訊息（2026-11-27；淞源 11-26 記錄 2.11）：總覽第一頁與單一工程頁共用；帶工程 id 時先 check_access
     ('project.project', 'get_dash_todo_news'),
+    # 甘特圖第二段（2026-12-01）：單一工程頁的時程卡片（dashboard_timeline.py；先 check_access 工程，其餘以看的人的權限讀）、
+    # 進度表區間的橫條（construction_progress 的 get_progress_bar_data；和 get_progress_chart_data 一樣以本人身分讀進度表）
+    ('project.project', 'get_dash_project_timeline'),
+    ('project.project', 'get_progress_bar_data'),
     # 標案地圖的額外資料與「用地點文字自動定位」（淞源 C6，2026-11-13；project_geo.py）。
     # 自動定位是寫入：方法裡對受限帳號直接拒絕（閘門放行只是讓前端的呼叫清單對得上）
     ('project.project', 'get_dash_map_extras'),

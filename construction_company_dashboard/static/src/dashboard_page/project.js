@@ -1,6 +1,8 @@
 /** @odoo-module **/
 // 公司儀表板的單一工程頁（合約 §0b-33）：抬頭（工程名稱、工期三格大字、預定／實際長條）、今天做什麼、進度曲線、
 // 這個案子的待辦、重要訊息（todo_news.js）、本期估驗摘要、現場照片。
+// 2026-12-01（甘特圖第二段）：進度曲線可以切換成橫條（父類 ProgressDashboard 的功能）；多一張「時程」卡片，
+// 第一次按「展開」才讀 get_dash_project_timeline（資料彙整在 construction_portal 的 _cy_timeline_data，這裡只排版）。
 // 2026-11-27：拿掉「交辦進度：缺失改善」「待補檢驗紀錄」兩塊（淞源 11-26 會議記錄 2.11：現場的人才要看）。
 // 繼承既有「工程進度儀表板」元件（construction_progress 的 ProgressDashboard，本模組 progress_dashboard_patch.js 已 patch 區塊錯誤處理）：
 // Chart.js 的 S 曲線、get_project_dashboard_data／get_progress_chart_data 的呼叫都直接沿用；只換模板、多帶 context 旗標拿「今天做什麼」。
@@ -9,9 +11,11 @@ import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { Layout } from "@web/search/layout";
 import { ProgressDashboard } from "@construction_progress/components/progress_dashboard/progress_dashboard";
+import { TimelineChart } from "@construction_progress/components/timeline_chart/timeline_chart";
+import { ZOOM_MONTH } from "@construction_progress/components/timeline_chart/timeline_utils";
 import {
     ESTIMATE_PILL, LOAD_FAILED_MESSAGE, NO_ACCESS_MESSAGE, OVERVIEW_PAGE_TAG, PROJECT_MODEL, PROJECT_PAGE_TAG,
-    formatAmount, formatDateLabel, formatMoney, formatPercent, formatQty, isAccessError, photoThumbUrl, splitKeys,
+    STATUS_OK, formatAmount, formatDateLabel, formatMoney, formatPercent, formatQty, isAccessError, photoThumbUrl, splitKeys,
     groupStatus,
 } from "./dash_common";
 import { DashTodoNews } from "./todo_news";
@@ -30,10 +34,22 @@ const HEAD_FIELDS = [
 ];
 const WORKDAY_BAD_STATES = ["no_calendar", "no_dates", "error"];
 const PHOTO_THUMBS_LIMIT = 8;
+// 「時程」卡片的圖例：顏色的意思（每一列的狀態與日期另外用文字寫在名稱下面與徽章裡，不只靠顏色）
+const TIMELINE_LEGEND = [
+    { kind: "planned", label: "預定、期限以前" },
+    { kind: "extension", label: "展延、延後" },
+    { kind: "actual", label: "實際" },
+    { kind: "good", label: "完成、正常或超前" },
+    { kind: "critical", label: "逾期、落後" },
+    { kind: "neutral", label: "停工、保固、還沒開始" },
+];
+const TIMELINE_LANE_INDENT = 1;      // 泳道底下的列往內縮一層
+const TIMELINE_LABEL_WIDTH = 380;    // 名稱欄比預設寬：名稱下面那一行要放得下期限、完成日等說明
+const TIMELINE_DURATION_LANE = "duration";
 
 export class CompanyDashboardProject extends ProgressDashboard {
     static template = "construction_company_dashboard.ProjectPage";
-    static components = { Layout, DashTodoNews };
+    static components = { Layout, DashTodoNews, TimelineChart };
 
     setup() {
         super.setup();
@@ -41,6 +57,11 @@ export class CompanyDashboardProject extends ProgressDashboard {
         this.display = { controlPanel: {} };
         this.blockTitles = { ...this.blockTitles, ...PAGE_BLOCK_TITLES };
         this.head = useState({ loading: false, data: null, error: false });
+        // 時程卡片：open＝展開了沒；projectId＝目前的資料是哪個工程的（換工程要重讀）；collapsed＝收起來的泳道
+        this.timeline = useState({ open: false, loading: false, error: false, data: null, projectId: null, collapsed: {} });
+        this.timelineLegend = TIMELINE_LEGEND;
+        this.timelineZoom = ZOOM_MONTH;
+        this.timelineLabelWidth = TIMELINE_LABEL_WIDTH;
         this.todayLabel = formatDateLabel();
     }
 
@@ -56,7 +77,106 @@ export class CompanyDashboardProject extends ProgressDashboard {
 
     async onProjectChange(ev) {
         const projectId = parseInt(ev.target.value);
-        await Promise.all([super.onProjectChange(ev), projectId ? this.loadHead(projectId) : Promise.resolve()]);
+        await Promise.all([
+            super.onProjectChange(ev),
+            projectId ? this.loadHead(projectId) : Promise.resolve(),
+            // 時程卡片開著時換工程：跟著重讀；沒開就等使用者按展開
+            projectId && this.timeline.open ? this.loadTimeline(projectId) : Promise.resolve(),
+        ]);
+    }
+
+    // ── 時程卡片 ────────────────────────────────────────────────────────
+    async toggleTimeline() {
+        this.timeline.open = !this.timeline.open;
+        const projectId = this.state.selectedProjectId;
+        if (this.timeline.open && projectId && (this.timeline.projectId !== projectId || this.timeline.error)) {
+            await this.loadTimeline(projectId);
+        }
+    }
+
+    async loadTimeline(projectId) {
+        this.timeline.loading = true;
+        this.timeline.error = false;
+        try {
+            const data = await this.orm.call(PROJECT_MODEL, "get_dash_project_timeline", [projectId]);
+            // 等資料的時候使用者可能已經換到別的工程：舊的結果不要蓋上去
+            if (projectId !== this.state.selectedProjectId) {
+                return;
+            }
+            if (data.status !== STATUS_OK) {
+                this.timeline.data = null;
+                this.timeline.error = data.message || LOAD_FAILED_MESSAGE;
+            } else {
+                this.timeline.data = data;
+                this.timeline.collapsed = {};
+            }
+            this.timeline.projectId = projectId;
+        } catch (error) {
+            console.error("單一工程時程讀取失敗", error);
+            this.timeline.data = null;
+            this.timeline.error = isAccessError(error) ? NO_ACCESS_MESSAGE : LOAD_FAILED_MESSAGE;
+        } finally {
+            this.timeline.loading = false;
+        }
+    }
+
+    /** 泳道標題列後面那句話：讀不到／出錯的原因、沒有資料、或只列出一部分 */
+    timelineLaneNote(lane) {
+        if (lane.status !== STATUS_OK) {
+            return { text: lane.message, tone: "warning" };
+        }
+        if (!lane.rows.length) {
+            return { text: lane.empty, tone: "neutral" };
+        }
+        return lane.more ? { text: `列出 ${lane.rows.length} 筆，共 ${lane.total} 筆`, tone: "neutral" } : null;
+    }
+
+    /** 後端的泳道 → 時程元件的列：每條泳道一列標題（可以收合），底下是它的列 */
+    get timelineRows() {
+        const data = this.timeline.data;
+        const rows = [];
+        for (const lane of (data && data.lanes) || []) {
+            const collapsed = Boolean(this.timeline.collapsed[lane.key]);
+            rows.push({
+                id: `lane-${lane.key}`,
+                laneKey: lane.key,
+                label: lane.label,
+                isGroup: true,
+                hasChildren: lane.rows.length > 0,
+                collapsed,
+                badge: this.timelineLaneNote(lane),
+                bars: [],
+                markers: [],
+            });
+            if (!collapsed) {
+                for (const row of lane.rows) {
+                    rows.push({ ...row, id: `${lane.key}:${row.id}`, depth: TIMELINE_LANE_INDENT });
+                }
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * 一開始看哪一天：今天在契約工期裡就照預設（看今天）；工程早就結束或還沒開始，先看契約開工日，
+     * 不然一展開畫面上一條橫條都沒有。
+     */
+    get timelineFocus() {
+        const data = this.timeline.data;
+        const lane = ((data && data.lanes) || []).find((item) => item.key === TIMELINE_DURATION_LANE);
+        const bars = lane && lane.rows.length ? lane.rows[0].bars : [];
+        if (!bars.length) {
+            return false;
+        }
+        const start = bars[0].start;
+        const end = bars[bars.length - 1].end;
+        return data.today < start || data.today > end ? start : false;
+    }
+
+    onTimelineToggle(row) {
+        if (row.laneKey) {
+            this.timeline.collapsed[row.laneKey] = !this.timeline.collapsed[row.laneKey];
+        }
     }
 
     async loadHead(projectId) {

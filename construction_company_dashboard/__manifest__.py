@@ -130,7 +130,11 @@
     #        契約工期（展延段另色）與實際（未完工畫到今天）兩條橫條、旁邊寫累計預定／實際進度；依狀態篩選、搜尋、一頁 24 件、
     #        點工程名稱進單一工程頁。資料用核心 web_search_read 讀工程欄位與 dash_progress_*（以看的人的權限算），沒有新的後端方法、
     #        方法閘門不用加；橫條元件在 construction_progress 1.17.0。沒有資料庫欄位異動。
-    "version": "18.0.2.22.0",
+    #        2.23.0（2026-12-01，甘特圖第二段）：單一工程頁多一張「時程」卡片（工期、進度表、通報單、缺失改善、送審、檢試驗、
+    #        驗收與保固、行事曆排在同一條時間軸；第一次按展開才讀）：新方法 get_dash_project_timeline（先 check_access 工程，
+    #        資料彙整在 construction_portal 2.45.0 的 _cy_timeline_data，以看的人的權限讀）。進度曲線卡片加「曲線｜橫條」開關
+    #        （construction_progress 1.18.0）。方法閘門加 get_dash_project_timeline、get_progress_bar_data。沒有資料庫欄位異動。
+    "version": "18.0.2.23.0",
     "category": "Construction/Supervision",
     "summary": "公司儀表板：營造廠主管（唯讀）／監造主管／千溢內部各看各的；營造廠歸屬、工作天、指標",
     "description": """
