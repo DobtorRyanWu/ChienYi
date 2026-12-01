@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """營造廠主管的選單允許清單（合約 §3.7）。"""
-from odoo.addons.base.models.ir_ui_menu import IrUiMenu as CoreIrUiMenu
+from unittest.mock import patch
+
 from odoo.tests import tagged
 
+from ..models.ir_ui_menu import IrUiMenu as DashIrUiMenu
 from .test_scope_rules import DashScopeCase
 
 PROGRESS_MENU = 'construction_progress.menu_progress_chart_dashboard'
@@ -36,7 +38,13 @@ class TestMenuAllowlist(DashScopeCase):
         return self.env(user=user, su=True)['ir.ui.menu']._visible_menu_ids()
 
     def _core_visible(self, user):
-        return CoreIrUiMenu._visible_menu_ids(self.env(user=user, su=True)['ir.ui.menu'])
+        """對照組：同一套已安裝模組、只拿掉本模組這一層過濾。
+        不直接叫核心的 _visible_menu_ids：別的模組也可能正當地收起選單（例：qy_todo 收起日曆、待辦事項圖示），
+        那不是本模組造成的；拿核心當對照，一般帳號就會被誤判成「被改了」（2026-12-01 dev 上 dash_sup 差選單 177）。"""
+        def without_dash_filter(menu, debug=False):
+            return super(DashIrUiMenu, menu)._visible_menu_ids(debug)
+        with patch.object(DashIrUiMenu, '_visible_menu_ids', without_dash_filter):
+            return self._visible(user)
 
     def test_manager_sees_only_allowlist_and_ancestors(self):
         visible = self._visible(self.mgr_a)
