@@ -208,3 +208,43 @@ class TestPortalOfficialDoc(OfficeCase):
         _values, location = self._drive(self.sup_field, self.ctrl.official_doc_done, pending_p2.id, self.p2.id)
         self.assertEqual(location, '/my')
         self.assertEqual(pending_p2.state, 'pending')
+
+    # ── 改回待辦（2026-12-01 文書帳號走查 P5）────────────────────────────
+    def test_reopen_done_doc_back_to_pending(self):
+        """手機標為已辦後要改得回待辦（後台表單本來就有「改為待辦」）；閱覽者、看不到的人改不了；不是已辦的不動。"""
+        doc = self._doc('標錯已辦', self.co_s, self.p1, reply_deadline=self.tomorrow)
+        doc.action_mark_done()
+        reopen_url = f'/construction/{self.p1.id}/official-doc/{doc.id}/reopen'
+        values, html = self._drive(self.sup_field, self.ctrl.official_doc_detail, doc.id, self.p1.id)
+        self.assertTrue(values['can_reopen'])
+        self.assertIn(reopen_url, html)
+        _values, location = self._drive(self.sup_field, self.ctrl.official_doc_reopen, doc.id, self.p1.id)
+        self.assertEqual(location, f'/construction/{self.p1.id}/official-doc/{doc.id}?message=reopened')
+        self.assertEqual(doc.state, 'pending')
+        # 改回待辦之後：按鈕換回「標為已辦」
+        values, html = self._drive(self.sup_field, self.ctrl.official_doc_detail, doc.id, self.p1.id)
+        self.assertFalse(values['can_reopen'])
+        self.assertNotIn(reopen_url, html)
+        self.assertTrue(values['can_mark_done'])
+        # 存查的不在手機改
+        filed = self._doc('存查的', self.co_s, self.p1)
+        self.assertEqual(filed.state, 'filed')
+        self._drive(self.sup_field, self.ctrl.official_doc_reopen, filed.id, self.p1.id)
+        self.assertEqual(filed.state, 'filed')
+        # 看不到的公文（別的工程）：不動它
+        done_p2 = self._doc('工程二已辦', self.co_s, self.p2, reply_deadline=self.tomorrow)
+        done_p2.action_mark_done()
+        _values, location = self._drive(self.sup_field, self.ctrl.official_doc_reopen, done_p2.id, self.p2.id)
+        self.assertEqual(location, '/my')
+        self.assertEqual(done_p2.state, 'done')
+
+    def test_viewer_cannot_reopen(self):
+        a_doc = self._doc('營造 A 已辦', self.co_a, self.p1, reply_deadline=self.tomorrow)
+        a_doc.action_mark_done()
+        self.assertEqual(self._visible(self.a_viewer, a_doc), a_doc, '前提：閱覽者讀得到這份公文')
+        values, html = self._drive(self.a_viewer, self.ctrl.official_doc_detail, a_doc.id, self.p1.id)
+        self.assertFalse(values['can_reopen'])
+        self.assertNotIn('/reopen', html)
+        with self.assertRaises(AccessError):
+            self._drive(self.a_viewer, self.ctrl.official_doc_reopen, a_doc.id, self.p1.id)
+        self.assertEqual(a_doc.state, 'done')

@@ -14,6 +14,10 @@ from odoo.exceptions import AccessError, MissingError, UserError, ValidationErro
 from odoo.osv.expression import AND
 from werkzeug.exceptions import NotFound
 
+from odoo.addons.construction_supervision_base.utils.local_date import local_today
+
+from ..models.project_deadline import REVIEW_PAGE_SECTIONS
+
 # 這三支 mixin 都是從 portal.py 抽出來的，_logger 沒跟著搬過來——
 # 而用到它的地方全在 except 區塊裡，於是「記錄錯誤」自己炸成 NameError，
 # 把原始錯誤蓋掉並回 500。2026-09-10 補上。
@@ -27,6 +31,15 @@ from .portal_utils import (
     _portal_error_message,
     _haversine_km,
 )
+
+
+# 手機送審頁每一段最多列幾筆（dev 單一工程最多 119 筆材料送審）；超過的寫「另有幾筆，請用電腦版」
+REVIEW_PAGE_MAX_ROWS = 300
+# 手機送審頁每一段要顯示文字的選單欄位（key 同 REVIEW_PAGE_SECTIONS）
+REVIEW_PAGE_SELECTIONS = {
+    'review_application': ('state', 'final_review_result'),
+    'plan_control': ('control_type', 'progress_status'),
+}
 
 
 class MiscRoutesMixin:
@@ -328,6 +341,44 @@ class MiscRoutesMixin:
         }
 
         return request.render('construction_portal.portal_construction_documents', values)
+
+    @http.route(['/construction/<int:project_id>/reviews'], type='http', auth='user', website=True)
+    def portal_construction_reviews(self, project_id, **kw):
+        """手機送審頁（唯讀；2026-12-01 淞源 m1126-06 文書帳號走查 P4）。
+
+        一個工程的材料送審與送審管制。首頁「期限待辦」的這兩類原本沒有手機頁、點了沒反應，
+        現在點下去跳到這頁的那一筆（錨點 #review-／#plan-，見 project_deadline.py 的 portal_url）。
+        * 以本人身分讀（不 sudo）：讀不到的那一段不列（抽屜入口用同一個判斷）；兩段都讀不到就說明，不當成 0 筆。
+        * 只看不改：新增、修改、審查照舊在電腦版；附件也只在電腦版（前台帳號沒有附件讀取權，要另做把關的下載）。
+        * 兩個模型都在 construction_review（選裝，前台不依賴它）：都沒裝就 404。
+        """
+        try:
+            project = self._document_check_access('project.project', project_id)
+        except (AccessError, MissingError):
+            return request.redirect('/my')
+        if not any(section['model'] in request.env for section in REVIEW_PAGE_SECTIONS):
+            raise NotFound()
+        sections = []
+        for section in request.env['project.project']._cy_review_page_sections():
+            Model = request.env[section['model']]
+            domain = [('project_id', '=', project.id)]
+            sections.append(dict(
+                section,
+                total=Model.search_count(domain),
+                # 照模型自己的排序（和電腦版清單一樣）：材料送審依預定送審日，送審管制依管制表類別與項次
+                records=Model.search(domain, limit=REVIEW_PAGE_MAX_ROWS),
+                labels={name: dict(Model._fields[name]._description_selection(request.env))
+                        for name in REVIEW_PAGE_SELECTIONS[section['key']]},
+            ))
+        values = {
+            'project': project,
+            'sections': sections,
+            'today': local_today(),
+            'page_name': 'construction_reviews',
+            'day_count': self._get_project_day_count(project),
+            'nav_badges': self._get_nav_badges(project),
+        }
+        return request.render('construction_portal.portal_construction_reviews', values)
 
     @http.route(['/construction/<int:project_id>/document/upload'],
                 type='http', auth='user', website=True, methods=['POST'], csrf=True)

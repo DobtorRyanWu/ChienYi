@@ -43,18 +43,21 @@ LEVELS = (LEVEL_OVERDUE, LEVEL_URGENT, LEVEL_SOON, LEVEL_NORMAL)
 # 來源：key、模型、清單上的說法、到工程的欄位、期限欄位、「還沒辦完」的條件、權責人欄位（沒有就 None）、
 # 標題用哪些欄位（依序接起來；沒列或都是空的就用 display_name）。
 # 標題不直接用 display_name 的原因：缺失的 display_name 只有編號（看不出是什麼事）、文件與送審的帶編號前綴（太長）。
-# portal_url：手機前台看這一筆的網址（%(id)s＝紀錄、%(project_id)s＝工程）；沒有手機頁的來源不給（送審管制只有後台）。
+# portal_url：手機前台看這一筆的網址（%(id)s＝紀錄、%(project_id)s＝工程）；沒有手機頁的來源不給。
+# 送審管制、材料送審（2026-12-01 文書帳號走查 P4：原本沒有手機頁，首頁那一列點了沒反應）→ 手機送審頁的那一筆。
+REVIEW_PAGE_URL = '/construction/%(project_id)s/reviews'
 DEADLINE_SOURCES = (
     {'key': 'plan_control', 'model': 'supervision.plan.control', 'label': '送審管制',
      'project_field': 'project_id', 'date_field': 'deadline_date',
-     'open_domain': [('first_submit_date', '=', False)], 'user_field': None, 'title_fields': ('name',)},
+     'open_domain': [('first_submit_date', '=', False)], 'user_field': None, 'title_fields': ('name',),
+     'portal_url': REVIEW_PAGE_URL + '#plan-%(id)s'},
     # 材料設備送審（淞源 2026-11-26：每份文件什麼時候要送、實際什麼時候送、有沒有逾期）：期限＝送審預定日期；
     # 還沒辦完＝還沒填送審實際日期、狀態還是編輯中（和 supervision.review.application.is_overdue 同一個條件）。
     # 送審實際日期是 review_date（舊系統 reviewDate）；final_review_date 是審查日期，不是這個
     {'key': 'review_application', 'model': 'supervision.review.application', 'label': '材料送審',
      'project_field': 'project_id', 'date_field': 'expected_review_date',
      'open_domain': [('review_date', '=', False), ('state', '=', 'draft')], 'user_field': None,
-     'title_fields': ('name',)},
+     'title_fields': ('name',), 'portal_url': REVIEW_PAGE_URL + '#review-%(id)s'},
     {'key': 'document', 'model': 'supervision.document', 'label': '應交文件',
      'project_field': 'project_id', 'date_field': 'due_date',
      'open_domain': [('state', '=', 'draft')], 'user_field': None, 'title_fields': ('name',),
@@ -79,6 +82,12 @@ DEADLINE_SOURCES = (
      'user_field': 'responsible_user_id', 'portal_url': '/construction/calendar'},
 )
 SOURCE_BY_MODEL = {source['model']: source for source in DEADLINE_SOURCES}
+# 手機送審頁（controllers/portal_misc.py portal_construction_reviews）的兩段：依序列出；anchor＝那一筆的錨點前綴
+# （要和上面 portal_url 的 #review-／#plan- 對得上）。兩個模型都在 construction_review（選裝，前台不依賴它）。
+REVIEW_PAGE_SECTIONS = (
+    {'key': 'review_application', 'model': 'supervision.review.application', 'label': '材料送審', 'anchor': 'review'},
+    {'key': 'plan_control', 'model': 'supervision.plan.control', 'label': '送審管制', 'anchor': 'plan'},
+)
 
 
 class ProjectProject(models.Model):
@@ -120,6 +129,13 @@ class ProjectProject(models.Model):
         if not template or ('%(project_id)s' in template and not project_id):
             return False
         return template % {'id': res_id, 'project_id': project_id}
+
+    @api.model
+    def _cy_review_page_sections(self):
+        """手機送審頁列得出來的段落：模組有裝、呼叫者有讀取權的（REVIEW_PAGE_SECTIONS 的子集合，順序不變）。
+        抽屜選單的「送審」入口與送審頁共用：一段都沒有就不出入口。"""
+        return [section for section in REVIEW_PAGE_SECTIONS
+                if section['model'] in self.env and self.env[section['model']].has_access('read')]
 
     @api.model
     def _cy_deadline_bound(self, field, day):

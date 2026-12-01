@@ -296,6 +296,13 @@
                             <i class="fa fa-check"/> 標為已辦
                         </button>
                     </form>
+                    <!-- 已辦改回待辦（2026-12-01 走查 P5）：標錯了要改得回來，和後台表單的「改為待辦」同一個動作 -->
+                    <form t-if="can_reopen" t-attf-action="#{doc_url}/reopen" method="post" style="margin-top: 16px;">
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                        <button type="submit" class="cy-btn cy-btn-outline cy-btn-block" style="min-height: 44px;">
+                            <i class="fa fa-undo"/> 改回待辦
+                        </button>
+                    </form>
                 </div>
                 <t t-if="project" t-call="construction_portal.portal_bottom_nav_v10"/>
                 <!-- 沒有工程頁首的頁面要自己帶抽屜選單（有工程時頁首已經帶了） -->

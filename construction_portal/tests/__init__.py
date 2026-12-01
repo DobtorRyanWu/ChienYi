@@ -39,3 +39,4 @@ from . import test_boss_type_rule_domain_20261125  # 前台老闆樣板規則 do
 from . import test_w5_portal_20261125  # W5 甲組：預約式檢查結果對應鍵、JS 段落名稱跳脫（2026-11-25）
 from . import test_deadline_label_20261128
 from . import test_daily_log_day_tests_20261130  # 11-30：日誌頁列出當天檢試驗（m1126-14）
+from . import test_portal_review_page_20261201

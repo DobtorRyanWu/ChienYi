@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 手機送審頁（唯讀；2026-12-01 淞源 m1126-06 文書帳號走查 P4）。
+         路由 controllers/portal_misc.py portal_construction_reviews；首頁期限待辦的材料送審、送審管制點下去跳到這裡的那一筆（錨點）。
+         顏色一律用 wb- 開頭的變數；燈號一定搭配文字。 -->
+    <template id="portal_construction_reviews" name="送審（工程）">
+        <t t-call="web.frontend_layout">
+            <t t-set="no_header" t-value="True"/>
+            <t t-set="no_footer" t-value="True"/>
+            <div class="cy-v10-app">
+                <t t-call="construction_portal.portal_v10_header"/>
+                <div class="cy-breadcrumb">
+                    <a t-attf-href="/construction/#{project.id}" class="cy-breadcrumb-item">首頁</a>
+                    <span class="cy-breadcrumb-item active">送審</span>
+                </div>
+                <div class="cy-content">
+                    <h4 style="font-weight: 700; margin: 0 0 4px;">送審</h4>
+                    <div class="cy-dl-more">只能查看；新增、修改、審查與附件請用電腦版。</div>
+
+                    <t t-if="not sections">
+                        <div class="cy-empty">
+                            <i class="fa fa-lock"/>
+                            <div class="cy-empty-text">這個帳號沒有查看送審的權限，請洽系統管理者</div>
+                        </div>
+                    </t>
+
+                    <t t-foreach="sections" t-as="section">
+                        <t t-set="labels" t-value="section['labels']"/>
+                        <div class="cy-sec-divider"><span><t t-esc="section['label']"/>（<t t-esc="section['total']"/>）</span></div>
+                        <t t-if="not section['records']">
+                            <div class="cy-empty" style="padding: 16px;">
+                                <div class="cy-empty-text">尚無<t t-esc="section['label']"/></div>
+                            </div>
+                        </t>
+
+                        <!-- 材料送審：預定送審日、實際送審日、審查結果、狀態 -->
+                        <t t-if="section['key'] == 'review_application'">
+                            <t t-foreach="section['records']" t-as="rec">
+                                <div t-attf-id="#{section['anchor']}-#{rec.id}" class="cy-task-row cy-review-row">
+                                    <div t-attf-class="cy-task-icon #{rec.state == 'done' and 'green' or (rec.is_overdue and 'red' or 'blue')}">
+                                        <i class="fa fa-check-square-o"/>
+                                    </div>
+                                    <div class="cy-task-info">
+                                        <div class="cy-task-name"><t t-if="rec.no"><t t-esc="rec.no"/> </t><t t-esc="rec.name"/></div>
+                                        <div class="cy-task-sub">
+                                            預定送審 <t t-esc="rec.expected_review_date or '—'"/>
+                                            · 實際送審 <t t-esc="rec.review_date or '還沒送'"/>
+                                        </div>
+                                        <div class="cy-task-sub" t-if="rec.final_review_result">
+                                            審查結果 <t t-esc="labels['final_review_result'].get(rec.final_review_result)"/>
+                                            <t t-if="rec.final_review_date">（<t t-esc="rec.final_review_date"/>）</t>
+                                        </div>
+                                        <div class="cy-task-sub">
+                                            <t t-esc="labels['state'].get(rec.state)"/>
+                                            <t t-if="rec.is_overdue"> · <span class="cy-review-late">逾期 <t t-esc="rec.overdue_days"/> 天</span></t>
+                                        </div>
+                                    </div>
+                                </div>
+                            </t>
+                        </t>
+
+                        <!-- 送審管制：類別、限定提送日、送審／監造審查／機關核定日期、處理狀態 -->
+                        <t t-if="section['key'] == 'plan_control'">
+                            <t t-foreach="section['records']" t-as="rec">
+                                <div t-attf-id="#{section['anchor']}-#{rec.id}" class="cy-task-row cy-review-row">
+                                    <div t-attf-class="cy-task-icon #{rec.progress_status == 'approved' and 'green' or (rec.is_overdue and 'red' or 'blue')}">
+                                        <i class="fa fa-file-text-o"/>
+                                    </div>
+                                    <div class="cy-task-info">
+                                        <div class="cy-task-name"><t t-if="rec.item_no"><t t-esc="rec.item_no"/> </t><t t-esc="rec.name"/></div>
+                                        <div class="cy-task-sub">
+                                            <t t-esc="labels['control_type'].get(rec.control_type)"/>
+                                            · 限定提送 <t t-esc="rec.deadline_date or '—'"/>
+                                        </div>
+                                        <div class="cy-task-sub">
+                                            第一次送審 <t t-esc="rec.first_submit_date or '還沒送'"/>
+                                            <t t-if="rec.supervisor_review_date"> · 監造審查 <t t-esc="rec.supervisor_review_date"/></t>
+                                            <t t-if="rec.authority_approve_date"> · 機關核定 <t t-esc="rec.authority_approve_date"/></t>
+                                        </div>
+                                        <div class="cy-task-sub">
+                                            <t t-esc="labels['progress_status'].get(rec.progress_status)"/>
+                                            <t t-if="rec.is_overdue"> · <span class="cy-review-late">逾期 <t t-esc="(today - rec.deadline_date).days"/> 天</span></t>
+                                        </div>
+                                    </div>
+                                </div>
+                            </t>
+                        </t>
+
+                        <div t-if="section['total'] &gt; len(section['records'])" class="cy-dl-more">
+                            列出 <t t-esc="len(section['records'])"/> 筆，另有 <t t-esc="section['total'] - len(section['records'])"/> 筆沒列，請用電腦版查看。
+                        </div>
+                    </t>
+                </div>
+                <t t-call="construction_portal.portal_bottom_nav_v10"/>
+            </div>
+        </t>
+    </template>
+</odoo>

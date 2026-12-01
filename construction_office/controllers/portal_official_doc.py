@@ -23,7 +23,7 @@ from odoo.addons.portal.controllers.portal import pager as portal_pager
 
 from ..models import official_doc_pdf as pdf
 from ..models.official_doc import (
-    DIRECTION_INCOMING, DIRECTION_SELECTION, PDF_AUTOFILL_LABELS, STATE_PENDING, STATE_SELECTION)
+    DIRECTION_INCOMING, DIRECTION_SELECTION, PDF_AUTOFILL_LABELS, STATE_DONE, STATE_PENDING, STATE_SELECTION)
 
 _logger = logging.getLogger(__name__)
 
@@ -39,6 +39,7 @@ CREATE_DATE_FIELDS = ('doc_date', 'receive_date', 'reply_deadline')
 MESSAGES = {
     'created': ('ok', '公文已新增'),
     'done': ('ok', '已標為已辦'),
+    'reopened': ('ok', '已改回待辦'),
     'no_subject': ('bad', '請填主旨'),
     'bad_date': ('bad', '日期格式不正確'),
     'too_many_files': ('bad', '一次最多附 %s 個檔' % MAX_UPLOAD_FILES),
@@ -187,6 +188,7 @@ class ConstructionOfficialDocPortal(http.Controller):
             'direction_labels': dict(DIRECTION_SELECTION),
             'state_labels': dict(STATE_SELECTION),
             'can_mark_done': request.env.user._portal_can_write() and doc.state == STATE_PENDING,
+            'can_reopen': request.env.user._portal_can_write() and doc.state == STATE_DONE,
             'flash_tone': tone,
             'flash_text': text,
             'page_name': 'construction_official_doc_detail',
@@ -315,3 +317,17 @@ class ConstructionOfficialDocPortal(http.Controller):
         if doc.state == STATE_PENDING:
             doc.sudo().action_mark_done()       # doc 已由 _doc_context 以本人身分確認讀得到（有工程時也屬於那個工程）
         return request.redirect(self._doc_url(doc, project) + '?message=done')
+
+    @http.route(['/construction/<int:project_id>/official-doc/<int:doc_id>/reopen',
+                 '/construction/official-doc/<int:doc_id>/reopen'],
+                type='http', auth='user', website=True, methods=['POST'], csrf=True)
+    def official_doc_reopen(self, doc_id, project_id=None, **post):
+        """已辦改回待辦（2026-12-01 文書帳號走查 P5：後台表單有「改為待辦」，手機標錯了改不回來）。
+        把關同「標為已辦」；只收已辦的（存查的不在手機改）。"""
+        project, doc, fallback = self._doc_context(project_id, doc_id)
+        if not doc:
+            return request.redirect(fallback)
+        PORTAL._require_write(_('權限不足：閱覽角色不可修改公文'))
+        if doc.state == STATE_DONE:
+            doc.sudo().action_mark_pending()    # doc 已由 _doc_context 以本人身分確認讀得到（有工程時也屬於那個工程）
+        return request.redirect(self._doc_url(doc, project) + '?message=reopened')

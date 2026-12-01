@@ -999,6 +999,14 @@
                         <span class="cy-drawer-item-label">檔案管理</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
+                    <!-- 手機送審頁（2026-12-01 走查 P4）：讀得到材料送審或送審管制才出現。
+                         用 request.env 判斷（project 可能是 sudo 過的紀錄，用它的 env 會變成一律讀得到） -->
+                    <a class="cy-drawer-item" t-if="project and request.env['project.project']._cy_review_page_sections()"
+                       t-attf-href="/construction/#{project.id}/reviews">
+                        <span class="cy-drawer-item-icon">📝</span>
+                        <span class="cy-drawer-item-label">送審</span>
+                        <span class="cy-drawer-item-arrow">›</span>
+                    </a>
                 </div>
 
                 <!-- 品質組 — v11 自主檢查樣板庫管理（全角色可瀏覽 / 下載；CRUD 限管理者） -->

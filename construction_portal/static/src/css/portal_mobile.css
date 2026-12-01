@@ -803,6 +803,10 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 .cy-dl-sub { font-size: 0.8rem; color: var(--wb-t3); }
 .cy-dl-go { color: var(--wb-t3); flex-shrink: 0; }
 .cy-dl-more { font-size: 0.8rem; color: var(--wb-t3); margin: 0 2px 12px; }
+/* 手機送審頁（2026-12-01 走查 P4）：從期限待辦點過來的那一筆標出來；捲動時留出頁首的高度 */
+.cy-review-row { cursor: default; scroll-margin-top: 96px; }
+.cy-review-row:target { background: var(--wb-bg3); box-shadow: inset 4px 0 0 var(--wb-amber); }
+.cy-review-late { color: var(--wb-red); font-weight: 700; }
 
 .cy-task-icon {
   width: 36px;
