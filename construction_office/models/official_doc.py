@@ -199,6 +199,29 @@ class ConstructionOfficialDoc(models.Model):
             raise AccessError('帳號的範圍公司未設定，不能建立公文。')
         return scope
 
+    @api.model
+    def _project_company_for_new_doc(self, project_id):
+        """沒指定所屬公司時要歸的公司：工程所屬公司在登入者這次可用的公司（env.companies）裡就歸它，否則回空。
+
+        營造廠客戶庫（例 songyuan1）的文書帳號是代操作員，預設公司＝主公司、工程掛在營造廠公司底下；
+        照預設歸主公司的話，營造廠自己的人看不到、收文號也另起一組（2026-12-01 文書帳號走查 P1）。
+        監造方共用庫的工程本來就掛監造公司，結果不變。工程只讀所屬公司這一欄（sudo：呼叫端已確認看得到工程）。
+        """
+        Company = self.env['res.company']
+        if not project_id:
+            return Company
+        company = self.env['project.project'].browse(project_id).sudo().company_id
+        return company if company in self.env.companies else Company
+
+    @api.onchange('project_id')
+    def _onchange_project_id_company(self):
+        """後台新增公文：選了工程就帶工程所屬公司（同上規則）。已存在的公文不改（改公司會重編收發文號）。"""
+        if self._origin.id or not self.project_id:
+            return
+        company = self._project_company_for_new_doc(self.project_id.id)
+        if company:
+            self.company_id = company
+
     @api.model_create_multi
     def create(self, vals_list):
         scope = self._acting_contractor_company()
@@ -207,6 +230,10 @@ class ConstructionOfficialDoc(models.Model):
             uploads.append(self._pop_pdf_upload(vals))
             if scope is not None:
                 vals['company_id'] = scope.id       # 營造方建立的一律是自己的公司
+            elif not vals.get('company_id'):
+                company = self._project_company_for_new_doc(vals.get('project_id'))
+                if company:
+                    vals['company_id'] = company.id
             if vals.get('reply_deadline') and 'state' not in vals:
                 vals['state'] = STATE_PENDING       # 有辦理期限的新公文預設待辦
         docs = super().create(vals_list)
