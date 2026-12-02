@@ -124,8 +124,9 @@ class ConstructionOfficialDoc(models.Model):
         help='這份公文屬於哪個工程；公司共通的公文可以不填')
     company_id = fields.Many2one(
         'res.company', string='所屬公司', required=True, index=True, ondelete='restrict',
-        default=lambda self: self.env.company, tracking=True,
-        help='這份公文是哪一家公司的。只有這家公司的帳號看得到；營造方帳號建立的一律是它自己的公司。')
+        default=lambda self: self._default_company_id(), tracking=True,
+        help='這份公文是哪一家公司的。只有這家公司的帳號看得到；營造方帳號建立的一律是它自己的公司。'
+             '帳號有設「代操作公司」的，預設帶那家公司。')
     summary = fields.Text(string='說明')
     note = fields.Text(string='備註')
 
@@ -216,12 +217,32 @@ class ConstructionOfficialDoc(models.Model):
         company = self.env['project.project'].browse(project_id).sudo().company_id
         return company if company in self.env.companies else Company
 
+    @api.model
+    def _default_company_id(self):
+        """新公文「所屬公司」的預設值：帳號設了代操作公司、而且這次有勾那家 → 它；否則目前公司。"""
+        acting = self.env.user._office_acting_company()
+        return acting if acting and acting in self.env.companies else self.env.company
+
+    @api.model
+    def _company_for_new_doc(self, project_id):
+        """沒指定所屬公司時要歸的公司（空＝照欄位預設）。
+
+        1. 帳號設了代操作公司（res.users.office_acting_company_id，2026-12-02）、而且它在這次可用的公司
+           （env.companies）裡 → 歸它，不看工程掛在哪家公司底下。後台沒勾那家公司時不歸它，免得存檔後讀不到
+           自己建的單；手機頁的請求沒有公司選單，可用公司＝帳號全部的允許公司（我們的庫都沒裝 website）。
+        2. 否則照工程所屬公司的規則（_project_company_for_new_doc）。
+        """
+        acting = self.env.user._office_acting_company()
+        if acting and acting in self.env.companies:
+            return acting
+        return self._project_company_for_new_doc(project_id)
+
     @api.onchange('project_id')
     def _onchange_project_id_company(self):
-        """後台新增公文：選了工程就帶工程所屬公司（同上規則）。已存在的公文不改（改公司會重編收發文號）。"""
+        """後台新增公文：選了工程就帶該歸的公司（同上規則）。已存在的公文不改（改公司會重編收發文號）。"""
         if self._origin.id or not self.project_id:
             return
-        company = self._project_company_for_new_doc(self.project_id.id)
+        company = self._company_for_new_doc(self.project_id.id)
         if company:
             self.company_id = company
 
@@ -234,7 +255,7 @@ class ConstructionOfficialDoc(models.Model):
             if scope is not None:
                 vals['company_id'] = scope.id       # 營造方建立的一律是自己的公司
             elif not vals.get('company_id'):
-                company = self._project_company_for_new_doc(vals.get('project_id'))
+                company = self._company_for_new_doc(vals.get('project_id'))
                 if company:
                     vals['company_id'] = company.id
             if vals.get('reply_deadline') and 'state' not in vals:

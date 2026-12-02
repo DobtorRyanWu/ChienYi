@@ -10,3 +10,4 @@ from . import test_recent_incoming       # 最近收文：只算收文、7 天�
 from . import test_visit_account         # 參觀帳號：授權內看得到、授權外一律拿不到、過期、精靈、不影響既有角色
 from . import test_calendar_panel        # 後台月曆：事項依燈號上色（與手機、儀表板同一套）、側欄期限待辦表（上限、還有 N 件、權限）
 from . import test_official_doc_company_default  # 沒指定所屬公司時歸工程所屬公司（文書帳號走查 P1）：手機、後台新增、範圍外照舊、共用庫不變
+from . import test_official_doc_acting_company  # 帳號的代操作公司：手機（真 HTTP）與後台新增歸那家公司、沒設不變、欄位把關

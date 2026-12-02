@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 使用者表單「多公司」那一組：代操作公司（這個帳號建的公文歸哪家公司；2026-12-02，淞源文書帳號） -->
+    <record id="view_users_form_office_acting_company" model="ir.ui.view">
+        <field name="name">res.users.form.office.acting.company</field>
+        <field name="model">res.users</field>
+        <field name="inherit_id" ref="base.view_users_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[field[@name='company_ids']]/field[@name='company_id']" position="after">
+                <field name="office_acting_company_id" domain="[('id', 'in', company_ids)]"
+                       options="{'no_create': True, 'no_open': True}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
