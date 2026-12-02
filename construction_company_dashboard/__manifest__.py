@@ -126,7 +126,22 @@
     #        沒有任何估驗單的工程不給燈號）。依公司新設定「每月估驗送件日」（新儲存欄位 res.company.dash_estimate_due_day，
     #        預設 5、限 1～28，放公司表單「工程監造」頁）。③拿掉各工程表格、地圖彈窗、手機版的「今日照片」「檢驗待補」兩欄
     #        （後端欄位、公司合計、控台總覽輸出鍵、「照片」分頁都不變）。資料庫新增 res_company.dash_estimate_due_day（由 -u 建立）。
-    "version": "18.0.2.21.0",
+    #        2.22.0（2026-12-01，使用者：把甘特圖加進工程管理系統；第一段）：公司儀表板總覽抬頭加「工程時程」——每個工程一列，
+    #        契約工期（展延段另色）與實際（未完工畫到今天）兩條橫條、旁邊寫累計預定／實際進度；依狀態篩選、搜尋、一頁 24 件、
+    #        點工程名稱進單一工程頁。資料用核心 web_search_read 讀工程欄位與 dash_progress_*（以看的人的權限算），沒有新的後端方法、
+    #        方法閘門不用加；橫條元件在 construction_progress 1.17.0。沒有資料庫欄位異動。
+    #        2.23.0（2026-12-01，甘特圖第二段）：單一工程頁多一張「時程」卡片（工期、進度表、通報單、缺失改善、送審、檢試驗、
+    #        驗收與保固、行事曆排在同一條時間軸；第一次按展開才讀）：新方法 get_dash_project_timeline（先 check_access 工程，
+    #        資料彙整在 construction_portal 2.45.0 的 _cy_timeline_data，以看的人的權限讀）。進度曲線卡片加「曲線｜橫條」開關
+    #        （construction_progress 1.18.0）。方法閘門加 get_dash_project_timeline、get_progress_bar_data。沒有資料庫欄位異動。
+    #        2.24.0（2026-12-01，甘特圖第三段）：construction_progress 1.19.0 的「工項施工時程」開給後台角色帳號（唯讀）——
+    #        選單列進 ROLE_MENU_XMLIDS、讀資料的 get_task_schedule_data 列進方法閘門；填預定日期的方法不放行，
+    #        受限帳號直接改工項照舊被範圍規則拒絕。營造廠主管的選單白名單不變（沒有這個選單）。沒有資料庫欄位異動。
+    #        2.25.0（2026-12-01，甘特圖第四段）：前台公司儀表板多一頁「工程時程」/construction/dashboard/timeline（唯讀）——
+    #        工程範圍、狀態篩選與卡片頁相同，每個工程一列橫條（契約工期、展延、實際進度細線、實際開工～完工），
+    #        可切週／月／季、一頁 24 件、點工程名稱進那個工程的手機時程頁；卡片頁與這一頁上方多一列分頁（總覽｜工程時程）。
+    #        橫條的畫法與樣式在 construction_portal 2.46.0（共用模板 portal_timeline_chart）。沒有資料庫欄位異動。
+    "version": "18.0.2.25.0",
     "category": "Construction/Supervision",
     "summary": "公司儀表板：營造廠主管（唯讀）／監造主管／千溢內部各看各的；營造廠歸屬、工作天、指標",
     "description": """
@@ -221,6 +236,10 @@
             "construction_company_dashboard/static/src/dashboard_page/charts.scss",
             "construction_company_dashboard/static/src/dashboard_page/charts.js",
             "construction_company_dashboard/static/src/dashboard_page/charts.xml",
+            # 工程時程頁（甘特圖第一段，2026-12-01）
+            "construction_company_dashboard/static/src/dashboard_page/timeline.scss",
+            "construction_company_dashboard/static/src/dashboard_page/timeline.js",
+            "construction_company_dashboard/static/src/dashboard_page/timeline.xml",
             "construction_company_dashboard/static/src/dashboard_page/deadlines.scss",
             "construction_company_dashboard/static/src/dashboard_page/todo_news.scss",
             "construction_company_dashboard/static/src/dashboard_page/todo_news.js",

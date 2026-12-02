@@ -20,7 +20,8 @@
         計畫書／分項計畫／施工圖三張表共用，由 context 的 plan_control_type 決定）
         notification_slip（預約式施工回報單，佔位符——2026-08-05 重做樣板，雙工作表）
         estimate_report（工程估驗計價單，佔位符——2026-08-05 重做樣板）
-        progress_schedule（預定進度表，僅表頭——工項與甘特無資料來源）
+        progress_schedule（預定進度表：表頭＋第一層大項的工作天數與預定長條，
+        長條與加列由對照表的 POSTPROCESS 改產出檔——2026-12-02）
         acceptance_report / material_test（docx，2026-08-05 重做樣板）
         material_inspection_record（附表11 材料設備品質抽(查)驗紀錄表，docx，單筆）
         estimate_progress_report（估驗附件：工程施工進度報告表＋品質管理文件查對表，docx）

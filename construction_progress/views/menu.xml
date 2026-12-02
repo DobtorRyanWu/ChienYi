@@ -33,4 +33,11 @@
               action="action_progress_chart_dashboard"
               sequence="30"/>
 
+    <!-- 4. 工項施工時程（甘特圖第三段，2026-12-01）：契約工項的預定與實際橫條 -->
+    <menuitem id="menu_progress_task_schedule"
+              name="工項施工時程"
+              parent="construction_supervision_base.menu_schedule_management"
+              action="action_progress_task_schedule"
+              sequence="40"/>
+
 </odoo>

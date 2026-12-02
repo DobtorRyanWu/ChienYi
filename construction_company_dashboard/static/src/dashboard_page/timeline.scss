@@ -1,0 +1,37 @@
+// 公司儀表板「工程時程」頁。顏色變數與卡片樣式沿用 dashboard_page.scss（同一個資產包，先載入）；
+// 橫條本身的樣式在 construction_progress 的 timeline_chart.scss。
+$o-dash-timeline-field-gap: 14px;
+$o-dash-timeline-search-width: 260px;
+$o-dash-timeline-stale-opacity: 0.55;
+
+.o_dash_timeline_page {
+    // 篩選列：一列排開，窄畫面自動換行
+    .o_dash_timeline_filters {
+        display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px $o-dash-timeline-field-gap; padding: 10px 14px;
+    }
+    .o_dash_timeline_field {
+        display: flex; flex-direction: column; gap: 3px; margin: 0; min-width: 0;
+        > span:first-child { color: $o-dash-mute; font-size: 12px; }
+        select { min-width: 140px; max-width: 240px; }
+    }
+    .o_dash_timeline_search_field input { width: $o-dash-timeline-search-width; max-width: 100%; }
+    .o_dash_timeline_pager { display: flex; align-items: center; gap: 8px; }
+    .o_dash_timeline_page_label { color: $o-dash-mute; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    // 圖：重新讀資料時先把舊圖變淡，不閃骨架、版面不跳
+    .o_dash_timeline_chart { padding: 10px 14px 12px; transition: opacity 0.15s; }
+    .o_dash_timeline_loading { opacity: $o-dash-timeline-stale-opacity; }
+}
+
+// 單一工程頁（甘特圖第二段）：「時程」卡片與進度曲線切換成橫條時的版面
+.o_dash_project_page {
+    .o_dash_timeline_box, .o_progress_bars { padding: 8px 14px 10px; }
+    // 進度曲線那張卡片是兩欄格線裡的一格：格線項目預設的最小寬度跟著內容走，橫條圖很寬，
+    // 不設成 0 會把整頁撐出橫向捲軸（圖自己有捲軸，卡片不必跟著變寬）
+    [data-block="progress_curve"] { min-width: 0; }
+    // 進度曲線切到橫條時佔整列
+    .o_dash_span_all { grid-column: 1 / -1; }
+    // 開關放在卡片標題列裡：標題是粗體，按鈕用一般字重
+    .o_progress_view_toggle .btn { font-weight: 400; }
+    .o_dash_timeline_toggle { font-weight: 400; }
+}

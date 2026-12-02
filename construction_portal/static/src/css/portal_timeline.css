@@ -1,0 +1,248 @@
+/**
+ * 前台時程橫條（甘特圖第四段，唯讀）——手機工程時程頁與公司儀表板的多工程時程頁共用。
+ * 模板 views/portal_timeline_templates.xml；橫條位置（left、width 佔時間軸的百分比）由伺服器算好寫在 style。
+ * 排法照後台的時程圖：左邊一欄名稱（左右捲動時固定不動）、右邊時間軸，泳道是一列灰底的標題。
+ *
+ * 顏色一律用 portal_mobile.css 既有的 wb- 變數，這個檔不寫任何色碼、也不新增顏色：
+ *   預定＝藍、展延＝橘、實際與完成＝綠、逾期＝紅、停工等＝灰、實際進度細線＝文字色。
+ *   這組顏色對色盲的人不算好分（深色模式更差），所以每一列的狀態與日期一定同時用文字寫在名稱欄，不只靠顏色。
+ * 只有左右捲動，上下還是整頁那一條捲軸（所以表頭不會固定在上面；每條泳道的標題列右邊重複一次刻度）。
+ */
+.cy-tl {
+  --wb-tl-label-w: 150px;       /* 名稱欄寬度：窄螢幕 150、其餘 300（與後台時程圖相同） */
+  --wb-tl-track-h: 30px;        /* 一條軌道的高度（一列可以上下兩條：預定、實際） */
+  --wb-tl-track-pad: 7px;       /* 軌道上下留白；一條軌道的列高至少 30＋7×2＝44px */
+  --wb-tl-bar-h: 14px;
+  --wb-tl-bar-min: 4px;         /* 只有一天的橫條在「季」刻度下不到 2px，至少畫這麼寬才看得到、點得到 */
+  --wb-tl-bar-radius: 4px;
+  --wb-tl-thin-h: 4px;          /* 疊在粗橫條上的細線 */
+  --wb-tl-marker: 12px;
+  --wb-tl-marker-hit: 9px;      /* 圓點可以點到的範圍往外多這麼多（共 30px） */
+  --wb-tl-tier-h: 22px;         /* 表頭一層的高度 */
+  --wb-tl-off: 32px;            /* 「橫條在畫面外」箭頭的大小 */
+  --wb-tl-off-hit: 6px;         /* 箭頭可以點到的範圍往外多這麼多（共 44px） */
+  --wb-tl-off-gap: 6px;         /* 箭頭離名稱欄、離畫面右緣多遠 */
+  margin-top: 10px;
+  min-width: 0;
+}
+@media (min-width: 640px) {
+  .cy-tl { --wb-tl-label-w: 300px; }
+}
+
+/* ── 刻度切換、今天 ───────────────────────────────────────────── */
+.cy-tl-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.cy-tl-zooms {
+  display: inline-flex; overflow: hidden;
+  border: 1px solid var(--wb-bdr); border-radius: 999px; background: var(--wb-bg2);
+}
+.cy-tl-zoom {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 52px; min-height: 44px; padding: 0 14px;
+  border: 0; background: transparent; color: var(--wb-t2);
+  font-size: 0.9rem; font-weight: 700; text-decoration: none; cursor: pointer;
+}
+.cy-tl-zoom:hover { color: var(--wb-t1); }
+.cy-tl-zoom-on, .cy-tl-zoom-on:hover { background: var(--wb-t1); color: var(--wb-bg2); }
+.cy-tl-today-btn {
+  margin-left: auto; border: 1px solid var(--wb-bdr); border-radius: 999px; background: var(--wb-bg2);
+}
+.cy-tl-today-btn[hidden] { display: none; }
+
+/* ── 圖例 ─────────────────────────────────────────────────────── */
+.cy-tl-legend {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; padding: 0; list-style: none;
+  color: var(--wb-t2); font-size: 0.78rem; line-height: 1.5;
+}
+.cy-tl-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.cy-tl-swatch { flex: none; width: 18px; height: 10px; border-radius: var(--wb-tl-bar-radius); }
+.cy-tl-swatch-thin { height: var(--wb-tl-thin-h); border-radius: 2px; }
+
+/* 橫條、圓點、圖例色塊的顏色（前台既有的變數） */
+.cy-tl-k-planned { background: var(--wb-blue); }
+.cy-tl-k-extension { background: var(--wb-warn); }
+.cy-tl-k-actual { background: var(--wb-green); }
+.cy-tl-k-good { background: var(--wb-green); }
+.cy-tl-k-warning { background: var(--wb-warn); }
+.cy-tl-k-critical { background: var(--wb-red); }
+.cy-tl-k-neutral { background: var(--wb-t3); }
+.cy-tl-k-progress { background: var(--wb-t1); }
+
+/* ── 可以左右捲動的圖 ───────────────────────────────────────────── */
+.cy-tl-scroll {
+  overflow-x: auto; overflow-y: hidden;
+  /* 捲到最左、最右時不要觸發瀏覽器的上一頁手勢 */
+  overscroll-behavior-x: contain;
+  /* 裡面的層級自成一組，不跟頁面上固定的頁首、底部導覽比 */
+  isolation: isolate;
+  background: var(--wb-bg2); border: 1px solid var(--wb-bdr-soft); border-radius: var(--wb-radius-sm);
+}
+/* 整張圖的寬度＝名稱欄＋時間軸（時間軸的寬度由模板依刻度寫進 --wb-tl-axis-w）；
+   不到一個畫面寬時撐滿（橫條位置是百分比，會跟著等比放大） */
+.cy-tl-inner { position: relative; width: calc(var(--wb-tl-label-w) + var(--wb-tl-axis-w)); min-width: 100%; }
+
+/* 格線與今日線：鋪在時間軸那一側、所有列的後面 */
+.cy-tl-grid {
+  position: absolute; top: 0; right: 0; bottom: 0; left: var(--wb-tl-label-w); z-index: 0; pointer-events: none;
+}
+.cy-tl-gridline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--wb-bdr-soft); }
+.cy-tl-gridline-major { background: var(--wb-bdr); }
+.cy-tl-today-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--wb-t1); }
+
+/* ── 列：左邊名稱欄、右邊時間軸 ─────────────────────────────────── */
+.cy-tl-row { display: flex; border-bottom: 1px solid var(--wb-bdr-soft); }
+/* 名稱欄固定在左邊。層級要比所有橫條、圓點、箭頭高：圖往左捲時橫條會經過它底下，不能蓋到名稱上面 */
+.cy-tl-label {
+  position: sticky; left: 0; z-index: 4; flex: none; width: var(--wb-tl-label-w);
+  padding: 8px 10px; background: var(--wb-bg2); border-right: 1px solid var(--wb-bdr);
+}
+.cy-tl-time, .cy-tl-track { position: relative; flex: 1 1 auto; min-width: 0; }
+/* 名稱與日期折行、不截斷：手機沒有滑鼠停留可以看全文 */
+.cy-tl-name {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px;
+  color: var(--wb-t1); font-size: 0.86rem; font-weight: 700; line-height: 1.35;
+}
+.cy-tl-name-text { min-width: 0; color: inherit; overflow-wrap: anywhere; }
+a.cy-tl-name-text { text-decoration: underline; }
+.cy-tl-sub {
+  margin-top: 2px; color: var(--wb-t2); font-size: 0.74rem; line-height: 1.45; overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+/* 狀態標籤：字用文字色，前面一個色點表示好壞（色點只是輔助，狀態寫在字上） */
+.cy-tl-badge {
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px;
+  background: var(--wb-bg3); color: var(--wb-t1); font-size: 0.7rem; font-weight: 700; white-space: nowrap;
+}
+.cy-tl-badge::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--wb-t3); }
+.cy-tl-badge-good::before { background: var(--wb-green); }
+.cy-tl-badge-warning::before { background: var(--wb-warn); }
+.cy-tl-badge-critical::before { background: var(--wb-red); }
+
+/* ── 表頭（名稱欄的標題＋兩層刻度）───────────────────────────────── */
+.cy-tl-head { border-bottom-color: var(--wb-bdr); }
+.cy-tl-head > .cy-tl-label {
+  display: flex; align-items: center; padding-top: 0; padding-bottom: 0;
+  background: var(--wb-bg0); color: var(--wb-t2); font-size: 0.8rem; font-weight: 700;
+}
+.cy-tl-axis {
+  position: relative; height: calc(var(--wb-tl-tier-h) * 2);
+  background: var(--wb-bg0); color: var(--wb-t2); font-size: 0.72rem;
+}
+.cy-tl-tier { position: absolute; left: 0; right: 0; top: var(--wb-tl-tier-h); height: var(--wb-tl-tier-h); }
+.cy-tl-tier-top { top: 0; color: var(--wb-t1); font-weight: 700; }
+.cy-tl-cell {
+  position: absolute; top: 0; height: 100%; overflow: hidden; white-space: nowrap;
+  border-left: 1px solid var(--wb-bdr-soft); line-height: var(--wb-tl-tier-h); font-variant-numeric: tabular-nums;
+}
+.cy-tl-cell > span { display: inline-block; padding: 0 6px; }
+/* 上層（年、月）的字跟著固定在名稱欄右邊：捲到一年的中間也看得到現在是哪一年 */
+.cy-tl-tier-top .cy-tl-cell { overflow: visible; border-left-color: var(--wb-bdr); }
+.cy-tl-tier-top .cy-tl-cell > span {
+  position: sticky; left: calc(var(--wb-tl-label-w) + 1px); background: var(--wb-bg0);
+}
+/* 「今天」：表頭下緣的文字標籤，底下接今日線（與後台相同） */
+.cy-tl-today-tag {
+  position: absolute; bottom: 0; transform: translateX(-50%); padding: 0 6px; border-radius: 4px 4px 0 0;
+  background: var(--wb-t1); color: var(--wb-bg2); font-size: 0.68rem; line-height: 16px; white-space: nowrap;
+}
+
+/* ── 泳道：一列灰底的標題，可以收合 ─────────────────────────────── */
+.cy-tl-row-group { min-height: 44px; cursor: pointer; list-style: none; border-bottom-color: var(--wb-bdr); }
+.cy-tl-row-group::-webkit-details-marker { display: none; }
+.cy-tl-row-group > .cy-tl-label, .cy-tl-row-group > .cy-tl-time { background: var(--wb-bg3); }
+.cy-tl-row-group > .cy-tl-label {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; align-content: center;
+  color: var(--wb-t1); font-size: 0.88rem; font-weight: 700;
+}
+/* 收合的箭頭（文字符號，不是顏色） */
+.cy-tl-lane-name::before { content: '▾'; display: inline-block; width: 1.1em; color: var(--wb-t2); }
+.cy-tl-lane:not([open]) .cy-tl-lane-name::before { content: '▸'; }
+.cy-tl-lane-note { color: var(--wb-t2); font-size: 0.72rem; font-weight: 600; overflow-wrap: anywhere; }
+.cy-tl-lane-note-warn { color: var(--wb-t1); }
+
+/* ── 軌道、橫條與圓點 ─────────────────────────────────────────── */
+.cy-tl-track {
+  min-height: calc(var(--wb-tl-n, 1) * var(--wb-tl-track-h) + var(--wb-tl-track-pad) * 2);
+  /* 給兩個「橫條在畫面外」的箭頭排位置（橫條與圓點是絕對定位，不受影響） */
+  display: flex; align-items: flex-start; justify-content: space-between;
+}
+.cy-tl-bar {
+  position: absolute; z-index: 1;
+  top: calc(var(--wb-tl-track-pad) + var(--wb-tl-i, 0) * var(--wb-tl-track-h) + (var(--wb-tl-track-h) - var(--wb-tl-bar-h)) / 2);
+  height: var(--wb-tl-bar-h); min-width: var(--wb-tl-bar-min);
+  padding: 0; border: 0; border-radius: var(--wb-tl-bar-radius);
+  /* 外圍留 1px 底色：兩條相鄰時中間有 2px 的間隔 */
+  box-shadow: 0 0 0 1px var(--wb-bg2);
+  cursor: pointer;
+}
+/* 可以點到的範圍比畫出來的大：上下撐到整條軌道 */
+.cy-tl-bar::before {
+  content: ''; position: absolute; left: 0; right: 0;
+  top: calc((var(--wb-tl-bar-h) - var(--wb-tl-track-h)) / 2);
+  bottom: calc((var(--wb-tl-bar-h) - var(--wb-tl-track-h)) / 2);
+}
+/* 只有一條軌道的列：連上下留白也算，剛好 44px */
+.cy-tl-track-single .cy-tl-bar::before {
+  top: calc((var(--wb-tl-bar-h) - var(--wb-tl-track-h)) / 2 - var(--wb-tl-track-pad));
+  bottom: calc((var(--wb-tl-bar-h) - var(--wb-tl-track-h)) / 2 - var(--wb-tl-track-pad));
+}
+.cy-tl-bar.cy-tl-thin {
+  top: calc(var(--wb-tl-track-pad) + var(--wb-tl-i, 0) * var(--wb-tl-track-h) + (var(--wb-tl-track-h) - var(--wb-tl-thin-h)) / 2);
+  z-index: 2; height: var(--wb-tl-thin-h); min-width: 0; border-radius: 2px; box-shadow: none; pointer-events: none;
+}
+.cy-tl-bar.cy-tl-thin::before { content: none; }
+.cy-tl-marker {
+  position: absolute; z-index: 3;
+  top: calc(var(--wb-tl-track-pad) + var(--wb-tl-i, 0) * var(--wb-tl-track-h) + (var(--wb-tl-track-h) - var(--wb-tl-marker)) / 2);
+  width: var(--wb-tl-marker); height: var(--wb-tl-marker); margin-left: calc(var(--wb-tl-marker) / -2);
+  padding: 0; border: 0; border-radius: 50%;
+  /* 外圍一圈底色：疊在橫條上也看得清楚 */
+  box-shadow: 0 0 0 2px var(--wb-bg2);
+  cursor: pointer;
+}
+.cy-tl-marker::before {
+  content: ''; position: absolute;
+  top: calc(var(--wb-tl-marker-hit) * -1); right: calc(var(--wb-tl-marker-hit) * -1);
+  bottom: calc(var(--wb-tl-marker-hit) * -1); left: calc(var(--wb-tl-marker-hit) * -1);
+}
+.cy-tl-bar:hover, .cy-tl-marker:hover { filter: brightness(1.1); }
+/* 點選中的那一條（下方顯示它的日期） */
+.cy-tl-on { outline: 2px solid var(--wb-t1); outline-offset: 2px; }
+
+/* 橫條整條在畫面外時的箭頭：portal_timeline.js 加上去的，平常看不到；
+   捲動時那一列被標成 data-off="left"／"right" 才出現，點了捲到那條橫條。
+   左邊那個固定在名稱欄右邊（與後台相同），高度對齊這一列的橫條 */
+.cy-tl-off {
+  position: sticky; z-index: 3; flex: none; visibility: hidden;
+  width: var(--wb-tl-off); height: var(--wb-tl-off); padding: 0;
+  margin-top: calc(var(--wb-tl-track-pad) + (var(--wb-tl-n, 1) * var(--wb-tl-track-h) - var(--wb-tl-off)) / 2);
+  border: 1px solid var(--wb-bdr); border-radius: 50%; background: var(--wb-bg2); color: var(--wb-t1);
+  font-size: 1.1rem; font-weight: 700; line-height: 1; cursor: pointer;
+}
+.cy-tl-off::before {
+  content: ''; position: absolute;
+  top: calc(var(--wb-tl-off-hit) * -1); right: calc(var(--wb-tl-off-hit) * -1);
+  bottom: calc(var(--wb-tl-off-hit) * -1); left: calc(var(--wb-tl-off-hit) * -1);
+}
+/* 兩個箭頭原本的位置在這一列時間軸的最左、最右端。往內縮一個「可點範圍」的距離：
+   不然右邊那個的可點範圍會凸出時間軸右端，把可捲動的範圍撐寬幾個像素 */
+.cy-tl-off-left { left: calc(var(--wb-tl-label-w) + var(--wb-tl-off-gap)); margin-left: var(--wb-tl-off-hit); }
+.cy-tl-off-right { right: var(--wb-tl-off-gap); margin-right: var(--wb-tl-off-hit); }
+.cy-tl-track[data-off="left"] > .cy-tl-off-left,
+.cy-tl-track[data-off="right"] > .cy-tl-off-right { visibility: visible; }
+
+/* ── 點橫條後的日期明細：固定在底部導覽上方 ─────────────────────── */
+.cy-tl-tip {
+  position: fixed; z-index: 1031; left: 12px; right: 12px;
+  bottom: calc(var(--wb-nav-h) + 12px + env(safe-area-inset-bottom, 0px));
+  max-width: 480px; margin: 0 auto; padding: 12px 48px 12px 14px;
+  background: var(--wb-t1); color: var(--wb-bg2); border-radius: var(--wb-radius-sm);
+  box-shadow: var(--wb-shadow-lg); font-size: 0.85rem; line-height: 1.5;
+}
+.cy-tl-tip[hidden] { display: none; }
+.cy-tl-tip-title { margin-bottom: 2px; font-weight: 700; overflow-wrap: anywhere; }
+.cy-tl-tip-line { display: flex; gap: 10px; font-variant-numeric: tabular-nums; }
+.cy-tl-tip-line > span:first-child { flex: none; opacity: 0.75; }
+.cy-tl-tip-close {
+  position: absolute; top: 0; right: 0; width: 44px; height: 44px; padding: 0;
+  border: 0; background: transparent; color: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer;
+}

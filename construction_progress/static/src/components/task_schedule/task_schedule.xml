@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <!-- 契約工項施工時程：一列篩選（選工程、展開收合）→（選了一列時）填日期的那一列 → 時程橫條。
+         每個工項的預定、實際日期都寫在名稱下面，不必滑到橫條上才看得到。 -->
+    <t t-name="construction_progress.TaskSchedule">
+        <div class="o_action o_task_schedule_action">
+        <Layout className="'o_task_schedule_layout'" display="display">
+            <div class="o_task_schedule">
+                <!-- 篩選列 -->
+                <div class="o_task_schedule_card o_task_schedule_filters">
+                    <label class="o_task_schedule_field">
+                        <span>工程</span>
+                        <select class="form-select form-select-sm o_task_schedule_project" t-on-change="onProjectChange">
+                            <option value="" t-att-selected="!state.projectId">請選擇工程…</option>
+                            <t t-foreach="state.projects" t-as="project" t-key="project.id">
+                                <option t-att-value="project.id" t-att-selected="project.id === state.projectId"><t t-esc="project.name"/><t t-if="project.code">（<t t-esc="project.code"/>）</t></option>
+                            </t>
+                        </select>
+                    </label>
+                    <t t-if="state.data">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="展開與收合">
+                            <button type="button" class="btn btn-outline-secondary o_task_schedule_top" t-on-click="() => this.collapseToTop()">只看大項</button>
+                            <button type="button" class="btn btn-outline-secondary o_task_schedule_expand" t-on-click="expandAll">全部展開</button>
+                        </div>
+                        <span class="o_task_schedule_counts">
+                            共 <t t-esc="counts.total"/> 個工項　已填預定 <t t-esc="counts.planned"/> 個　有施工紀錄 <t t-esc="counts.actual"/> 個
+                        </span>
+                        <span class="o_task_schedule_sp"/>
+                        <span t-if="!canEdit" class="o_task_schedule_readonly"><i class="fa fa-lock me-1"/>唯讀：這個帳號不能改預定日期</span>
+                    </t>
+                </div>
+
+                <div t-if="state.error" class="alert alert-danger o_task_schedule_error" role="alert">工項施工時程：<t t-esc="state.error"/></div>
+                <div t-if="!state.projectId and !state.error" class="o_task_schedule_card o_task_schedule_hint">請先選擇工程。</div>
+                <div t-if="state.projectId and state.loading and !state.data" class="o_task_schedule_card o_task_schedule_hint"><i class="fa fa-spinner fa-spin me-2"/>載入中…</div>
+
+                <t t-if="state.data">
+                    <div t-if="state.data.truncated" class="alert alert-warning" role="alert">
+                        這個工程的工項超過 <t t-esc="state.data.limit"/> 個，只畫出前面 <t t-esc="state.data.limit"/> 個。
+                    </div>
+
+                    <!-- 選了一列：直接填日期（鍵盤、觸控都能用；拖曳是另一種做法） -->
+                    <div t-if="selectedTask" class="o_task_schedule_card o_task_schedule_editor">
+                        <div class="o_task_schedule_editor_name">
+                            <span class="o_task_schedule_editor_tag">選取的工項</span>
+                            <strong><t t-if="selectedTask.item_no"><t t-esc="selectedTask.item_no"/>　</t><t t-esc="selectedTask.name"/></strong>
+                        </div>
+                        <t t-if="canEdit">
+                            <label class="o_task_schedule_field">
+                                <span>預定開始</span>
+                                <input type="date" class="form-control form-control-sm o_task_schedule_start" t-att-value="state.editStart" t-on-change="onEditStart"/>
+                            </label>
+                            <label class="o_task_schedule_field">
+                                <span>預定完成</span>
+                                <input type="date" class="form-control form-control-sm o_task_schedule_end" t-att-value="state.editEnd" t-on-change="onEditEnd"/>
+                            </label>
+                            <button type="button" class="btn btn-sm btn-primary o_task_schedule_save" t-att-disabled="state.saving or !state.editStart or !state.editEnd" t-on-click="saveEditor">儲存</button>
+                            <button t-if="selectedTask.planned_own" type="button" class="btn btn-sm btn-outline-danger o_task_schedule_clear" t-att-disabled="state.saving" t-on-click="clearPlanned">清除預定</button>
+                        </t>
+                        <span t-else="" class="o_task_schedule_editor_note">預定
+                            <t t-if="selectedTask.planned_start"><t t-esc="selectedTask.planned_start"/>～<t t-esc="selectedTask.planned_end"/></t>
+                            <t t-else="">未填</t>
+                        </span>
+                        <span class="o_task_schedule_sp"/>
+                        <button type="button" class="btn btn-sm btn-link o_task_schedule_unselect" t-on-click="clearSelection">取消選取</button>
+                    </div>
+
+                    <!-- 重新讀資料時保留上一次的圖（淡一點），不整塊閃掉 -->
+                    <div class="o_task_schedule_card o_task_schedule_chart" t-att-class="{ o_task_schedule_stale: state.loading or state.saving }">
+                        <TimelineChart rows="rows" today="today" legend="legend" tracks="rowTracks" defaultZoom="zoom"
+                                       labelWidth="labelWidth" focusDate="focusDate" labelTitle="'契約工項'"
+                                       emptyText="'這個工程還沒有契約工項'" selectedId="state.selectedId"
+                                       onRowClick.bind="onRowClick" onToggleRow.bind="onToggleRow"
+                                       onBarChange.bind="onBarChange" onBarCreate.bind="onBarCreate"/>
+                        <div class="o_task_schedule_note">
+                            <t t-if="canEdit">預定：拖橫條移動、拖兩端拉長或縮短；還沒有預定的列，在空白處拖一段就建立；或點工項名稱後在上面填日期。<br/></t>
+                            實際只算已確認的施工日誌（和累計完成數量、估驗同一個條件）；進度曲線連編輯中的日誌也算，所以兩個畫面可能差幾天。
+                        </div>
+                    </div>
+                </t>
+            </div>
+        </Layout>
+        </div>
+    </t>
+</templates>

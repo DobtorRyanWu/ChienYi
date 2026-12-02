@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <!-- 時程橫條（甘特圖）共用元件。上面一列是圖例與刻度切換；下面是可以上下左右捲動的圖：
+         表頭固定在上、名稱欄固定在左。每條橫條與標記點都能用滑鼠或鍵盤看到說明。 -->
+    <t t-name="construction_progress.TimelineChart">
+        <div class="o_cy_tl_wrap">
+            <div class="o_cy_tl_toolbar">
+                <div t-if="props.legend.length" class="o_cy_tl_legend" aria-label="圖例">
+                    <t t-foreach="props.legend" t-as="item" t-key="item.kind">
+                        <span class="o_cy_tl_legend_item">
+                            <span class="o_cy_tl_swatch" t-att-class="'o_cy_tl_k_' + item.kind + (item.marker ? ' o_cy_tl_swatch_marker' : '') + (item.thin ? ' o_cy_tl_swatch_thin' : '')"/>
+                            <t t-esc="item.label"/>
+                        </span>
+                    </t>
+                </div>
+                <span class="o_cy_tl_sp"/>
+                <div class="btn-group btn-group-sm o_cy_tl_zoom" role="group" aria-label="時間刻度">
+                    <t t-foreach="zooms" t-as="zoom" t-key="zoom.key">
+                        <button type="button" class="btn" t-att-data-zoom="zoom.key"
+                                t-att-class="state.zoom === zoom.key ? 'btn-primary' : 'btn-outline-secondary'"
+                                t-att-aria-pressed="state.zoom === zoom.key ? 'true' : 'false'"
+                                t-on-click="() => this.setZoom(zoom.key)" t-esc="zoom.label"/>
+                    </t>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary o_cy_tl_today_btn" t-on-click="scrollToToday">今天</button>
+            </div>
+
+            <div t-if="!layout.rows.length" class="o_cy_tl_empty" t-esc="props.emptyText"/>
+            <div t-else="" class="o_cy_tl" t-ref="scroller" t-on-scroll="() => this.onScroll()" t-attf-style="--o-cy-tl-label-w:#{state.labelWidth}px;">
+                <div class="o_cy_tl_inner" t-attf-style="width:#{layout.totalWidth}px;">
+                    <!-- 表頭：上層（年或年月）、下層（月、季或每週一） -->
+                    <div class="o_cy_tl_head">
+                        <div class="o_cy_tl_head_label" t-att-style="labelStyle" t-esc="props.labelTitle"/>
+                        <div class="o_cy_tl_head_time" t-att-style="timeStyle">
+                            <div class="o_cy_tl_tier o_cy_tl_tier_top">
+                                <t t-foreach="layout.header.top" t-as="cell" t-key="cell.key">
+                                    <div class="o_cy_tl_cell" t-att-style="cellStyle(cell)"><span t-esc="cell.label"/></div>
+                                </t>
+                            </div>
+                            <div class="o_cy_tl_tier o_cy_tl_tier_bottom">
+                                <t t-foreach="layout.header.bottom" t-as="cell" t-key="cell.key">
+                                    <div class="o_cy_tl_cell" t-att-style="cellStyle(cell)"><span t-esc="cell.label"/></div>
+                                </t>
+                            </div>
+                            <div t-if="layout.todayX !== null" class="o_cy_tl_today_tag" t-attf-style="left:#{layout.todayX}px;">今天</div>
+                        </div>
+                    </div>
+
+                    <div class="o_cy_tl_body">
+                        <!-- 格線與今天線：蓋在所有列後面，不擋滑鼠 -->
+                        <div class="o_cy_tl_grid" t-att-style="gridStyle" aria-hidden="true">
+                            <t t-foreach="layout.header.bottom" t-as="cell" t-key="cell.key">
+                                <div class="o_cy_tl_gridline" t-attf-style="left:#{cell.left}px;"/>
+                            </t>
+                            <t t-foreach="layout.header.top" t-as="cell" t-key="cell.key">
+                                <div class="o_cy_tl_gridline o_cy_tl_gridline_major" t-attf-style="left:#{cell.left}px;"/>
+                            </t>
+                            <div t-if="layout.todayX !== null" class="o_cy_tl_today_line" t-attf-style="left:#{layout.todayX}px;"/>
+                        </div>
+
+                        <t t-foreach="layout.rows" t-as="row" t-key="row.id">
+                            <div class="o_cy_tl_row" t-att-class="{ o_cy_tl_row_group: row.isGroup, o_cy_tl_row_selected: row.selected }" t-att-data-row="row.id" t-attf-style="height:#{row.height}px;">
+                                <div class="o_cy_tl_label" t-att-style="labelStyle">
+                                    <div class="o_cy_tl_label_in" t-attf-style="padding-left:#{row.indent}px;">
+                                        <button t-if="row.hasChildren" type="button" class="o_cy_tl_caret"
+                                                t-att-aria-label="row.collapsed ? '展開' : '收合'"
+                                                t-att-aria-expanded="row.collapsed ? 'false' : 'true'"
+                                                t-on-click="() => this.onToggle(row)">
+                                            <i class="fa" t-att-class="row.collapsed ? 'fa-caret-right' : 'fa-caret-down'"/>
+                                        </button>
+                                        <div class="o_cy_tl_label_text">
+                                            <div class="o_cy_tl_label_main">
+                                                <a t-if="row.clickable" href="#" class="o_cy_tl_name" t-att-title="row.label"
+                                                   t-on-click.prevent="() => this.onRowClick(row)" t-esc="row.label"/>
+                                                <span t-else="" class="o_cy_tl_name" t-att-title="row.label" t-esc="row.label"/>
+                                                <span t-if="row.badge" class="o_cy_tl_badge" t-att-class="'o_cy_tl_badge_' + row.badge.tone" t-esc="row.badge.text"/>
+                                            </div>
+                                            <div t-if="row.sublabel" class="o_cy_tl_sub" t-att-title="row.sublabel" t-esc="row.sublabel"/>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="o_cy_tl_track" t-att-class="{ o_cy_tl_creatable: row.creatable }" t-att-style="timeStyle"
+                                     t-att-data-min="row.extentLeft" t-att-data-max="row.extentRight"
+                                     t-on-pointerdown="(ev) => this.onTrackPointerDown(ev, row)">
+                                    <!-- 橫條整條在畫面外時出現的箭頭（固定在時間軸左右兩邊），點了捲過去 -->
+                                    <t t-if="row.extentLeft !== null">
+                                        <button type="button" class="o_cy_tl_off o_cy_tl_off_left" tabindex="-1" title="橫條在左邊，點一下捲過去" aria-label="橫條在左邊，點一下捲過去"
+                                                t-on-click="() => this.scrollToRow(row)"><i class="fa fa-angle-double-left"/></button>
+                                        <button type="button" class="o_cy_tl_off o_cy_tl_off_right" tabindex="-1" title="橫條在右邊，點一下捲過去" aria-label="橫條在右邊，點一下捲過去"
+                                                t-on-click="() => this.scrollToRow(row)"><i class="fa fa-angle-double-right"/></button>
+                                    </t>
+                                    <t t-foreach="row.bars" t-as="bar" t-key="bar.key">
+                                        <div t-if="bar.thin" class="o_cy_tl_bar" t-att-class="bar.cls" t-att-style="bar.style" aria-hidden="true" t-att-data-bar="bar.key"/>
+                                        <div t-else="" class="o_cy_tl_bar" t-att-class="bar.cls + (bar.editable ? ' o_cy_tl_editable' : '')" t-att-style="bar.style" tabindex="0" role="img"
+                                             t-att-aria-label="bar.aria" t-att-data-bar="bar.key"
+                                             t-on-pointerdown="(ev) => this.onBarPointerDown(ev, row, bar, DRAG.move)"
+                                             t-on-pointerenter="(ev) => this.showTip(ev, bar.tip)"
+                                             t-on-pointermove="(ev) => this.moveTip(ev)"
+                                             t-on-pointerleave="() => this.hideTip()"
+                                             t-on-focus="(ev) => this.focusTip(ev, bar.tip)"
+                                             t-on-blur="() => this.hideTip()">
+                                            <!-- 可以編輯的橫條：兩端各一小段把手，拖它只改開始或只改結束 -->
+                                            <t t-if="bar.editable">
+                                                <span class="o_cy_tl_handle o_cy_tl_handle_start" t-on-pointerdown="(ev) => this.onBarPointerDown(ev, row, bar, DRAG.start)"/>
+                                                <span class="o_cy_tl_handle o_cy_tl_handle_end" t-on-pointerdown="(ev) => this.onBarPointerDown(ev, row, bar, DRAG.end)"/>
+                                            </t>
+                                        </div>
+                                        <span t-if="bar.label" class="o_cy_tl_bar_label" t-att-style="bar.labelStyle" t-esc="bar.label"/>
+                                    </t>
+                                    <t t-foreach="row.markers" t-as="marker" t-key="marker.key">
+                                        <div class="o_cy_tl_marker" t-att-class="marker.cls" t-att-style="marker.style" tabindex="0" role="img"
+                                             t-att-aria-label="marker.aria" t-att-data-marker="marker.key"
+                                             t-on-pointerenter="(ev) => this.showTip(ev, marker.tip)"
+                                             t-on-pointermove="(ev) => this.moveTip(ev)"
+                                             t-on-pointerleave="() => this.hideTip()"
+                                             t-on-focus="(ev) => this.focusTip(ev, marker.tip)"
+                                             t-on-blur="() => this.hideTip()"/>
+                                    </t>
+                                </div>
+                            </div>
+                        </t>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 提示框：值在前（粗體）、名稱在後；文字一律用 t-esc 輸出 -->
+            <div t-if="state.tip" class="o_cy_tl_tip" role="tooltip" t-att-style="tipStyle">
+                <div t-if="state.tip.title" class="o_cy_tl_tip_title" t-esc="state.tip.title"/>
+                <t t-foreach="state.tip.lines" t-as="line" t-key="line_index">
+                    <div class="o_cy_tl_tip_line">
+                        <strong t-esc="line[1]"/>
+                        <span t-esc="line[0]"/>
+                    </div>
+                </t>
+            </div>
+        </div>
+    </t>
+</templates>

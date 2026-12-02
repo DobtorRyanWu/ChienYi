@@ -9,6 +9,7 @@ export const ESTIMATE_MODEL = "payment.estimate";
 export const OVERVIEW_PAGE_TAG = "company_dashboard_page";
 export const PROJECT_PAGE_TAG = "company_dashboard_project";
 export const MAP_PAGE_TAG = "company_dashboard_map";
+export const TIMELINE_PAGE_TAG = "company_dashboard_timeline";
 // 總覽每頁工程數；必須等於 models/progress_dashboard_ext.py 的 DASH_PAGE_SIZE（tests 比對）
 export const DASH_PAGE_SIZE = 24;
 export const ROW_ORDER = "name";
@@ -21,6 +22,8 @@ export const STATUS_OK = "ok";
 export const STATUS_NO_ACCESS = "no_access";
 export const STATUS_ERROR = "error";
 export const WEEKDAY_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
+// 系統的「今天」一律是台灣日期（後端的指標也是）；瀏覽器設成別的時區時不能用它自己的今天
+export const TAIWAN_TIME_ZONE = "Asia/Taipei";
 export const DEFAULT_CURRENCY_SYMBOL = "NT$";
 // Odoo 的 TWD 符號是「$」；畫面照雛型與本地習慣一律寫 NT$（其他幣別照原符號）
 const BARE_DOLLAR_SYMBOLS = ["$", "", undefined, null, false];
@@ -115,6 +118,13 @@ export function formatDateLabel(iso) {
     }
     const pad = (n) => String(n).padStart(2, "0");
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}（${WEEKDAY_LABELS[date.getDay()]}）`;
+}
+
+/** 台灣的今天，"YYYY-MM-DD"（時程頁的今日線用；不受瀏覽器時區影響） */
+export function taiwanToday() {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: TAIWAN_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+    const pick = (type) => parts.find((part) => part.type === type).value;
+    return `${pick("year")}-${pick("month")}-${pick("day")}`;
 }
 
 export function isAccessError(error) {

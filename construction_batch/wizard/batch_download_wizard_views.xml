@@ -49,8 +49,9 @@
 
                 <div class="alert alert-info" role="status"
                      invisible="state != 'draft' or download_type != 'progress_schedule'">
-                    這份樣板<strong>只自動帶入工程名稱與預定工期</strong>，工作項目與甘特長條需自行填寫
-                    （Odoo 的進度表是週期 S 曲線，沒有工項工期資料，自動填會產生假的工項清單）。
+                    這份表會<strong>自動帶入工作項目、工作天數與預定期間的長條</strong>：
+                    工作項目是契約工項的第一層大項，預定日期在「進度管理 → 工項施工時程」填；
+                    還沒填預定日期的項目留白，整個工程都沒填時工作項目區是空白的。
                 </div>
 
                 <div class="alert alert-info" role="status"

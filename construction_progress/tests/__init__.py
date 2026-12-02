@@ -10,3 +10,5 @@ from . import test_progress_unified_20261124  # 累計進度統一成一套算�
 from . import test_change_day_20261124  # 1.15.0「變更日進度」：建立新版本先問變更日期、變更日獨立一列、兩格可以不填（2026-11-24）
 from . import test_log_resync_all_versions_20261124  # 1.15.2 日誌改了、刪了，每一版進度表都跟著重算（2026-11-24）
 from . import test_change_day_display_20261127  # 1.16.0 變更日顯示、使用中可改、重設草稿前一版接手、進度圖（2026-11-27）
+from . import test_progress_bar_data_20261201  # 1.18.0 進度表區間的橫條資料：數字與曲線同一份、還沒開始的區間沒有實際（甘特圖第二段，2026-12-01）
+from . import test_task_schedule_20261201  # 1.19.0 契約工項施工時程：實際由已確認的日誌帶、預定以日為單位來回一致、上層彙總（甘特圖第三段，2026-12-01）

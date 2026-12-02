@@ -4,16 +4,84 @@ import { Component, onWillStart, useRef, onWillUnmount, useState, onPatched } fr
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { loadJS } from "@web/core/assets";
+import { TimelineChart } from "../timeline_chart/timeline_chart";
+import { ZOOM_MONTH, dayOf, formatDate } from "../timeline_chart/timeline_utils";
+
+// 進度表的兩種看法（使用者 2026-12-01：進度表以曲線為主，可以切換成橫條）
+const VIEW_CURVE = "curve";
+const VIEW_BARS = "bars";
+// 橫條的顏色照區間的狀態（get_progress_bar_data 的 status）；狀態文字一定同時寫在名稱旁與提示框
+const BAR_STATUS_KIND = { delayed: "critical", ahead: "good", on_track: "good", future: "neutral" };
+const BAR_KIND_CHANGE = "extension";
+const BAR_LEGEND = [
+    { kind: "good", label: "正常或超前" },
+    { kind: "critical", label: "落後" },
+    { kind: "neutral", label: "還沒開始" },
+    { kind: BAR_KIND_CHANGE, label: "契約變更日", marker: true },
+];
+const BARS_FAILED_MESSAGE = "載入進度表區間失敗";
+const PERCENT_DIGITS = 2;
+
+const percent = (value) => `${Number(value).toFixed(PERCENT_DIGITS)}%`;
+const signedPercent = (value) => `${value > 0 ? "+" : ""}${percent(value)}`;
+
+/** get_progress_bar_data 的結果 → 時程元件的列：一個區間一列（數字都是後端給的，這裡只排版） */
+export function shapeProgressBarRows(data) {
+    const changeDays = (data.change_days || []).map((iso) => ({ iso, day: dayOf(iso) }));
+    return data.lines.map((line, index) => {
+        const span = `${formatDate(line.date_start)}～${formatDate(line.date_end)}`;
+        const started = line.cum_actual !== null;
+        const tipLines = [["期間", span], ["這一段預定", percent(line.planned)], ["期末累計預定", percent(line.cum_planned)]];
+        // 名稱下面那一行只放「計畫」的兩個數字（名稱欄不寬）；實際與進度差寫在橫條旁、徽章與提示框
+        const parts = [`這一段預定 ${percent(line.planned)}`, `期末累計 ${percent(line.cum_planned)}`];
+        if (started) {
+            tipLines.push([`累計實際（到 ${formatDate(line.as_of)}）`, percent(line.cum_actual)]);
+            tipLines.push(["進度差", `${signedPercent(line.variance)}（${line.status_label}）`]);
+        }
+        const kind = BAR_STATUS_KIND[line.status] || "neutral";
+        const start = dayOf(line.date_start);
+        const end = dayOf(line.date_end);
+        return {
+            id: `line-${line.id}`,
+            label: `${index + 1}. ${span}`,
+            sublabel: parts.join("｜"),
+            badge: { text: line.current ? `${line.status_label}（今天在這一段）` : line.status_label, tone: kind },
+            bars: [{
+                key: "line",
+                start: line.date_start,
+                end: line.date_end,
+                kind,
+                label: started ? `實際 ${percent(line.cum_actual)}／預定 ${percent(line.cum_planned_as_of)}` : `預定 ${percent(line.cum_planned)}`,
+                tip: { title: `第 ${index + 1} 個區間`, lines: tipLines },
+            }],
+            markers: changeDays
+                .filter((change) => change.day >= start && change.day <= end)
+                .map((change) => ({
+                    key: `change-${change.iso}`,
+                    date: change.iso,
+                    kind: BAR_KIND_CHANGE,
+                    tip: { title: "契約變更（新版進度表生效）", lines: [["日期", formatDate(change.iso)]] },
+                })),
+        };
+    });
+}
 
 export class ProgressDashboard extends Component {
     static template = "construction_progress.ProgressDashboard";
     static props = ["*"];
+    static components = { TimelineChart };
 
     setup() {
         this.orm = useService("orm");
         this.chartRef = useRef("chart");
         this.chart = null;
         this._pendingChartData = null;
+        // 曲線｜橫條：預設曲線；橫條的資料第一次切過去才讀
+        this._pendingChartResize = false;
+        this.VIEW = { curve: VIEW_CURVE, bars: VIEW_BARS };
+        this.barLegend = BAR_LEGEND;
+        this.barZoom = ZOOM_MONTH;
+        this.bars = useState({ loading: false, loaded: false, error: false, rows: [], today: false, focus: false });
 
         this.state = useState({
             projects: [],
@@ -22,6 +90,7 @@ export class ProgressDashboard extends Component {
             chartLoading: false,
             noData: false,
             error: null,
+            viewMode: VIEW_CURVE,
             // 儀表板資料
             dashboardData: null,
             dashboardLoading: false,
@@ -45,6 +114,13 @@ export class ProgressDashboard extends Component {
                 const data = this._pendingChartData;
                 this._pendingChartData = null;
                 this.drawChart(data);
+            }
+            // 從橫條切回曲線：畫布剛剛是藏起來的（量到 0 寬），重新量一次
+            if (this._pendingChartResize) {
+                this._pendingChartResize = false;
+                if (this.chart) {
+                    this.chart.resize();
+                }
             }
         });
 
@@ -94,6 +170,7 @@ export class ProgressDashboard extends Component {
             this.state.selectedProjectId = null;
             this.state.noData = false;
             this.state.dashboardData = null;
+            this.resetBars();
             if (this.chart) {
                 this.chart.destroy();
                 this.chart = null;
@@ -102,11 +179,58 @@ export class ProgressDashboard extends Component {
         }
 
         this.state.selectedProjectId = projectId;
+        this.resetBars();
         // 並行載入圖表與儀表板資料
         await Promise.all([
             this.loadChart(projectId),
             this.loadDashboardData(projectId),
+            // 正在看橫條時換工程：橫條也跟著換
+            this.state.viewMode === VIEW_BARS ? this.loadBars(projectId) : Promise.resolve(),
         ]);
+    }
+
+    // ── 曲線｜橫條 ──────────────────────────────────────────────────────
+    resetBars() {
+        this.bars.loaded = false;
+        this.bars.error = false;
+        this.bars.rows = [];
+    }
+
+    async setViewMode(mode) {
+        if (mode === this.state.viewMode) {
+            return;
+        }
+        this.state.viewMode = mode;
+        if (mode === VIEW_CURVE) {
+            this._pendingChartResize = true;
+        } else if (!this.bars.loaded && this.state.selectedProjectId) {
+            await this.loadBars(this.state.selectedProjectId);
+        }
+    }
+
+    async loadBars(projectId) {
+        this.bars.loading = true;
+        this.bars.error = false;
+        try {
+            const data = await this.orm.call("project.project", "get_progress_bar_data", [projectId]);
+            // 等資料的時候使用者可能已經換到別的工程：舊的結果不要蓋上去
+            if (projectId !== this.state.selectedProjectId) {
+                return;
+            }
+            this.bars.rows = shapeProgressBarRows(data);
+            this.bars.today = data.today;
+            // 今天不在進度表的期間裡（早就做完、或還沒開始）：一開始先看第一個區間，不然畫面上一條橫條都沒有
+            const first = data.lines[0];
+            const last = data.lines[data.lines.length - 1];
+            const outside = first && (dayOf(data.today) < dayOf(first.date_start) || dayOf(data.today) > dayOf(last.date_end));
+            this.bars.focus = outside ? first.date_start : false;
+            this.bars.loaded = true;
+        } catch (error) {
+            console.error("Failed to load progress bar data:", error);
+            this.bars.error = BARS_FAILED_MESSAGE;
+        } finally {
+            this.bars.loading = false;
+        }
     }
 
     async loadDashboardData(projectId) {

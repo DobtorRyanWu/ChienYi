@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <!-- 公司儀表板「工程時程」頁：一列篩選條件 → 時程橫條（每個工程一列）。
+         篩選條件放在最上面一列、管下面整張圖；每條橫條的起訖寫在工程名稱下面，不必滑到橫條上才看得到。 -->
+    <t t-name="construction_company_dashboard.TimelinePage">
+        <div class="o_action o_dash_action">
+        <Layout className="'o_dash_layout'" display="display">
+            <div class="o_dash_page o_dash_timeline_page">
+                <div class="o_dash_card o_dash_head">
+                    <h1>工程時程</h1>
+                    <span class="o_dash_sp"/>
+                    <span class="o_dash_date">今日　<t t-esc="todayLabel"/></span>
+                </div>
+
+                <!-- 篩選列 -->
+                <div class="o_dash_card o_dash_timeline_filters o_dash_mt">
+                    <label class="o_dash_timeline_field">
+                        <span>狀態</span>
+                        <select class="form-select form-select-sm o_dash_timeline_state" t-on-change="onStateChange">
+                            <t t-foreach="stateOptions" t-as="option" t-key="option.key">
+                                <option t-att-value="option.key" t-att-selected="state.stateFilter === option.key" t-esc="option.label"/>
+                            </t>
+                            <option t-att-value="stateAll" t-att-selected="state.stateFilter === stateAll">全部狀態</option>
+                        </select>
+                    </label>
+                    <label class="o_dash_timeline_field o_dash_timeline_search_field">
+                        <span>工程</span>
+                        <input type="search" class="form-control form-control-sm o_dash_timeline_search" placeholder="輸入名稱或代號後按 Enter"
+                               t-att-value="state.search" t-on-input="onSearchInput" t-on-keydown="onSearchSubmit"/>
+                    </label>
+                    <span class="o_dash_sp"/>
+                    <div class="o_dash_timeline_pager">
+                        <button type="button" class="o_dash_pager_btn o_dash_timeline_prev" t-att-disabled="!hasPrev" t-on-click="prevPage" title="上一頁" aria-label="上一頁"><i class="fa fa-chevron-left"/></button>
+                        <span class="o_dash_timeline_page_label" t-esc="pageLabel"/>
+                        <button type="button" class="o_dash_pager_btn o_dash_timeline_next" t-att-disabled="!hasNext" t-on-click="nextPage" title="下一頁" aria-label="下一頁"><i class="fa fa-chevron-right"/></button>
+                    </div>
+                </div>
+
+                <div t-if="state.error" class="alert alert-danger o_dash_mt o_dash_timeline_error" role="alert">工程時程：<t t-esc="state.error"/></div>
+
+                <!-- 重新讀資料時保留上一次的圖（淡一點），不整塊閃掉 -->
+                <div class="o_dash_card o_dash_pad o_dash_mt o_dash_timeline_chart" t-att-class="{ o_dash_timeline_loading: state.loading }">
+                    <TimelineChart rows="state.rows" today="today" legend="legend" tracks="tracks" defaultZoom="defaultZoom"
+                                   labelTitle="'工程'" emptyText="state.loading ? '載入中…' : '沒有符合條件的工程'"
+                                   onRowClick.bind="openProject"/>
+                </div>
+            </div>
+        </Layout>
+        </div>
+    </t>
+</templates>

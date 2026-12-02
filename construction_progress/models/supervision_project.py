@@ -23,6 +23,20 @@ VARIANCE_STATUS_LABELS = {
 }
 
 
+# 進度表區間橫條（get_progress_bar_data）多一種狀態：還沒開始的區間。其餘三種沿用上面的超前／正常／落後
+PROGRESS_BAR_FUTURE = 'future'
+PROGRESS_BAR_FUTURE_LABEL = '還沒開始'
+
+
+def variance_status(variance):
+    """進度差 → 'ahead'｜'on_track'｜'delayed'（門檻 VARIANCE_TOLERANCE，與單一工程頁的進度摘要同一把尺）"""
+    if variance > VARIANCE_TOLERANCE:
+        return 'ahead'
+    if variance < -VARIANCE_TOLERANCE:
+        return 'delayed'
+    return 'on_track'
+
+
 class SupervisionProjectProgress(models.Model):
     """
     擴展工程案件主檔 - 新增進度表相關欄位
@@ -397,6 +411,67 @@ class SupervisionProjectProgress(models.Model):
             'axis_end': axis_end.isoformat(),
             'show_today': show_today,
         }
+
+    def get_progress_bar_data(self):
+        """進度表的每個區間（畫成橫條用；甘特圖第二段，2026-12-01）。
+
+        用的是使用中那一版的區間（沒有使用中的就用最新一版非草稿的）；累計數字照共用算法（progress_calc），
+        所以跟進度曲線、首頁、日報是同一個數字。
+
+        回傳 {'today', 'schedule': {'id', 'version'}｜False, 'lines': [...], 'change_days': ['2026-03-01', …]}
+        line：
+          id、date_start、date_end、planned（這一段自己的預定 %）、cum_planned（到這一段結束日的累計預定）、
+          as_of（實際與進度差算到哪一天：已經過完的區間＝結束日；今天所在的區間＝今天；還沒開始的＝False）、
+          cum_planned_as_of、cum_actual（as_of 那一天的累計預定／實際；還沒開始的是 None）、
+          variance（cum_actual − cum_planned_as_of，各自四捨五入到兩位再相減，和首頁相同；還沒開始的是 None）、
+          status：'delayed' 落後｜'ahead' 超前｜'on_track' 正常（差距在 VARIANCE_TOLERANCE 個百分點以內）｜'future' 還沒開始、
+          status_label（status 的中文）、
+          current（今天落在這一段）、change_day（契約變更當天獨立的那一列）
+        change_days：契約變更（新版生效）的日子。
+        """
+        self.ensure_one()
+        today = local_today()
+        result = {'today': today.isoformat(), 'schedule': False, 'lines': [], 'change_days': []}
+        # 草稿版本還沒啟用，不畫（和進度曲線同一個條件）
+        schedules = self.schedule_ids.filtered(lambda s: s.state != 'draft' and s.line_ids).sorted('version')
+        if not schedules:
+            return result
+        schedule = self.active_schedule_id if self.active_schedule_id in schedules else schedules[-1]
+        lines = schedule.line_ids.filtered(lambda item: item.date_start and item.date_end).sorted(
+            lambda item: (item.date_start, item.date_end, item.id))
+        if not lines:
+            return result
+        calc = ProgressCalc(self)
+        result['schedule'] = {'id': schedule.id, 'version': schedule.version}
+        result['change_days'] = sorted(day.isoformat() for day in calc.change_days())
+        for line in lines:
+            started = line.date_start <= today
+            as_of = min(line.date_end, today) if started else False
+            row = {
+                'id': line.id,
+                'date_start': line.date_start.isoformat(),
+                'date_end': line.date_end.isoformat(),
+                'planned': round(line.planned_progress or 0.0, 2),
+                'cum_planned': round(calc.planned(line.date_end) or 0.0, 2),
+                'as_of': as_of.isoformat() if as_of else False,
+                'cum_planned_as_of': None,
+                'cum_actual': None,
+                'variance': None,
+                'status': PROGRESS_BAR_FUTURE,
+                'status_label': PROGRESS_BAR_FUTURE_LABEL,
+                'current': bool(started and today <= line.date_end),
+                'change_day': bool(line.is_change_day_row),
+            }
+            if started:
+                planned, actual = self._progress_cumulative_on(as_of, calc=calc)
+                planned, actual = round(planned or 0.0, 2), round(actual or 0.0, 2)
+                variance = round(actual - planned, 2)
+                status = variance_status(variance)
+                row.update(
+                    cum_planned_as_of=planned, cum_actual=actual, variance=variance,
+                    status=status, status_label=VARIANCE_STATUS_LABELS[status])
+            result['lines'].append(row)
+        return result
 
     @api.model
     def _progress_chart_actual_points(self, dates, actual):

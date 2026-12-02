@@ -287,12 +287,29 @@
                  第二層：S 曲線圖表（保留原有功能）
                  ================================================================ -->
             <div t-att-style="'background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px;' + (state.selectedProjectId and !state.chartLoading and !state.noData and !state.error ? '' : ' display: none;')">
-                <div style="display: flex; justify-content: flex-end; margin-bottom: 10px;">
-                    <button class="btn btn-sm btn-secondary" t-on-click="resetZoom">
+                <!-- 曲線｜橫條（使用者 2026-12-01：進度表以曲線為主，可以切換成橫條）。
+                     切到橫條時畫布只藏起來、不拿掉：拿掉的話 Chart.js 的圖就沒了，切回來要整個重畫 -->
+                <div style="display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 10px;">
+                    <div class="btn-group btn-group-sm o_progress_view_toggle" role="group" aria-label="進度表的看法">
+                        <button type="button" class="btn" data-view="curve" t-att-class="state.viewMode === VIEW.curve ? 'btn-primary' : 'btn-outline-secondary'"
+                                t-att-aria-pressed="state.viewMode === VIEW.curve ? 'true' : 'false'" t-on-click="() => this.setViewMode(VIEW.curve)">曲線</button>
+                        <button type="button" class="btn" data-view="bars" t-att-class="state.viewMode === VIEW.bars ? 'btn-primary' : 'btn-outline-secondary'"
+                                t-att-aria-pressed="state.viewMode === VIEW.bars ? 'true' : 'false'" t-on-click="() => this.setViewMode(VIEW.bars)">橫條</button>
+                    </div>
+                    <button t-if="state.viewMode === VIEW.curve" class="btn btn-sm btn-secondary" t-on-click="resetZoom">
                         <i class="fa fa-refresh"/> 重置縮放
                     </button>
                 </div>
 
+                <!-- 橫條：同一份進度表，一個區間一列（第一次切過來才讀資料） -->
+                <div t-if="state.viewMode === VIEW.bars" class="o_progress_bars">
+                    <div t-if="bars.loading" class="text-center text-muted" style="padding: 40px;"><i class="fa fa-spinner fa-spin me-2"/>載入進度表區間中…</div>
+                    <div t-elif="bars.error" class="alert alert-danger mb-0" role="alert" t-esc="bars.error"/>
+                    <TimelineChart t-else="" rows="bars.rows" today="bars.today" legend="barLegend" defaultZoom="barZoom" focusDate="bars.focus"
+                                   labelTitle="'進度表區間'" emptyText="'該工程尚無進度表資料'"/>
+                </div>
+
+                <div t-att-class="{ 'd-none': state.viewMode === VIEW.bars }">
                 <canvas t-ref="chart" style="max-height: 600px;"/>
 
                 <div style="margin-top: 15px; padding: 12px; background: #f8f9fa; border-radius: 6px; font-size: 12px;">
@@ -317,6 +334,7 @@
                     <div style="margin-top: 8px; color: #888; font-size: 11px;">
                         提示：滑鼠滾輪可縮放，拖曳可平移，將滑鼠移到圖表上可查看詳細資訊
                     </div>
+                </div>
                 </div>
             </div>
 

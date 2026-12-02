@@ -88,15 +88,33 @@
                         <t t-elif="work"><div class="o_dash_empty" t-att-class="{ o_dash_bad: work.log_state === 'missing' }" t-esc="todayWorkEmptyText(work)"/></t>
                     </div>
 
-                    <div class="o_dash_card o_dash_pad" data-block="progress_curve">
+                    <!-- 切到橫條時這張卡片改成佔整列（橫條圖要寬度才看得清楚）；切回曲線恢復半寬 -->
+                    <div class="o_dash_card o_dash_pad" data-block="progress_curve" t-att-class="{ o_dash_span_all: state.viewMode === VIEW.bars }">
                         <div class="o_dash_sec_t">進度曲線<small>預定 vs 實際</small>
                             <span class="o_dash_sp"/>
-                            <button t-if="!state.noData and !state.chartLoading and !state.error" type="button" class="o_dash_pager_btn" t-on-click="resetZoom" title="重置縮放"><i class="fa fa-refresh"/></button>
+                            <!-- 曲線｜橫條（使用者 2026-12-01）：橫條是同一份進度表，一個區間一列 -->
+                            <t t-if="!state.noData and !state.chartLoading and !state.error">
+                                <div class="btn-group btn-group-sm o_progress_view_toggle" role="group" aria-label="進度表的看法">
+                                    <button type="button" class="btn" data-view="curve" t-att-class="state.viewMode === VIEW.curve ? 'btn-primary' : 'btn-outline-secondary'"
+                                            t-att-aria-pressed="state.viewMode === VIEW.curve ? 'true' : 'false'" t-on-click="() => this.setViewMode(VIEW.curve)">曲線</button>
+                                    <button type="button" class="btn" data-view="bars" t-att-class="state.viewMode === VIEW.bars ? 'btn-primary' : 'btn-outline-secondary'"
+                                            t-att-aria-pressed="state.viewMode === VIEW.bars ? 'true' : 'false'" t-on-click="() => this.setViewMode(VIEW.bars)">橫條</button>
+                                </div>
+                                <button t-if="state.viewMode === VIEW.curve" type="button" class="o_dash_pager_btn" t-on-click="resetZoom" title="重置縮放"><i class="fa fa-refresh"/></button>
+                            </t>
                         </div>
                         <div t-if="state.chartLoading" class="o_dash_loading"><i class="fa fa-spinner fa-spin me-2"/>載入圖表資料中…</div>
                         <div t-if="state.error" class="o_dash_empty o_dash_bad" t-esc="state.error"/>
                         <div t-if="state.noData and state.selectedProjectId and !state.chartLoading" class="o_dash_empty">該工程尚無進度表資料</div>
-                        <div class="o_dash_chart" t-att-class="{ 'd-none': state.noData or !state.selectedProjectId or state.chartLoading or state.error }">
+                        <!-- 橫條：同一份進度表，一個區間一列（第一次切過來才讀資料） -->
+                        <div t-if="state.viewMode === VIEW.bars and !state.noData and !state.chartLoading and !state.error" class="o_progress_bars">
+                            <div t-if="bars.loading" class="text-center text-muted" style="padding: 40px;"><i class="fa fa-spinner fa-spin me-2"/>載入進度表區間中…</div>
+                            <div t-elif="bars.error" class="alert alert-danger mb-0" role="alert" t-esc="bars.error"/>
+                            <TimelineChart t-else="" rows="bars.rows" today="bars.today" legend="barLegend" defaultZoom="barZoom" focusDate="bars.focus"
+                                           labelTitle="'進度表區間'" emptyText="'該工程尚無進度表資料'"/>
+                        </div>
+                        <!-- 切到橫條時曲線的畫布只藏起來、不拿掉（Chart.js 的圖要留著，切回來才不用重畫） -->
+                        <div class="o_dash_chart" t-att-class="{ 'd-none': state.noData or !state.selectedProjectId or state.chartLoading or state.error or state.viewMode === VIEW.bars }">
                             <canvas t-ref="chart"/>
                             <div class="o_dash_leg">
                                 <span><i class="o_dash_leg_planned"/>累計預定<t t-if="block('progress_summary')"> <t t-esc="formatPercent1(block('progress_summary').cumulative_planned)"/>%</t></span>
@@ -107,6 +125,26 @@
                         </div>
                         <t t-if="blockError('progress_summary')"><t t-call="construction_company_dashboard.BlockError"><t t-set="blockKey" t-value="'progress_summary'"/></t></t>
                     </div>
+                </div>
+
+                <!-- 時程（甘特圖第二段，2026-12-01）：工期、進度表、通報單、缺失、送審、檢試驗、驗收保固、行事曆排在同一條時間軸。
+                     第一次按「展開」才讀資料（get_dash_project_timeline）；每條泳道的標題列可以收合 -->
+                <div class="o_dash_card o_dash_pad o_dash_mt" data-block="timeline">
+                    <div class="o_dash_sec_t">時程<small>工期、進度表、各種期限排在同一條時間軸</small>
+                        <span class="o_dash_sp"/>
+                        <button type="button" class="o_dash_back o_dash_timeline_toggle" t-att-aria-expanded="timeline.open ? 'true' : 'false'" t-on-click="toggleTimeline">
+                            <i class="fa me-1" t-att-class="timeline.open ? 'fa-chevron-up' : 'fa-chevron-down'"/><t t-esc="timeline.open ? '收合' : '展開'"/>
+                        </button>
+                    </div>
+                    <t t-if="timeline.open">
+                        <div t-if="timeline.loading" class="o_dash_loading"><i class="fa fa-spinner fa-spin me-2"/>載入時程中…</div>
+                        <div t-elif="timeline.error" class="o_dash_empty o_dash_bad o_dash_timeline_error" t-esc="timeline.error"/>
+                        <div t-elif="timeline.data" class="o_dash_timeline_box">
+                            <TimelineChart rows="timelineRows" today="timeline.data.today" legend="timelineLegend" defaultZoom="timelineZoom"
+                                           labelWidth="timelineLabelWidth" focusDate="timelineFocus"
+                                           labelTitle="'項目'" emptyText="'這個工程還沒有可以排上時程的資料'" onToggleRow.bind="onTimelineToggle"/>
+                        </div>
+                    </t>
                 </div>
 
                 <!-- 第二列：這個案子的待辦｜重要訊息｜本期估驗摘要。

@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 前台時程橫條（唯讀；甘特圖第四段，使用者 2026-12-01：把甘特圖加進工程管理系統）。
+         排法照後台的時程圖（construction_progress 的 timeline_chart.xml）：左邊一欄名稱（左右捲動時固定不動）、
+         右邊時間軸；最上面是表頭（兩層刻度＋「今天」標籤），泳道是一列灰底的標題。
+         橫條位置在伺服器端算成佔時間軸的百分比（utils/timeline_layout.py 的 layout_chart），這裡直接寫進 style；
+         樣式 static/src/css/portal_timeline.css（顏色一律用 portal_mobile.css 既有的 wb- 變數）；
+         static/src/js/portal_timeline.js 只做「一開始捲到今天」「今天按鈕」「點橫條顯示日期」「橫條在畫面外時給箭頭」，
+         沒有它圖與文字照樣完整。
+         和後台不同的兩處（前台是手機、整頁只有一條上下捲軸）：名稱欄的字折行不截斷（手機沒有滑鼠停留可以看全文）；
+         每條有資料的泳道，標題列右邊重複一次時間刻度（表頭沒辦法固定在上面，往下捲才看得到月份）。
+         顏色只是輔助：每一列的狀態與日期一定同時用文字寫在名稱欄。 -->
+
+    <!-- 兩層刻度＋今天的標籤（表頭與每條泳道的標題列共用） -->
+    <template id="portal_timeline_axis" name="時程橫條：時間刻度">
+        <div class="cy-tl-axis" aria-hidden="true">
+            <div class="cy-tl-tier cy-tl-tier-top">
+                <t t-foreach="chart['header']['top']" t-as="cell">
+                    <div class="cy-tl-cell" t-att-style="cell['style']"><span t-esc="cell['label']"/></div>
+                </t>
+            </div>
+            <div class="cy-tl-tier">
+                <t t-foreach="chart['header']['bottom']" t-as="cell">
+                    <div class="cy-tl-cell" t-att-style="cell['style']"><span t-esc="cell['label']"/></div>
+                </t>
+            </div>
+            <span class="cy-tl-today-tag" t-att-style="chart['today']['style']">今天</span>
+        </div>
+    </template>
+
+    <!-- 一組裡的每一列：左邊名稱欄（名稱、狀態、日期）＋右邊軌道（橫條與圓點） -->
+    <template id="portal_timeline_rows" name="時程橫條：一組的列">
+        <t t-foreach="group['rows']" t-as="row">
+            <div class="cy-tl-row" t-att-data-row="row['id']">
+                <div class="cy-tl-label">
+                    <div class="cy-tl-name">
+                        <a t-if="row['url']" t-att-href="row['url']" class="cy-tl-name-text"><t t-esc="row['label']"/></a>
+                        <span t-else="" class="cy-tl-name-text"><t t-esc="row['label']"/></span>
+                        <span t-if="row['badge']" t-attf-class="cy-tl-badge cy-tl-badge-#{row['badge']['tone']}"><t t-esc="row['badge']['text']"/></span>
+                    </div>
+                    <div class="cy-tl-sub" t-if="row['sublabel']"><t t-esc="row['sublabel']"/></div>
+                </div>
+                <div t-attf-class="cy-tl-track #{'cy-tl-track-single' if row['tracks'] == 1 else ''}"
+                     t-attf-style="--wb-tl-n:#{row['tracks']}">
+                    <t t-foreach="row['bars']" t-as="bar">
+                        <!-- 細線（疊在粗橫條上的「實際進度做到哪」）不接點擊：它的數字寫在底下那條橫條的說明裡 -->
+                        <span t-if="bar['thin']" t-attf-class="cy-tl-bar cy-tl-thin cy-tl-k-#{bar['kind']}"
+                              t-attf-style="#{bar['style']};--wb-tl-i:#{bar['track']}" aria-hidden="true"/>
+                        <button t-else="" type="button" t-attf-class="cy-tl-bar cy-tl-k-#{bar['kind']}"
+                                t-attf-style="#{bar['style']};--wb-tl-i:#{bar['track']}"
+                                t-att-data-bar="bar['key']" t-att-data-tip="bar['tip'] or None"
+                                t-att-title="bar['title'] or None" t-att-aria-label="bar['title'] or row['label']"/>
+                    </t>
+                    <t t-foreach="row['markers']" t-as="mark">
+                        <button type="button" t-attf-class="cy-tl-marker cy-tl-k-#{mark['kind']}"
+                                t-attf-style="#{mark['style']};--wb-tl-i:#{mark['track']}"
+                                t-att-data-marker="mark['key']" t-att-data-tip="mark['tip'] or None"
+                                t-att-title="mark['title'] or None" t-att-aria-label="mark['title'] or row['label']"/>
+                    </t>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <!-- 整張圖。呼叫端要給：chart（layout_chart 的結果）、legend（[{kind, label, thin?}]）、
+         zoom_url（切換刻度的網址，結尾是「zoom=」，後面接 week／month／quarter）；
+         label_title（名稱欄的標題，沒給就不寫）。 -->
+    <template id="portal_timeline_chart" name="時程橫條（前台共用）">
+        <div class="cy-tl" t-att-data-focus="chart['focus']" t-att-data-today="chart['today']['left']"
+             t-att-data-zoom="chart['zoom']" t-attf-style="--wb-tl-axis-w:#{chart['width_px']}px">
+            <div class="cy-tl-tools">
+                <div class="cy-tl-zooms" role="group" aria-label="時間刻度">
+                    <t t-foreach="chart['zooms']" t-as="option">
+                        <a t-attf-href="#{zoom_url}#{option['key']}"
+                           t-attf-class="cy-tl-zoom #{'cy-tl-zoom-on' if option['key'] == chart['zoom'] else ''}"
+                           t-att-aria-current="'true' if option['key'] == chart['zoom'] else None"><t t-esc="option['label']"/></a>
+                    </t>
+                </div>
+                <!-- 要靠 JS 捲動：預設藏起來，portal_timeline.js 載入後才顯示 -->
+                <button type="button" class="cy-tl-zoom cy-tl-today-btn" data-cy-tl-today="1" hidden="hidden">今天</button>
+            </div>
+            <ul class="cy-tl-legend" aria-label="圖例">
+                <t t-foreach="legend" t-as="item">
+                    <li>
+                        <span t-attf-class="cy-tl-swatch cy-tl-k-#{item['kind']} #{'cy-tl-swatch-thin' if item.get('thin') else ''}"
+                              aria-hidden="true"/>
+                        <t t-esc="item['label']"/>
+                    </li>
+                </t>
+            </ul>
+            <div class="cy-tl-scroll" tabindex="0" role="group" aria-label="時程圖，可以左右捲動">
+                <div class="cy-tl-inner">
+                    <!-- 格線與今日線：鋪在時間軸那一側、所有列的後面 -->
+                    <div class="cy-tl-grid" aria-hidden="true">
+                        <t t-foreach="chart['gridlines']" t-as="line">
+                            <i t-attf-class="cy-tl-gridline #{'cy-tl-gridline-major' if line['major'] else ''}"
+                               t-att-style="line['style']"/>
+                        </t>
+                        <i class="cy-tl-today-line" t-att-style="chart['today']['style']"/>
+                    </div>
+                    <!-- 表頭：左邊是名稱欄的標題，右邊是兩層刻度 -->
+                    <div class="cy-tl-row cy-tl-head">
+                        <div class="cy-tl-label"><t t-esc="label_title or ''"/></div>
+                        <div class="cy-tl-time"><t t-call="construction_portal.portal_timeline_axis"/></div>
+                    </div>
+                    <t t-foreach="chart['groups']" t-as="group">
+                        <!-- 有名稱的組＝泳道：一列灰底的標題，可以收合（原生 details，不靠 JS） -->
+                        <details t-if="group.get('label')" class="cy-tl-lane" open="open" t-att-data-lane="group['key']">
+                            <summary class="cy-tl-row cy-tl-row-group">
+                                <div class="cy-tl-label">
+                                    <span class="cy-tl-lane-name"><t t-esc="group['label']"/></span>
+                                    <!-- 讀不到、出錯：寫原因，不當成沒有資料；文字照後台 -->
+                                    <span t-if="group.get('status') and group['status'] != 'ok'" class="cy-tl-lane-note cy-tl-lane-note-warn">
+                                        <i class="fa fa-lock" aria-hidden="true"/> <t t-esc="group.get('message') or '讀取失敗'"/>
+                                    </span>
+                                    <span t-elif="not group['rows']" class="cy-tl-lane-note"><t t-esc="group.get('empty') or '沒有資料'"/></span>
+                                    <span t-elif="group.get('more')" class="cy-tl-lane-note">列出 <t t-esc="len(group['rows'])"/> 筆，共 <t t-esc="group['total']"/> 筆</span>
+                                </div>
+                                <div class="cy-tl-time">
+                                    <t t-if="group['rows']">
+                                        <t t-call="construction_portal.portal_timeline_axis"/>
+                                    </t>
+                                </div>
+                            </summary>
+                            <t t-call="construction_portal.portal_timeline_rows"/>
+                        </details>
+                        <div t-else="" class="cy-tl-lane" t-att-data-lane="group['key']">
+                            <t t-call="construction_portal.portal_timeline_rows"/>
+                        </div>
+                    </t>
+                </div>
+            </div>
+            <!-- 點橫條或圓點後顯示的日期明細（portal_timeline.js 填內容） -->
+            <div class="cy-tl-tip" role="status" aria-live="polite" hidden="hidden">
+                <button type="button" class="cy-tl-tip-close" data-cy-tl-tip-close="1" aria-label="關閉說明">×</button>
+                <div class="cy-tl-tip-title"/>
+                <div class="cy-tl-tip-lines"/>
+            </div>
+        </div>
+    </template>
+
+    <!-- 手機工程時程頁（路由 controllers/portal_misc.py portal_construction_timeline） -->
+    <template id="portal_construction_timeline" name="工程時程（工程）">
+        <t t-call="web.frontend_layout">
+            <t t-set="no_header" t-value="True"/>
+            <t t-set="no_footer" t-value="True"/>
+            <div class="cy-v10-app">
+                <t t-call="construction_portal.portal_v10_header"/>
+                <div class="cy-breadcrumb">
+                    <a t-attf-href="/construction/#{project.id}" class="cy-breadcrumb-item">首頁</a>
+                    <span class="cy-breadcrumb-item active">工程時程</span>
+                </div>
+                <div class="cy-content">
+                    <h4 style="font-weight: 700; margin: 0 0 4px;">工程時程</h4>
+                    <div class="cy-dl-more">
+                        只能查看。左右滑動看前後的期間，點橫條或圓點看日期。今天是 <t t-esc="chart['today']['label']"/>。
+                    </div>
+                    <div t-if="load_failed" class="cy-empty" role="alert">
+                        <i class="fa fa-exclamation-triangle"/>
+                        <div class="cy-empty-text">時程讀取失敗，請稍後再試</div>
+                    </div>
+                    <div t-elif="not chart['groups']" class="cy-empty">
+                        <i class="fa fa-calendar-o"/>
+                        <div class="cy-empty-text">沒有可以顯示的時程</div>
+                    </div>
+                    <t t-else="">
+                        <t t-set="label_title" t-value="'項目'"/>
+                        <t t-call="construction_portal.portal_timeline_chart"/>
+                    </t>
+                </div>
+                <t t-call="construction_portal.portal_bottom_nav_v10"/>
+            </div>
+        </t>
+    </template>
+</odoo>

@@ -113,6 +113,7 @@ EXPECT_ROLE_MENUS = (
     'construction_progress.menu_progress_schedule',
     'construction_progress.menu_progress_schedule_line',
     'construction_progress.menu_progress_chart_dashboard',
+    'construction_progress.menu_progress_task_schedule',   # 甘特圖第三段（2026-12-01）：工項施工時程，唯讀
     'construction_general.menu_general_progress_report',
     'construction_office.menu_official_doc',                    # 公文（選裝；淞源 C10）
     'construction_office.menu_calendar_event',                  # 行事曆（選裝；淞源 C7）

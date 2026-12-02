@@ -33,6 +33,14 @@
                         <span class="o_stat_text">進度表</span>
                     </div>
                 </button>
+                <!-- 工項施工時程（甘特圖第三段，2026-12-01）。用 type="action"：開的是 client action，會帶這個工程的 active_id；
+                     不用 type="object"（自訂方法會被受限帳號的方法閘門擋，還要另外列進放行清單） -->
+                <button name="%(construction_progress.action_progress_task_schedule)d" type="action"
+                        class="oe_stat_button" icon="fa-tasks" invisible="not id">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">施工時程</span>
+                    </div>
+                </button>
             </xpath>
 
             <!-- Add schedule progress info before notebook -->

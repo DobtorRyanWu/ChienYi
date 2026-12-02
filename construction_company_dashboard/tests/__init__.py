@@ -70,3 +70,5 @@ from . import test_report_403_20261128
 from . import test_doc_version_20261128
 # 淞源 m1126-01（2026-11-30）：公司儀表板精簡——今日出工、估驗準時燈號、拿掉今日照片與檢驗待補兩欄
 from . import test_dashboard_20261130
+from . import test_dashboard_timeline   # 2026-12-01 工程時程頁（甘特圖第一段）：資源登記、讀的欄位、排序、總覽入口
+from . import test_portal_dashboard_timeline   # 2026-12-01 前台多工程時程頁（甘特圖第四段）：列＝卡片頁的工程、橫條、分頁
