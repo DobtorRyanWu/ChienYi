@@ -171,6 +171,27 @@ class TestCompletionPackageCategories(TransactionCase):
                 self.Wizard.create({'project_id': self.empty_project.id}).action_build()
         self.assertIn('沒有任何可以打包的資料', str(caught.exception))
 
+    def test_schedule_counts_as_data_once_a_work_item_has_planned_dates(self):
+        """預定進度表 2026-12-02 起自動帶工作項目與長條：有工項填了預定日期就不再是空白表單。
+
+        修前（一律 blank=True）：只勾「進度」、工程只有這張表時，就算填了預定日期也報「沒有任何可以打包的資料」。
+        """
+        Task = self.env['project.task']
+        if not hasattr(Task, 'set_planned_dates'):
+            self.skipTest('construction_progress 沒裝：沒有工項施工時程')
+        project = self.env['project.project'].create({
+            'name': '竣工打包預定進度', 'code': 'PKG-SCHED', 'project_type': 'general', 'state': 'construction',
+            'company_id': self.env.company.id, 'contract_start_date': DAY, 'contract_end_date': date(2026, 12, 31)})
+        task = Task.create({'name': 'PKG 假設工程', 'project_id': project.id, 'item_no': '1'})
+        # 還沒有預定日期：這張表只有表頭，不算有資料
+        with self.assertRaises(UserError) as caught:
+            self._build(only=['include_progress'], project=project)
+        self.assertIn('沒有任何可以打包的資料', str(caught.exception))
+        task.set_planned_dates('2026-10-13', '2026-10-20')
+        names = self._names(self._build(only=['include_progress'], project=project))
+        self.assertEqual([name for name in names if name.startswith(FOLDER_PROGRESS + '/')],
+                         ['%s/progress_schedule_%s.docx' % (FOLDER_PROGRESS, project.id)])
+
     def test_attachments_land_under_record_folders_with_content(self):
         wizard = self._build(only=['include_record_attachments'])
         archive = self._zip(wizard)

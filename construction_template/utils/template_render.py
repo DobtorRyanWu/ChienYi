@@ -274,7 +274,14 @@ def _render_placeholder(src, dst, mapping, record, template=None):
 
     zip_patch.patch(src, dst, updates, additions, removals=_drop_calc_chain(src, updates))
     with open(dst, 'rb') as fp:
-        return fp.read()
+        filled = fp.read()
+    # 對照表可選的收尾處理（同 docx 模式的 POSTPROCESS）：佔位符只能填文字，
+    # 做不出「把某幾格塗成長條」「項目比樣板多時往下加列」這種事（見 progress_schedule），
+    # 留一個 hook 讓對照表自己動產出的檔。沒宣告 POSTPROCESS 的對照表，輸出與沒有這段時相同。
+    post = getattr(mapping, 'POSTPROCESS', None)
+    if callable(post):
+        filled = post(filled, context)
+    return filled
 
 
 def _render_cells(src, dst, mapping, record, template):

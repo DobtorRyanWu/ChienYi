@@ -48,6 +48,7 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from odoo.addons.construction_supervision_base.utils.local_date import local_today
+from odoo.addons.construction_template.mappings import progress_schedule
 from odoo.addons.construction_template.utils import record_filter, template_render
 
 from .batch_download_wizard import (
@@ -178,7 +179,7 @@ class CompletionPackage:
         self._names = set()
 
     def add(self, folder, filename, content, source, blank=False):
-        """blank＝只有空白表頭的表單（契約附表、預定進度表）：不算「有資料可以打包」。"""
+        """blank＝只有空白表頭的表單（契約附表、還沒有預定日期的預定進度表）：不算「有資料可以打包」。"""
         filename = safe_name(filename)
         prefix = '%s/' % folder if folder else ''
         path, count = prefix + filename, 1
@@ -497,12 +498,14 @@ class CompletionPackageWizard(models.TransientModel):
 
     def _collect_progress(self, package):
         self._collect_record_forms(package, 'progress')
-        try:                                        # 預定進度表只帶表頭、不篩日期（與批次下載同）
+        try:                                        # 預定進度表整個工程一份、不篩日期（與批次下載同）
             content, filename = template_render.render(self._template('progress_schedule'), self.project_id)
+            # 有工項填了預定日期才印得出工作項目與長條；都沒填時只有表頭，照舊算空白表單
+            blank = not progress_schedule.has_plan(self.project_id)
         except Exception as exc:                    # noqa: BLE001
             package.skip('進度', FORM_LABEL_PROGRESS_SCHEDULE, self._reason(exc))
             return
-        package.add(FOLDER_PROGRESS, filename, content, FORM_LABEL_PROGRESS_SCHEDULE, blank=True)
+        package.add(FOLDER_PROGRESS, filename, content, FORM_LABEL_PROGRESS_SCHEDULE, blank=blank)
 
     def _collect_defect_records(self, package):
         model = 'reservation.defect.improvement' if self.project_id.project_type == PROJECT_TYPE_RESERVATION \

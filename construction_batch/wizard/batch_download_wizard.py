@@ -26,12 +26,12 @@ ESTIMATE_DOWNLOADABLE_STATES = ('approved', 'archived')
 
 # 「一個工程案件產一份彙總表」的類型。樣板本身就是全案總表，沒有逐筆的概念，
 # 所以工程案件必填，日期區間改由 context 傳進對照表去篩來源記錄。
-# progress_schedule 例外：它的樣板刻意只帶工程名稱與工期（工項留白供手填），
-# 沒有來源記錄也沒有日期概念——見 mappings/progress_schedule.py 的說明。
+# progress_schedule 例外：它印的是整個工程的預定進度表（第一層大項與預定長條，2026-12-02 起自動帶），
+# 沒有逐筆的來源記錄、也不依日期區間篩——見 mappings/progress_schedule.py 的說明。
 PROJECT_LEVEL_TYPES = ('defect', 'self_inspection', 'test', 'review', 'plan',
                        'progress_schedule', 'contract_form')
 # contract_form：契約附的空白表單，只帶表頭（工程名稱、契約編號、機關、廠商…），
-# 跟 progress_schedule 一樣沒有來源記錄可篩
+# 跟 progress_schedule 一樣沒有逐筆的來源記錄可篩
 NO_FILTER_TYPES = ('progress_schedule', 'contract_form')
 
 # 「一筆記錄產一個檔」的類型。多筆時打包成 zip。

@@ -78,7 +78,7 @@
                         class="btn-secondary"
                         icon="fa-file-excel-o"
                         context="{'template_type': 'progress_schedule'}"
-                        help="只帶入工程名稱與預定工期；工作項目與甘特圖無資料來源，需人工填寫"/>
+                        help="自動帶入工作項目（契約工項的第一層大項）、工作天數與預定期間的長條；預定日期在「進度管理 → 工項施工時程」填，還沒填的留白"/>
             </xpath>
         </field>
     </record>
