@@ -104,16 +104,57 @@ class SupervisionProject(models.Model):
                 project.change_order_ids.filtered(
                     lambda o: o.state in ('approved', 'applied')))
 
+    # 表單上「契約金額」「手動輸入」唯讀用（不存資料庫）。R4：有已套用變更單之後不能手改。
+    contract_amount_locked = fields.Boolean(
+        string='契約金額由變更單決定',
+        compute='_compute_contract_amount_locked',
+        help='已經有套用過的契約變更單：契約金額＝原始契約金額＋歷次變更的本次變更金額，'
+             '不能直接修改（要改請建立契約變更單）。')
+
+    @api.depends('change_order_ids.state')
+    def _compute_contract_amount_locked(self):
+        for project in self:
+            project.contract_amount_locked = project._has_applied_change_orders()
+
+    # === 契約金額（2026-12-02 規則 R1～R7，18.0.2.9.0）===
+    def _applied_change_orders(self):
+        """已套用的變更單，照變更單的先後（_sequence_key：第幾次變更、再看 id）排。
+
+        sudo：判斷契約金額能不能改、算契約金額不能因為看的人讀不到某張變更單就算錯。
+        """
+        self.ensure_one()
+        return self.sudo().change_order_ids.filtered(
+            lambda o: o.state == 'applied').sorted(lambda o: o._sequence_key())
+
+    def _has_applied_change_orders(self):
+        self.ensure_one()
+        return bool(self.sudo().change_order_ids.filtered(lambda o: o.state == 'applied'))
+
+    @api.depends('change_order_ids.state', 'change_order_ids.change_amount',
+                 'change_order_ids.change_no', 'original_contract_amount')
+    def _compute_contract_amount(self):
+        """R4：有已套用的變更單 → 契約金額＝原始契約金額＋歷次已套用變更單的本次變更金額。
+
+        工項合計不再拿來算（R7）；手動輸入的旗標也不再有作用。
+        還沒有套用過變更單的工程照 base（手動輸入優先、沒手填＝工項合計，R2）。
+        依賴 base 的 depends 會合併（Odoo 照 MRO 收集每一層的 @api.depends）。
+        """
+        locked = self.filtered(lambda p: p._has_applied_change_orders())
+        super(SupervisionProject, self - locked)._compute_contract_amount()
+        for project in locked:
+            project.contract_amount = (
+                (project.original_contract_amount or 0.0)
+                + sum(project._applied_change_orders().mapped('change_amount')))
+
     @api.depends('contract_amount', 'original_contract_amount',
                  'change_order_ids.state', 'change_order_ids.change_amount')
     def _compute_current_contract(self):
-        """現行契約金額 = 任務級 rollup（contract_amount = Σ 頂層工項 planned_amount）。
+        """現行契約金額＝契約金額；累計變更金額＝現行－原始（R6）。
 
-        以 task rollup 為單一真實來源，不再用「original + Σ 已核定變更額」的鏈式累積
-        （該鏈會逐次累積誤差）。累計變更金額改以「現行 - 原始」呈現。
+        18.0.2.9.0 起有已套用變更單的工程，契約金額本身就是「原始＋歷次本次變更金額」，
+        所以「現行－原始」剛好＝歷次已套用的本次變更金額合計。
         """
         for project in self:
-            # 現行契約金額 = 任務級 rollup（套用變更後 task 已反映，含稅什費比率重算）
             project.current_contract_amount = project.contract_amount
 
             # 累計變更金額 = 現行 - 原始
@@ -130,12 +171,9 @@ class SupervisionProject(models.Model):
             else:
                 project.change_rate = 0.0
 
-    # === Onchange ===
-    @api.onchange('contract_amount')
-    def _onchange_contract_amount(self):
-        """契約金額變更時，如果沒有原始金額則同步設定"""
-        if self.contract_amount and not self.original_contract_amount:
-            self.original_contract_amount = self.contract_amount
+    # 18.0.2.9.0：拿掉 _onchange_contract_amount（「原始契約金額空的才帶契約金額」）與
+    # action_set_original_values（「首次使用時設定原始契約值」，沒有畫面在用）——
+    # 原始契約金額改由 base 跟著契約金額同步、套用第一張變更單時固定（R3）。
 
     # === 動作方法 ===
     def action_view_change_orders(self):
@@ -167,9 +205,3 @@ class SupervisionProject(models.Model):
                 # 不再以 context 預設快照。
             },
         }
-
-    def action_set_original_values(self):
-        """設定原始契約值 (首次使用時)"""
-        for project in self:
-            if not project.original_contract_amount and project.contract_amount:
-                project.original_contract_amount = project.contract_amount

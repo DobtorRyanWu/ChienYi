@@ -45,7 +45,8 @@ class TestNtpcContractForms(TransactionCase):
             'contract_no': 'NTPC-115-0806', 'location': '新北市八里區',
             'authority_name': '新北市政府高灘地工程管理處', 'authority_contact_name': '王承辦',
             'management_company_name': '測試監造顧問', 'contractor_company_name': '測試營造',
-            'original_contract_amount': 48785000.0,
+            # 2026-12-02 契約金額規則 R3：原始契約金額不另外填（沒套用過變更單時＝契約金額），改填契約金額
+            'contract_amount': 48785000.0,
             'contract_start_date': date(2026, 11, 1), 'contract_end_date': date(2027, 8, 27),
         })
 

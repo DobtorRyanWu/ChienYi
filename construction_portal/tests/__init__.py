@@ -42,3 +42,4 @@ from . import test_daily_log_day_tests_20261130  # 11-30：日誌頁列出當天
 from . import test_portal_review_page_20261201
 from . import test_project_timeline  # 單一工程的時程彙整：工期、缺失、通報單、行事曆等泳道（甘特圖第二段，2026-12-01）
 from . import test_portal_timeline_page_20261201  # 手機工程時程頁：版面換算、路由權限、樣式守則（甘特圖第四段，2026-12-01）
+from . import test_contract_amount_locked_20261202  # 有已套用變更單後前台不能改契約金額（2026-12-02，2.47.0）

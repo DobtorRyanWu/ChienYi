@@ -111,6 +111,12 @@
                             請改把它勾成「不計入契約金額」，或直接刪掉那一列。
                         </p>
                     </div>
+                    <!-- 預約式（18.0.2.9.0）：新增頂層項次不影響契約金額，只說明、不用確認 -->
+                    <div class="alert alert-info mt-2" role="alert"
+                         invisible="has_top_level_add or not top_level_add_info">
+                        <strong>本次變更會新增「頂層項次」</strong><br/>
+                        <field name="top_level_add_info" widget="text" readonly="1" nolabel="1"/>
+                    </div>
 
                     <notebook>
                     <page string="工項列表" name="items">

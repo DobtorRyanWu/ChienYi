@@ -1294,6 +1294,11 @@
                             <i class="fa fa-exclamation-triangle"/> 儲存失敗，請檢查欄位內容
                         </div>
                     </t>
+                    <t t-if="error == 'contract_amount_locked'">
+                        <div style="margin-bottom: 14px; padding: 10px 14px; background: rgba(239,68,68,0.12); color: var(--wb-red); border-radius: 8px; font-size: 0.9rem; font-weight: 600;">
+                            <i class="fa fa-exclamation-triangle"/> 這個工程已經有套用過的契約變更單，契約金額不能直接修改（這次沒有存檔）。要改契約金額，請建立契約變更單。
+                        </div>
+                    </t>
 
                     <div style="text-align: center; margin-bottom: 16px;">
                         <div style="font-size: 1.4rem; font-weight: 900; color: var(--wb-amber);">編輯工程資訊</div>
@@ -1391,8 +1396,12 @@
                                 <label class="form-label" style="font-weight: 600;">契約金額</label>
                                 <input type="number" step="0.01" name="contract_amount"
                                        class="form-control"
+                                       t-att-readonly="'readonly' if contract_amount_locked else None"
                                        t-att-value="project.contract_amount or ''"/>
-                                <t t-if="project.contract_amount_manual">
+                                <t t-if="contract_amount_locked">
+                                    <small style="color: var(--wb-t3);">已有套用過的契約變更單：契約金額＝原始契約金額＋歷次變更的本次變更金額，不能直接修改（要改請建立契約變更單）</small>
+                                </t>
+                                <t t-elif="project.contract_amount_manual">
                                     <small style="color: var(--wb-t3);">目前是手動輸入的金額，不會跟著契約工項合計變動</small>
                                 </t>
                                 <t t-elif="project.task_count">

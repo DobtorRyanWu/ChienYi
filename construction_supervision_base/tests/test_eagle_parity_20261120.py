@@ -193,11 +193,14 @@ class TestEagleParityContractAmountManual(TransactionCase):
         self.assertEqual(self.project.original_contract_amount, MANUAL_AMOUNT)
 
     def test_start_keeps_original_when_amount_not_manual(self):
-        """守門：沒有手改的工程，開工時已經有的原始契約金額照舊不動。"""
+        """2026-12-02 契約金額規則 R3 改（6.15.0）：原始契約金額不另外填，還沒套用過契約變更單時
+        一律＝契約金額 —— 匯入時直接寫進來的原始金額會改回契約金額；開工也不動它。
+        （原本守的是「匯入帶進來的原始金額開工後照舊不動」。）"""
         self.env.flush_all()
-        self.project.original_contract_amount = TASK_SUM * 3     # 例如匯入時就帶進來的原始金額
+        self.project.original_contract_amount = TASK_SUM * 3     # 例如舊版匯入工具直接寫進來的原始金額
+        self.assertEqual(self.project.original_contract_amount, TASK_SUM)
         self.project.action_approve()
-        self.assertEqual(self.project.original_contract_amount, TASK_SUM * 3)
+        self.assertEqual(self.project.original_contract_amount, TASK_SUM)
 
     def test_started_project_without_tasks_accepts_amount(self):
         """已開工、沒有工項：也能手填契約金額；之後有了工項，照舊改由工項合計帶入。"""

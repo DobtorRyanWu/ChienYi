@@ -924,6 +924,8 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
             'all_users': all_users,
             'error': kw.get('error'),
             'locked_after_start': project.state != 'draft',
+            # R4（2026-12-02，2.47.0）：有已套用的契約變更單之後契約金額不能直接改，那一格唯讀
+            'contract_amount_locked': project.sudo()._has_applied_change_orders(),
         }
         return request.render(
             'construction_portal.portal_construction_project_edit', values
@@ -1135,8 +1137,10 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
         if _in('contract_no'):
             vals['contract_no'] = _s('contract_no')
 
-        # 契約金額：有沒有工項、開工了沒都可以手改（2026-11-20 回復原版，清單 PJ-10）。
+        # 契約金額：還沒有套用過契約變更單時，有沒有工項、開工了沒都可以手改（清單 PJ-10）。
         # 表單每次存檔都會把這一格原樣送回來，數字沒變就不寫——寫了會被當成手動輸入。
+        # R4（2026-12-02，2.47.0）：有已套用的契約變更單之後不能改 → 整筆不存、退回並說明
+        # （後台 write() 也會擋；這裡先擋才能給看得懂的訊息，而不是「儲存失敗」）。
         if _in('contract_amount'):
             amount_raw = _s('contract_amount')
             if amount_raw:
@@ -1146,6 +1150,10 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
                     amount = None
                 if amount is not None and project._contract_amount_differs(
                         amount, project.contract_amount):
+                    if project.sudo()._has_applied_change_orders():
+                        return request.redirect(
+                            f'/construction/{project_id}/edit?error=contract_amount_locked'
+                        )
                     vals['contract_amount'] = amount
 
         if _in('contract_start_date'):

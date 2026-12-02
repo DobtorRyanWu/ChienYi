@@ -9,6 +9,17 @@ from datetime import timedelta, datetime
 CONTRACT_DATES_SYSTEM_WRITE = 'contract_dates_system_write'
 CONTRACT_DATE_FIELDS = ('contract_start_date', 'contract_end_date')
 
+# 契約金額規則（2026-12-02 使用者定案 R1～R7，18.0.6.15.0）：
+# ・還沒有套用過契約變更單：契約金額手動填寫優先、沒手填＝契約工項合計；原始契約金額一律＝契約金額。
+# ・套用第一張變更單時，原始契約金額記下套用前那一刻的契約金額，之後固定。
+# ・有已套用的變更單之後：契約金額＝原始契約金額＋歷次已套用變更單的本次變更金額
+#   （construction_contract_change 覆寫 compute），契約金額不能再手改（要改走變更單）。
+# 系統路徑（套用變更單記原始契約金額、migration、逐案資料修正）帶這個 context 放行；畫面與前台都不會帶。
+CONTRACT_AMOUNT_SYSTEM_WRITE = 'contract_amount_system_write'
+CONTRACT_AMOUNT_LOCKED_MSG = (
+    '這個工程已經有套用過的契約變更單，契約金額＝原始契約金額＋歷次變更的本次變更金額，'
+    '不能直接修改。要改契約金額，請建立契約變更單。')
+
 
 class SupervisionProject(models.Model):
     """
@@ -128,9 +139,12 @@ class SupervisionProject(models.Model):
         inverse='_inverse_contract_amount',
         store=True,
         tracking=True,
-        help='由契約工項合計自動帶入，也可以手動輸入。\n'
+        help='還沒有套用過契約變更單：由契約工項合計自動帶入，也可以手動輸入'
+             '（一開始請填訂約總價）。\n'
              '手動輸入的金額和工項合計不一樣時，系統會記成「手動輸入」，之後不再跟著工項變動；\n'
-             '取消勾選「契約金額手動輸入」就改回工項合計。')
+             '取消勾選「契約金額手動輸入」就改回工項合計。\n'
+             '套用過契約變更單之後：契約金額＝原始契約金額＋歷次變更的本次變更金額，'
+             '不能再直接修改（要改請建立契約變更單）。')
 
     # 2026-11-20 回復原版（1118 會議，清單 PJ-10）：舊系統的發包金額是獨立欄位、隨時可改。
     # 新系統的契約金額由工項加總，原本「有工項就不能手改、開工後不能手填」；改成可以手改，
@@ -139,35 +153,36 @@ class SupervisionProject(models.Model):
         string='契約金額手動輸入',
         tracking=True,
         copy=False,
-        help='勾選時，契約金額以手動輸入的為準，不跟著契約工項合計變動'
-             '（套用契約變更單也不會自動改，要自己改）。\n'
-             '取消勾選，契約金額改回「契約工項合計＋契約金額調整」。')
+        help='勾選時，契約金額以手動輸入的為準，不跟著契約工項合計變動。\n'
+             '取消勾選，契約金額改回契約工項合計。\n'
+             '套用過契約變更單之後這個勾選不再有作用（契約金額改由變更單決定），也不能再改。')
 
     currency_id = fields.Many2one(
         'res.currency', string='幣別',
         default=lambda self: self.env.company.currency_id)
 
-    # 原始契約金額：開工時凍結，作為契約變更計算基準。
-    # 定義於 base（消費者所在地：_compute_contract_amount / action_approve 會讀寫），
-    # 與 original_contract_end_date / original_duration 並列；contract_change 僅延伸使用。
+    # 原始契約金額（R3，18.0.6.15.0）：不另外填。
+    # 還沒有套用過契約變更單時一律＝契約金額（compute／inverse／onchange 都同步，寫入也會改回來）；
+    # 套用第一張變更單時由 contract.change.order.action_apply 記下套用前那一刻的契約金額，之後固定。
+    # 照舊是一般欄位（不是計算欄位）：「套用第一張時固定」要存一個值，改成計算欄位重算時會被蓋掉。
+    # 定義於 base，與 original_contract_end_date / original_duration 並列；contract_change 寫入固定值。
     original_contract_amount = fields.Monetary(
         string='原始契約金額',
         currency_field='currency_id',
         tracking=True,
-        help='初始契約金額 (不含變更)')
+        help='還沒有套用過契約變更單時＝契約金額；套用第一張契約變更單時，'
+             '記下套用前的契約金額，之後固定（累計變更金額、50% 管制的分母）。')
 
-    # 契約金額調整：不經工項的契約金額增減累計。
-    # 由契約變更單套用時（contract.change.order.action_apply）累加 lump_adjust_amount。
-    # 存在理由：預約式工程的契約金額是「上限金額」，工項只是一張議價單價表，
-    # 兩者本來就不相等（實例：P11001 工項合計 5,720,000 / 契約上限 8,500,000）。
-    # 變更設計詳細表上「壹 發包工程費」那一列的追加/追減就落在這個欄位。
-    # 定義於 base（消費者所在地：_compute_contract_amount 會讀），contract_change 僅寫入。
+    # 歷次發包工程費調整合計（S5，18.0.6.15.0 起不再進任何算式）。
+    # 由契約變更單套用時（contract.change.order.action_apply）累加 lump_adjust_amount，只供查看；
+    # 有已套用變更單之後的契約金額由 construction_contract_change 照「原始＋歷次本次變更金額」算。
     contract_amount_adjustment = fields.Monetary(
-        string='契約金額調整',
+        string='歷次發包工程費調整合計',
         currency_field='currency_id',
         readonly=True,
         tracking=True,
-        help='不經工項的契約金額增減累計（發包工程費調整）。\n'
+        help='歷次已套用契約變更單「發包工程費調整金額」的合計，只供查看。\n'
+             '契約金額不再用它算（有已套用變更單之後＝原始契約金額＋歷次本次變更金額）。\n'
              '由契約變更單套用時自動累加，請勿手動修改。')
 
     contract_start_date = fields.Date(string='契約開工日', tracking=True)
@@ -263,19 +278,39 @@ class SupervisionProject(models.Model):
             and not t.exclude_from_contract_amount)
 
     def _contract_amount_from_tasks(self):
-        """照工項算出來的契約金額：頂層工項合計＋不經工項的契約金額調整。
+        """照工項算出來的契約金額：頂層工項合計（還沒有套用過契約變更單時用）。
 
-        沒有可加總的工項、也沒有調整額時回傳 None（沒有東西可算，契約金額只能是手填的）。
+        沒有可加總的工項時回傳 None（沒有東西可算，契約金額只能是手填的）。
+        18.0.6.15.0 起不再加「發包工程費調整」（S5）：調整只在套用變更單時才會累加，
+        而有已套用變更單之後的契約金額改由 construction_contract_change 照
+        「原始契約金額＋歷次本次變更金額」算，這裡用不到它。
         """
         self.ensure_one()
         top_tasks = self._contract_top_tasks()
-        adjustment = self.contract_amount_adjustment or 0.0
         if top_tasks:
-            return sum(t.planned_amount for t in top_tasks) + adjustment
-        if adjustment:
-            # 無工項但有調整額：契約金額即為調整額（純上限金額維護的專案）
-            return adjustment
+            return sum(t.planned_amount for t in top_tasks)
         return None
+
+    def _has_applied_change_orders(self):
+        """這個工程有沒有已套用的契約變更單（R4：有的話契約金額由變更單決定、不能手改）。
+
+        base 不認得變更單，一律回 False；construction_contract_change 覆寫。
+        """
+        self.ensure_one()
+        return False
+
+    def _sync_original_contract_amount(self):
+        """R3：還沒有套用過契約變更單時，原始契約金額一律＝契約金額。
+
+        有已套用變更單的工程不動（原始契約金額在套用第一張時固定）。
+        只在數字真的不同時才寫（避免每次重算都留一筆修改紀錄、也避免寫入時又觸發一次重算）。
+        """
+        for project in self:
+            if project._has_applied_change_orders():
+                continue
+            target = project.contract_amount or 0.0
+            if project._contract_amount_differs(project.original_contract_amount, target):
+                project.with_context(**{CONTRACT_AMOUNT_SYSTEM_WRITE: True}).original_contract_amount = target
 
     def _contract_amount_differs(self, amount, other):
         """兩個金額在幣別的最小單位下是否不同。"""
@@ -284,48 +319,48 @@ class SupervisionProject(models.Model):
         return currency.compare_amounts(amount or 0.0, other or 0.0) != 0
 
     @api.depends('task_ids.planned_amount', 'task_ids.active', 'task_ids.parent_id',
-                 'task_ids.exclude_from_contract_amount',
-                 'contract_amount_adjustment', 'contract_amount_manual')
+                 'task_ids.exclude_from_contract_amount', 'contract_amount_manual')
     def _compute_contract_amount(self):
-        """從工項計算契約金額 + 不經工項的契約金額調整。
+        """還沒有套用過契約變更單時的契約金額：手動輸入優先，沒手填＝頂層工項合計（R2）。
 
         只加總頂層工項（parent_id=False）；頂層工項的 planned_amount 已遞迴包含所有子孫，
         若加總所有層級的 task 則會重複計算彙總項。
+        exclude_from_contract_amount（預備單價項目）：數量單價照留、可被通報單與估驗
+        選用，但不計入契約金額（預約式議價新增的單價項目不該推高契約總額）。
 
-        兩個排除/加項：
-        ・exclude_from_contract_amount（預備單價項目）：數量單價照留、可被通報單與估驗
-          選用，但不計入契約金額（預約式議價新增的單價項目不該推高契約總額）。
-        ・contract_amount_adjustment：契約變更單「發包工程費調整金額」的累計，
-          用於「工項完全不動、只追加契約金額」的變更（見變更設計詳細表的追加/追減欄）。
-
-        兩種情況保留現值、不做任何事：
+        兩種情況保留現值：
         ・contract_amount_manual（手動輸入）：使用者填的金額為準，工項再怎麼變都不覆蓋。
-        ・無工項也無調整：沒有東西可算，保留手填的值。
+        ・沒有工項：沒有東西可算，保留手填的值。
+        算完之後原始契約金額跟著同步（R3）。
+
+        有已套用變更單的工程由 construction_contract_change 覆寫：
+        ＝原始契約金額＋歷次已套用變更單的本次變更金額（R4），不走這裡。
         """
         for project in self:
-            if project.contract_amount_manual:
-                continue
-            amount = project._contract_amount_from_tasks()
-            if amount is None:
-                continue
-            project.contract_amount = amount
-            # 首次由工項算出金額時，如果沒有原始金額則設定
-            if project._contract_top_tasks() and not project.original_contract_amount:
-                project.original_contract_amount = amount
+            if not project.contract_amount_manual:
+                amount = project._contract_amount_from_tasks()
+                if amount is not None:
+                    project.contract_amount = amount
+            project._sync_original_contract_amount()
 
     def _inverse_contract_amount(self):
-        """手動輸入契約金額：任何狀態、有沒有工項都可以改（2026-11-20 回復原版，清單 PJ-10）。
+        """手動輸入契約金額：還沒有套用過契約變更單時，任何狀態、有沒有工項都可以改（清單 PJ-10）。
 
         填的金額和工項算出來的不一樣 → 記成手動輸入，compute 之後不再覆蓋；
         填的剛好等於工項合計 → 不算手動（前台存檔會把沒改的金額原樣送回來，不能因此被記成手動）。
-        沒有工項也沒有調整額時不記旗標：之後匯入工項，照舊改由工項合計帶入。
+        沒有工項時不記旗標：之後匯入工項，照舊改由工項合計帶入。
+        原始契約金額跟著同步（R3）。
+        有已套用變更單之後不能改（write() 先擋，R4）；原樣送回來的值放行，這裡不碰旗標
+        （契約金額由變更單決定，手動輸入的旗標已經沒有作用）。
         """
         for project in self:
-            amount = project._contract_amount_from_tasks()
-            if amount is None:
+            if project._has_applied_change_orders():
                 continue
-            project.contract_amount_manual = project._contract_amount_differs(
-                project.contract_amount, amount)
+            amount = project._contract_amount_from_tasks()
+            if amount is not None:
+                project.contract_amount_manual = project._contract_amount_differs(
+                    project.contract_amount, amount)
+            project._sync_original_contract_amount()
 
     @api.onchange('contract_amount')
     def _onchange_contract_amount_manual_flag(self):
@@ -335,16 +370,43 @@ class SupervisionProject(models.Model):
             if amount is not None:
                 project.contract_amount_manual = project._contract_amount_differs(
                     project.contract_amount, amount)
+            if not project._has_applied_change_orders():
+                project.original_contract_amount = project.contract_amount or 0.0
 
     @api.onchange('contract_amount_manual')
     def _onchange_contract_amount_manual_off(self):
-        """取消勾選「手動輸入」：表單上的金額立刻改回工項合計。"""
+        """取消勾選「手動輸入」：表單上的金額立刻改回工項合計（原始契約金額跟著）。"""
         for project in self:
             if project.contract_amount_manual:
                 continue
             amount = project._contract_amount_from_tasks()
             if amount is not None:
                 project.contract_amount = amount
+            if not project._has_applied_change_orders():
+                project.original_contract_amount = project.contract_amount or 0.0
+
+    def _check_contract_amount_editable(self, vals):
+        """R4：有已套用的契約變更單之後，契約金額與「手動輸入」都不能直接改（寫入端才是權威）。
+
+        只擋「真的會變」的寫入：表單、前台存檔把沒改的值原樣送回來不算。
+        系統路徑帶 CONTRACT_AMOUNT_SYSTEM_WRITE 放行。
+        """
+        if self.env.context.get(CONTRACT_AMOUNT_SYSTEM_WRITE):
+            return
+        if 'contract_amount' not in vals and 'contract_amount_manual' not in vals:
+            return
+        for project in self:
+            if not project._has_applied_change_orders():
+                continue
+            changed = False
+            if 'contract_amount' in vals and project._contract_amount_differs(
+                    vals.get('contract_amount') or 0.0, project.contract_amount):
+                changed = True
+            if ('contract_amount_manual' in vals
+                    and bool(vals.get('contract_amount_manual')) != bool(project.contract_amount_manual)):
+                changed = True
+            if changed:
+                raise UserError('%s\n（工程：%s）' % (CONTRACT_AMOUNT_LOCKED_MSG, project.display_name))
 
     # === 實際日期 ===
     actual_start_date = fields.Date(string='實際開工日', tracking=True)
@@ -753,7 +815,14 @@ class SupervisionProject(models.Model):
     def write(self, vals):
         if any(k in vals for k in CONTRACT_DATE_FIELDS):
             self._check_contract_dates_editable(vals)
-        return super().write(vals)
+        self._check_contract_amount_editable(vals)
+        result = super().write(vals)
+        # R3：原始契約金額不另外填。還沒有套用過變更單的工程，有人直接寫了原始契約金額
+        # （舊版匯入工具、別的程式）→ 改回＝契約金額。系統路徑（記下套用前金額、migration）不改。
+        if ('original_contract_amount' in vals
+                and not self.env.context.get(CONTRACT_AMOUNT_SYSTEM_WRITE)):
+            self._sync_original_contract_amount()
+        return result
 
     # === 狀態動作 ===
     def action_approve(self):
@@ -768,11 +837,9 @@ class SupervisionProject(models.Model):
                     [('project_id', '=', project.id)], limit=1):
                 raise ValidationError('這個工程還沒有任何契約工項，請先匯入或建立契約工項再開始施工')
 
-            # 凍結原始契約金額、完工日、工期
-            # 契約金額是手動輸入的：原始契約金額記手動輸入的金額。先前由工項合計自動記下的值不算數，
-            # 留著的話一開工「累計變更金額（現行 − 原始）」就多出一筆手改的差額（清單 PJ-10）。
-            if project.contract_amount_manual or not project.original_contract_amount:
-                project.original_contract_amount = project.contract_amount or 0.0
+            # 凍結原始完工日、工期。
+            # 原始契約金額不在開工時凍結（18.0.6.15.0，R3）：還沒有套用過變更單時它一律＝契約金額，
+            # 到套用第一張契約變更單時才固定（contract.change.order.action_apply）。
             if not project.original_contract_end_date and project.contract_end_date:
                 project.original_contract_end_date = project.contract_end_date
             if not project.original_duration and project.contract_duration:

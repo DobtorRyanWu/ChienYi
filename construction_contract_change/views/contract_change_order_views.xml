@@ -636,11 +636,21 @@
                 <field name="change_order_count" invisible="1"/>
                 <!-- group 的 invisible 會用到它，比照 change_order_count 宣告在外層 -->
                 <field name="change_limit_exempt" invisible="1"/>
+                <field name="contract_amount_locked" invisible="1"/>
+            </xpath>
+            <!-- R4（18.0.2.9.0）：有已套用的契約變更單之後，契約金額＝原始＋歷次本次變更金額，
+                 不能直接改（write() 也擋，這裡只是畫面）。 -->
+            <xpath expr="//field[@name='contract_amount']" position="attributes">
+                <attribute name="readonly">contract_amount_locked</attribute>
+            </xpath>
+            <xpath expr="//field[@name='contract_amount_manual']" position="attributes">
+                <attribute name="readonly">contract_amount_locked</attribute>
             </xpath>
             <xpath expr="//notebook" position="before">
                 <group string="契約變更資訊" invisible="change_order_count == 0">
                     <group string="原始契約" name="change_info">
-                        <field name="original_contract_amount"/>
+                        <!-- R3：原始契約金額不另外填（沒套用過變更單時＝契約金額，套用第一張時固定） -->
+                        <field name="original_contract_amount" readonly="1"/>
                         <field name="approved_change_count"/>
                     </group>
                     <group string="累計變更">

@@ -735,23 +735,33 @@ class ContractChangeWizard(models.TransientModel):
     @api.depends('wizard_line_ids.parent_kind', 'wizard_line_ids.change_type',
                  'wizard_line_ids.new_amount',
                  'wizard_line_ids.exclude_from_contract_amount',
-                 'project_id')
+                 'project_id', 'project_id.project_type')
     def _compute_top_level_add_info(self):
         for wiz in self:
             lines = wiz.wizard_line_ids.filtered(
                 lambda l: l.change_type == 'add'
                 and l.parent_kind == 'top_level'
                 and not l.exclude_from_contract_amount)
-            wiz.has_top_level_add = bool(lines)
             if not lines:
+                wiz.has_top_level_add = False
                 wiz.top_level_add_info = False
                 continue
-            before = wiz.project_id.contract_amount or 0.0
-            delta = sum(l.new_amount or 0.0 for l in lines)
             rows = '\n'.join(
                 '・%s %s：%s'
                 % (l.item_no or '', l.item_name or '', '{:,.2f}'.format(l.new_amount or 0.0))
                 for l in lines)
+            if wiz.project_id.project_type == 'reservation':
+                # R5（18.0.2.9.0）：預約式的本次變更金額只算「發包工程費調整金額」，
+                # 新增的工項不影響契約金額 → 不用確認，只說明。
+                wiz.has_top_level_add = False
+                wiz.top_level_add_info = (
+                    '{rows}\n\n預約式工項不影響契約金額：上列頂層項次照樣新增，'
+                    '但契約金額只隨「發包工程費調整金額」變動。'.format(rows=rows))
+                continue
+            wiz.has_top_level_add = True
+            # 一般式：還沒套用的變更單，變更前＝工程現在的契約金額（R4、S4）
+            before = wiz.project_id.contract_amount or 0.0
+            delta = sum(l.new_amount or 0.0 for l in lines)
             # 泛泛地問「確定嗎」沒有意義，把後果寫成數字才有。
             # ⚠️ `%` 格式化不支援 `%+,.2f`（千分位是 str.format 的語法），
             # 全部走 str.format 才不會在 compute 裡炸掉。
@@ -948,11 +958,7 @@ class ContractChangeWizard(models.TransientModel):
             'lump_adjust_amount': self.lump_adjust_amount,
             'lump_adjust_reason': self.lump_adjust_reason or False,
         }
-
-        if not self.change_order_id.original_contract_amount:
-            vals['original_contract_amount'] = (
-                self.project_id.current_contract_amount or
-                self.project_id.contract_amount or 0.0)
+        # 18.0.2.9.0：拿掉寫變更單 original_contract_amount 的那一段（那是計算欄位、寫不進去）。
         self.change_order_id.write(vals)
 
         # 2. 刪除原有的所有變更明細

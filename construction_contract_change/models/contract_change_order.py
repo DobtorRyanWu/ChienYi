@@ -6,6 +6,10 @@ from odoo import models, fields, api, Command
 from odoo.exceptions import UserError, ValidationError
 from datetime import timedelta
 
+from odoo.addons.construction_supervision_base.models.supervision_project import (
+    CONTRACT_AMOUNT_SYSTEM_WRITE,
+)
+
 
 class ContractChangeOrder(models.Model):
     """
@@ -109,36 +113,41 @@ class ContractChangeOrder(models.Model):
         default=fields.Date.context_today,
         tracking=True)
 
-    # === 原始契約資訊（= 頂層彙總項變更前金額加總，非快照）===
+    # === 變更前契約金額（S4，18.0.2.9.0）===
     original_contract_amount = fields.Monetary(
         string='變更前契約金額',
         currency_field='currency_id',
         compute='_compute_amount_totals',
         store=True,
-        help='執行變更前的契約金額（= 各頂層彙總項變更前金額加總）')
+        help='套用前的契約金額。\n'
+             '已套用的單＝工程原始契約金額＋排在它前面、已套用的變更單的本次變更金額合計；\n'
+             '還沒套用的單＝工程現在的契約金額。')
 
-    # === 本次變更金額 ===
+    # === 本次變更金額（S3，18.0.2.9.0：只看這一張）===
     change_amount = fields.Monetary(
         string='本次變更金額',
         currency_field='currency_id',
-        compute='_compute_amount_totals',
+        compute='_compute_change_amount',
         store=True,
-        help='本次變更增減金額 (正:增加, 負:減少) = 變更後 - 變更前')
+        help='本次變更增減金額（正：增加，負：減少）。\n'
+             '一般式＝頂層彙總明細（計入契約金額）的新金額－原金額（已含發包工程費調整）；'
+             '沒有頂層明細時＝發包工程費調整金額。\n'
+             '預約式＝發包工程費調整金額（工項照樣可以新增、改單價，但不算進契約金額）。')
 
     change_amount_rate = fields.Float(
         string='變更比率 (%)',
         compute='_compute_amount_totals',
         store=True,
         digits=(16, 4),
-        help='變更金額佔原契約金額的百分比（小數，如 0.2567 = 25.67%）')
+        help='本次變更金額 ÷ 變更前契約金額（小數，如 0.2567 = 25.67%）')
 
-    # === 變更後金額 ===
+    # === 變更後契約金額 ===
     new_contract_amount = fields.Monetary(
         string='變更後契約金額',
         currency_field='currency_id',
         compute='_compute_amount_totals',
         store=True,
-        help='變更後的契約總金額（= 各頂層彙總項變更後金額加總）')
+        help='變更前契約金額＋本次變更金額')
 
     # === 發包工程費調整（不經工項的契約金額增減）===
     # 對應變更設計詳細表上「壹 發包工程費」那一列的追加/追減欄。
@@ -265,92 +274,75 @@ class ContractChangeOrder(models.Model):
         for order in self:
             order.line_count = len(order.line_ids)
 
+    # === 金額（2026-12-02 規則 R4～R6，18.0.2.9.0）===
+    # 本次變更金額只看這一張單（不讀工程的金額）；變更前／變更後由工程的原始契約金額接起來。
+    # 分成兩個 compute：工程契約金額依賴本次變更金額，還沒套用的單的變更前又依賴工程契約金額，
+    # 兩者放在同一個 compute 會變成互相依賴。
     @api.depends('line_ids.original_amount', 'line_ids.new_amount',
-                 'line_ids.item_level', 'lump_adjust_amount', 'state',
-                 'line_ids.exclude_from_contract_amount',
+                 'line_ids.item_level', 'line_ids.exclude_from_contract_amount',
+                 'lump_adjust_amount', 'project_id.project_type')
+    def _compute_change_amount(self):
+        for order in self:
+            order.change_amount = order._own_change_amount()
+
+    def _own_change_amount(self):
+        """S3／R5：這一張單的本次變更金額。
+
+        ・預約式：只算「發包工程費調整金額」（上限提高／降低）；工項照樣可以新增、改單價，不算進來。
+        ・一般式：頂層彙總明細（計入契約金額）的新金額－原金額
+          （本次發包工程費調整已由 _apply_lump_to_top_line 疊在「壹 發包工程費」那一列的新金額裡）；
+          沒有頂層明細（只填調整金額、或還沒套用、只有葉項的單）＝發包工程費調整金額。
+          跟 2.8.0 以前算出來的本次變更金額相同。
+        """
+        self.ensure_one()
+        lump = self.lump_adjust_amount or 0.0
+        if self.project_id.project_type == 'reservation':
+            return lump
+        top = self.line_ids.filtered(
+            lambda l: l.item_level == 0 and not l.exclude_from_contract_amount)
+        if top:
+            return sum(top.mapped('new_amount')) - sum(top.mapped('original_amount'))
+        return lump
+
+    @api.depends('change_amount', 'state',
                  'project_id.contract_amount',
-                 'project_id.contract_amount_adjustment',
-                 # 2.5.0：已套用的單要看「排在前面、已套用」的那幾張的調整金額
+                 'project_id.original_contract_amount',
                  'project_id.change_order_ids.state',
-                 'project_id.change_order_ids.lump_adjust_amount',
+                 'project_id.change_order_ids.change_amount',
                  'project_id.change_order_ids.change_no')
     def _compute_amount_totals(self):
-        """契約金額一律以「頂層彙總項（item_level == 0）加總」為單一真實來源。
+        """S4：變更前＝套用前的契約金額、變更後＝變更前＋本次、比率＝本次÷變更前。
 
-        概念（薪資統計類比）：各頂層「部門」彙總項各自由下而上算出（明細端
-        wizard 已含稅什費 tax_misc_rate 比率），再加總所有頂層彙總項。
-          變更前 = Σ 頂層 original_amount + 這張單之前已經生效的調整
-          變更後 = Σ 頂層 new_amount     + 這張單之前已經生效的調整
-                   （本次發包工程費調整已經疊在頂層彙總列的新金額裡）
-          本次變更 = 變更後 - 變更前
-        不再使用「快照 original + Σ change」的鏈式累積（會逐次累積誤差）。
-
-        「這張單之前已經生效的調整」見 `_adjustment_before()`（2.5.0）：
-        已套用的單＝排在它前面（變更編號較小）、已套用的變更單的調整金額加總；
-        還沒套用的單＝工程現在的累計調整。
-        🔴 2.5.0 以前用的是「工程今天的累計調整 − 本單的調整」，對最後一張單剛好對，
-        對前面的單會把後面才發生的調整也算進去（正式站 112-07-AEG 第 1 次變更
-        14,920,000 → 14,920,000 顯示成 18,420,000 → 18,420,000）。
-
-        「純案例一」（工項完全不動、只填 lump_adjust_amount）時沒有任何明細列，
-        Σ 頂層會是 0 —— 此時基數退回工程當前的工項合計
-        （contract_amount − contract_amount_adjustment），否則變更前會顯示成 0。
-        2.5.0 起這種單套用時會由 `_add_missing_top_summary_lines()` 補上頂層彙總列，
-        這個分支只剩還沒套用的單（以及 2.5.0 以前套用、沒有明細的舊單）會走到。
+        ・已套用的單：變更前＝工程原始契約金額＋排在它前面（變更編號較小）、已套用的本次合計。
+        ・還沒套用的單（草稿～已核定、已駁回）：變更前＝工程現在的契約金額
+          （＝「如果現在套用，套用前就是這個數」）。
+        2.8.0 以前從頂層彙總明細＋「之前的調整」算，手填過契約金額（訂約總價≠工項合計）的工程
+        變更單跟工程的契約金額對不起來（112-09：變更單 13,959,737 → 14,059,737、工程 14,391,482）。
         """
         for order in self:
-            top = order.line_ids.filtered(
-                lambda l: l.item_level == 0 and not l.exclude_from_contract_amount)
-            adjustment = order.project_id.contract_amount_adjustment or 0.0
-            lump = order.lump_adjust_amount or 0.0
-            adj_before = order._adjustment_before()
+            before = order._contract_amount_before()
+            change = order.change_amount or 0.0
+            order.original_contract_amount = before
+            order.new_contract_amount = before + change
+            order.change_amount_rate = (change / before) if before else 0.0
 
-            if top:
-                # 頂層彙總明細（發包工程費）的新金額已含本次 lump
-                # ——由 _apply_lump_to_top_line 寫進去，樣板才抓得到。
-                order.original_contract_amount = (
-                    sum(top.mapped('original_amount')) + adj_before)
-                order.new_contract_amount = (
-                    sum(top.mapped('new_amount')) + adj_before)
-            else:
-                # 完全沒有明細（未經精靈、直接在變更單上填調整金額）：
-                # 以工程當前的工項合計為基數（扣掉累計調整才是純工項部分）
-                task_base = (order.project_id.contract_amount or 0.0) - adjustment
-                order.original_contract_amount = task_base + adj_before
-                order.new_contract_amount = task_base + adj_before + lump
-
-            order.change_amount = (
-                order.new_contract_amount - order.original_contract_amount)
-            if order.original_contract_amount:
-                order.change_amount_rate = (
-                    order.change_amount / order.original_contract_amount)
-            else:
-                order.change_amount_rate = 0.0
+    def _contract_amount_before(self):
+        self.ensure_one()
+        project = self.project_id
+        if not project:
+            return 0.0
+        if self.state != 'applied':
+            return project.contract_amount or 0.0
+        me = self._sequence_key()
+        prior = project.change_order_ids.filtered(
+            lambda o: o.state == 'applied' and o._sequence_key() < me)
+        return (project.original_contract_amount or 0.0) + sum(prior.mapped('change_amount'))
 
     def _sequence_key(self):
         """變更單的先後：跟「第幾次變更」（change_no）、變更編號同一個順序。
         change_no 照建立先後（同一天照建立先後），相同時再看 id。"""
         self.ensure_one()
         return (self.change_no or 0, self._origin.id or 0)
-
-    def _adjustment_before(self):
-        """這張單生效之前，已經生效的「發包工程費調整」加總（2.5.0）。
-
-        ・已套用的單：排在它前面（變更編號較小）、已套用的那幾張的調整金額加總。
-          後面才套用的單不算 —— 不然前面那張的「變更前／變更後」會被後面的調整墊高。
-        ・還沒套用的單（草稿～已核定、已駁回）：工程現在的累計調整
-          ＝「如果現在套用，前面就是這些」。
-        """
-        self.ensure_one()
-        project = self.project_id
-        if not project:
-            return 0.0
-        if self.state != 'applied':
-            return project.contract_amount_adjustment or 0.0
-        me = self._sequence_key()
-        prior = project.change_order_ids.filtered(
-            lambda o: o.state == 'applied' and o._sequence_key() < me)
-        return sum(prior.mapped('lump_adjust_amount'))
 
     def _top_summary_snapshot_if_missing(self):
         """套用前：這張單如果一列頂層明細都沒有，記下每一個頂層工項現在的金額（2.5.0）。
@@ -626,8 +618,8 @@ class ContractChangeOrder(models.Model):
                 '請調整本次變更金額，或依規定另循程序辦理。')
 
     # === Onchange ===
-    # 註：original_contract_amount 已改為由明細（頂層彙總項）計算，
-    #     不再於選擇工程時快照 current_contract_amount（避免鏈式累積誤差）。
+    # 註：original_contract_amount（變更前）由 _compute_amount_totals 算（18.0.2.9.0：
+    #     已套用＝工程原始契約金額＋前面已套用的本次合計；還沒套用＝工程現在的契約金額），不快照。
 
     # === 約束 ===
     @api.constrains('line_ids', 'lump_adjust_amount')
@@ -668,7 +660,7 @@ class ContractChangeOrder(models.Model):
                 '請先新增變更明細，或填寫「發包工程費調整金額」'
                 '（工項不動、只調整契約總額時使用）！')
 
-        # 註：original_contract_amount 由 _compute_amount_totals 自明細計算，無需快照。
+        # 註：original_contract_amount（變更前）由 _compute_amount_totals 算，無需快照。
         # 採購法第 22 條：累計變更金額絕對值超過原契約金額 50% 一律擋下
         self._check_cumulative_change_limit()
 
@@ -743,6 +735,13 @@ class ContractChangeOrder(models.Model):
             raise UserError('只有專案負責人或系統管理者才能套用變更！')
         self._check_cumulative_change_limit()
 
+        # R3（18.0.2.9.0）：這是這個工程第一張要套用的單 → 記下套用前那一刻的契約金額，
+        # 套用完再寫成原始契約金額（之後固定）。不能在套用前就寫：套用過程中工項會先變，
+        # 那時工程還沒有「已套用」的單，base 會照 R3 讓原始契約金額跟著新的工項合計走。
+        project = self.project_id
+        first_apply = not project._has_applied_change_orders()
+        amount_before_apply = (project.contract_amount or 0.0) if first_apply else None
+
         # 最後一道保險：把整包／比例項的「變更前金額」落到明細列自己身上，
         # 之後 _apply_changes_to_tasks 才可以放心改工項。
         self._freeze_lump_original_prices()
@@ -764,6 +763,12 @@ class ContractChangeOrder(models.Model):
             'applied_by_id': self.env.uid,
             'applied_date': fields.Datetime.now(),
         })
+
+        if first_apply:
+            # 現在工程已經有已套用的單 → 原始契約金額固定在套用前的契約金額；
+            # 契約金額由 compute 照「原始＋歷次本次變更金額」接上（R4）。
+            project.sudo().with_context(**{CONTRACT_AMOUNT_SYSTEM_WRITE: True}).write(
+                {'original_contract_amount': amount_before_apply})
 
         return {
             'type': 'ir.actions.act_window',
@@ -1028,10 +1033,10 @@ class ContractChangeOrder(models.Model):
     def _update_project_contract(self):
         """契約變更套用時不修改 contract_end_date（預定契約完工日）。
         該欄位由進度表啟用（_do_activate）時寫回 adjusted_end_date，確保單一更新來源。
-        contract_amount 由 ORM 依賴追蹤（task_ids.planned_amount）自動重算。
+        contract_amount 由 compute 照「原始契約金額＋歷次已套用的本次變更金額」重算（R4）。
 
-        唯一要主動寫回的是「發包工程費調整金額」：它不經工項，
-        累加到工程的 contract_amount_adjustment，contract_amount 再由 compute 帶上。
+        「發包工程費調整金額」照舊累加到工程的 contract_amount_adjustment
+        （18.0.2.9.0 起只當「歷次發包工程費調整合計」看，不進契約金額算式，S5）。
         欄位在 base 宣告為 readonly，故以 sudo() 寫入。
         """
         self.ensure_one()
