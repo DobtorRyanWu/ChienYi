@@ -12,8 +12,8 @@ import { Layout } from "@web/search/layout";
 import { TimelineChart } from "@construction_progress/components/timeline_chart/timeline_chart";
 import { ZOOM_QUARTER, dayOf, daysBetween, formatDate, isoOf } from "@construction_progress/components/timeline_chart/timeline_utils";
 import {
-    DASH_PAGE_SIZE, LOAD_FAILED_MESSAGE, PROJECT_MODEL, TIMELINE_PAGE_TAG, formatDateLabel, formatPercent,
-    groupStatus, openProjectPage, splitKeys, taiwanToday,
+    DASH_PAGE_SIZE, LOAD_FAILED_MESSAGE, PROJECT_MODEL, TIMELINE_PAGE_TAG, backLabel, formatDateLabel, formatPercent,
+    goBack, groupStatus, openProjectPage, splitKeys, taiwanToday,
 } from "./dash_common";
 
 // 一列要讀的欄位
@@ -182,7 +182,8 @@ export class CompanyDashboardTimeline extends Component {
     setup() {
         this.orm = useService("orm");
         this.actionService = useService("action");
-        this.display = { controlPanel: {} };
+        // 不顯示控制列（麵包屑那一列）：抬頭卡已經寫了頁名，再一列是重複（使用者 2026-12-02）；回上一頁用抬頭卡的返回按鈕
+        this.display = { controlPanel: false };
         this.today = taiwanToday();
         this.todayLabel = formatDateLabel(this.today);
         this.defaultZoom = ZOOM_QUARTER;
@@ -324,6 +325,15 @@ export class CompanyDashboardTimeline extends Component {
 
     async openProject(row) {
         await openProjectPage(this.actionService, row.id, row.label);
+    }
+
+    /** 抬頭卡左邊的返回按鈕（控制列不顯示之後，回上一頁靠它） */
+    get backLabel() {
+        return backLabel(this.env);
+    }
+
+    goBack() {
+        return goBack(this.env, this.actionService);
     }
 }
 

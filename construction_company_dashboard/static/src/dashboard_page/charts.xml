@@ -6,7 +6,9 @@
         <div class="o_action o_dash_action">
         <Layout className="'o_dash_layout'" display="display">
             <div class="o_dash_page o_dash_charts_page">
+                <!-- 抬頭：這一頁不顯示控制列（麵包屑），回上一頁靠左邊這顆（字由 dash_common.js 的 backLabel 決定） -->
                 <div class="o_dash_card o_dash_head">
+                    <button type="button" class="o_dash_back o_dash_back_prev" t-on-click="goBack" t-esc="backLabel"/>
                     <h1>統計圖表</h1>
                     <span class="o_dash_sp"/>
                     <span class="o_dash_date">今日　<t t-esc="todayLabel"/></span>

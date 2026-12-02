@@ -54,7 +54,8 @@ export class CompanyDashboardProject extends ProgressDashboard {
     setup() {
         super.setup();
         this.actionService = useService("action");
-        this.display = { controlPanel: {} };
+        // 不顯示控制列（麵包屑那一列）：抬頭已經有工程名稱與「← 返回總覽」，再一列是重複（使用者 2026-12-02）
+        this.display = { controlPanel: false };
         this.blockTitles = { ...this.blockTitles, ...PAGE_BLOCK_TITLES };
         this.head = useState({ loading: false, data: null, error: false });
         // 時程卡片：open＝展開了沒；projectId＝目前的資料是哪個工程的（換工程要重讀）；collapsed＝收起來的泳道

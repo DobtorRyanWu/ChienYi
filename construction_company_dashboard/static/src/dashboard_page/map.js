@@ -13,7 +13,7 @@ import { session } from "@web/session";
 import { Layout } from "@web/search/layout";
 import {
     DEFAULT_DOMAIN, LOAD_FAILED_MESSAGE, MAP_PAGE_TAG, PROJECT_MODEL, ROW_ORDER, ROW_SPECIFICATION,
-    formatDateLabel, formatPercent, formatQty, loadSelectionLabels, openProjectPage, shapeRow,
+    backLabel, formatDateLabel, formatPercent, formatQty, goBack, loadSelectionLabels, openProjectPage, shapeRow,
 } from "./dash_common";
 
 const COORD_FIELDS = ["code", "name", "latitude", "longitude", "location", "dash_geo_source"];
@@ -60,7 +60,8 @@ export class CompanyDashboardMap extends Component {
         this.nearbyRadii = NEARBY_RADII_KM;
         this.layers = null;
         this.fitted = false;
-        this.display = { controlPanel: {} };
+        // 不顯示控制列（麵包屑那一列）：抬頭卡已經寫了頁名，再一列是重複（使用者 2026-12-02）；回上一頁用抬頭卡的返回按鈕
+        this.display = { controlPanel: false };
         this.mapRef = useRef("map");
         this.map = null;
         this.hasLeaflet = Boolean(window.L);
@@ -517,6 +518,15 @@ export class CompanyDashboardMap extends Component {
 
     async openProject(row) {
         await openProjectPage(this.actionService, row.id, row.name);
+    }
+
+    /** 抬頭卡左邊的返回按鈕（控制列不顯示之後，回上一頁靠它） */
+    get backLabel() {
+        return backLabel(this.env);
+    }
+
+    goBack() {
+        return goBack(this.env, this.actionService);
     }
 }
 

@@ -11,7 +11,9 @@ import { loadJS } from "@web/core/assets";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { Layout } from "@web/search/layout";
-import { LOAD_FAILED_MESSAGE, PROJECT_MODEL, STATUS_OK, formatDateLabel, formatQty } from "./dash_common";
+import {
+    LOAD_FAILED_MESSAGE, PROJECT_MODEL, STATUS_OK, backLabel, formatDateLabel, formatQty, goBack,
+} from "./dash_common";
 
 export const CHARTS_PAGE_TAG = "company_dashboard_charts";
 const CHART_LIB_URL = "/web/static/lib/Chart/Chart.js";
@@ -127,7 +129,9 @@ export class CompanyDashboardCharts extends Component {
 
     setup() {
         this.orm = useService("orm");
-        this.display = { controlPanel: {} };
+        this.actionService = useService("action");
+        // 不顯示控制列（麵包屑那一列）：抬頭卡已經寫了頁名，再一列是重複（使用者 2026-12-02）；回上一頁用抬頭卡的返回按鈕
+        this.display = { controlPanel: false };
         this.canvasRef = useRef("canvas");
         this.chart = null;
         this.todayLabel = formatDateLabel();
@@ -656,6 +660,15 @@ export class CompanyDashboardCharts extends Component {
         } finally {
             this.state.tableBusy = false;
         }
+    }
+
+    /** 抬頭卡左邊的返回按鈕（控制列不顯示之後，回上一頁靠它） */
+    get backLabel() {
+        return backLabel(this.env);
+    }
+
+    goBack() {
+        return goBack(this.env, this.actionService);
     }
 }
 

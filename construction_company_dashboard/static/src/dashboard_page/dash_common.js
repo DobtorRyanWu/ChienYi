@@ -10,6 +10,10 @@ export const OVERVIEW_PAGE_TAG = "company_dashboard_page";
 export const PROJECT_PAGE_TAG = "company_dashboard_project";
 export const MAP_PAGE_TAG = "company_dashboard_map";
 export const TIMELINE_PAGE_TAG = "company_dashboard_timeline";
+// 總覽頁在麵包屑上的名稱（overview.js 的 setDisplayName、各頁開總覽時帶的 name 都是這個）
+export const OVERVIEW_PAGE_NAME = "公司儀表板";
+const BACK_TO_OVERVIEW_LABEL = "← 返回總覽";
+const BACK_TO_PREVIOUS_LABEL = "← 返回上一頁";
 // 總覽每頁工程數；必須等於 models/progress_dashboard_ext.py 的 DASH_PAGE_SIZE（tests 比對）
 export const DASH_PAGE_SIZE = 24;
 export const ROW_ORDER = "name";
@@ -254,4 +258,31 @@ export function openProjectPage(actionService, projectId, name) {
         name: name || "單一工程",
         params: { project_id: projectId },
     });
+}
+
+// ── 返回（2026-12-02 使用者：很多頁標題重複、浪費空間 → 標案地圖、工程時程、統計圖表、單一工程
+//    不再顯示控制列那一列麵包屑，只留抬頭卡；回上一頁改靠抬頭卡左邊的返回按鈕）──
+
+/** 上一頁（麵包屑的前一層）；這一頁是直接開網址進來的就沒有，回 null */
+function previousBreadcrumb(env) {
+    const breadcrumbs = ((env.config && env.config.breadcrumbs) || []).filter(Boolean);
+    return breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2] : null;
+}
+
+/**
+ * 返回按鈕上的字。上一頁是總覽、或沒有上一頁（按了會開總覽）寫「返回總覽」；
+ * 從別處進來的（例如工程表單按「在地圖上定位」）寫「返回上一頁」，字和去處才對得上。
+ */
+export function backLabel(env) {
+    const previous = previousBreadcrumb(env);
+    return !previous || previous.name === OVERVIEW_PAGE_NAME ? BACK_TO_OVERVIEW_LABEL : BACK_TO_PREVIOUS_LABEL;
+}
+
+/** 返回：有上一頁就回上一頁（總覽會停在原本的分頁），沒有就開總覽 */
+export function goBack(env, actionService) {
+    if (previousBreadcrumb(env) && typeof env.config.historyBack === "function") {
+        env.config.historyBack();
+        return Promise.resolve();
+    }
+    return actionService.doAction({ type: "ir.actions.client", tag: OVERVIEW_PAGE_TAG, name: OVERVIEW_PAGE_NAME });
 }

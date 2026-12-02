@@ -12,6 +12,7 @@ from datetime import date
 from unittest.mock import patch
 
 from freezegun import freeze_time
+from lxml import etree
 
 from odoo.exceptions import AccessError
 from odoo.modules.module import get_module_path
@@ -36,6 +37,13 @@ REMOVED_VIEW_NAME = 'project.project.kanban.company.dashboard'
 JS_DIR = os.path.join('static', 'src')
 JS_COMMON = os.path.join(JS_DIR, 'dashboard_page', 'dash_common.js')
 PAGE_JS_FILES = ('overview.js', 'project.js', 'charts.js', 'map.js', 'timeline.js')   # 五個頁面元件
+# 總覽以外四頁：抬頭卡的 class、卡上返回按鈕綁的方法（單一工程頁的按鈕是原本就有的 backToOverview）
+SUB_PAGE_HEADS = {
+    'map.xml': ('o_dash_head', 'goBack'),
+    'timeline.xml': ('o_dash_head', 'goBack'),
+    'charts.xml': ('o_dash_head', 'goBack'),
+    'project.xml': ('o_dash_proj_head', 'backToOverview'),
+}
 # orm.call("model" 或 常數, "method"：常數要能在同一檔的 const X = "…" 解出來
 ORM_CALL = re.compile(r'orm\.call\(\s*([A-Za-z_][\w.]*|"[^"]+")\s*,\s*"([^"]+)"')
 CONST_STRING = re.compile(r'(?:export\s+)?const\s+([A-Z_][A-Z0-9_]*)\s*=\s*"([^"]+)"')
@@ -203,6 +211,23 @@ class TestDashboardPage(DashIndicatorCase):
         for filename in PAGE_JS_FILES:
             with open(os.path.join(page_dir, filename), encoding='utf-8') as handle:
                 self.assertIn('setDisplayName(', handle.read(), filename)
+
+    # ── ①-2 每一頁只有一列標題：不顯示控制列，回上一頁靠抬頭卡的返回按鈕 ──────────
+    def test_pages_show_one_title_row_with_back_button(self):
+        """抬頭卡已經寫了頁名，控制列的麵包屑再寫一次是重複（使用者 2026-12-02：很多頁標題重複、浪費空間）。
+        五頁都不顯示控制列；沒有控制列就沒有麵包屑可以點，所以總覽以外四頁的抬頭卡一定要有返回按鈕。"""
+        page_dir = os.path.join(get_module_path(MODULE), JS_DIR, 'dashboard_page')
+        for filename in PAGE_JS_FILES:
+            with open(os.path.join(page_dir, filename), encoding='utf-8') as handle:
+                settings = re.findall(r'this\.display\s*=\s*\{\s*controlPanel:\s*([^}]*?)\s*\}', handle.read())
+            self.assertEqual(settings, ['false'], filename)
+        for filename, (head_class, handler) in SUB_PAGE_HEADS.items():
+            root = etree.parse(os.path.join(page_dir, filename)).getroot()
+            heads = root.xpath(
+                "//div[contains(concat(' ', normalize-space(@class), ' '), $cls)]", cls=f' {head_class} ')
+            self.assertEqual(len(heads), 1, filename)
+            handlers = [button.get('t-on-click') for button in heads[0].iter('button')]
+            self.assertIn(handler, handlers, filename)
 
     # ── ⑥-0 公司合計每一項帶自己的 key ───────────────────────────────────────
     def test_kpi_entries_carry_their_own_key(self):
