@@ -19,11 +19,15 @@
               action="action_progress_schedule"
               sequence="10"/>
 
-    <!-- 2. 進度明細 -->
+    <!-- 2. 進度明細
+         1.19.1（2026-12-02）：補名單「工程後台使用者」。04-22 的 2d5fff02 拿掉 groups 之後，
+         新裝的庫這個選單沒有名單（誰都看得到）；公司儀表板 role_menu_groups.xml 對它 (4, group_role_manager)
+         → 名單只剩角色群組、一般後台帳號反而看不到。menuitem 的 groups 是加上去、不清掉原有的。 -->
     <menuitem id="menu_progress_schedule_line"
               name="進度明細"
               parent="construction_supervision_base.menu_schedule_management"
               action="action_progress_schedule_line"
+              groups="construction_supervision_base.group_supervisor_admin"
               sequence="20"/>
 
     <!-- 3. 進度表圖表 (獨立儀表板) -->
