@@ -86,7 +86,8 @@ def run(env):
         else:
             target = (p.contract_amount or 0.0) - sum(o._own_change_amount() for o in applied)
             how = '第一張已套用變更單（%s）沒有頂層明細：現在契約金額－本次合計' % first.name
-        targets[p.id] = (_r(target), how)
+        # 照工程的幣別進位（新台幣 rounding 1 存整數）：不進位的話寫進去會被進位，下一次跑又判成不同、再列一次
+        targets[p.id] = (p.currency_id.round(target) if p.currency_id else _r(target), how)
 
     for p in projects.filtered(lambda r: r.id in targets):
         target, how = targets[p.id]

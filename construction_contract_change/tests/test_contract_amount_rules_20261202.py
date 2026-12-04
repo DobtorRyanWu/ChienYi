@@ -305,7 +305,9 @@ class TestContractAmountRules(TransactionCase):
         report = self._load_migration().run(self.env)
         self.env.invalidate_all()
 
-        self.assertEqual(self._state(pa), (14019487.28, 14019487.28))
+        # 金額欄位照工程的幣別進位：新台幣（正式站、rounding 1）存成 14,019,487，美元存 14,019,487.28
+        expect_a = pa.currency_id.round(14019487.28)
+        self.assertEqual(self._state(pa), (expect_a, expect_a))
         self.assertAlmostEqual(pa.total_change_amount, 0.0, places=2)
         self.assertEqual(self._state(pb), (16580000.0, 8500000.0))
         self.assertEqual(self._chain(pb), [(8500000.0, 3870000.0, 12370000.0),
