@@ -89,9 +89,17 @@
                         </div>
                         <!-- 其餘合計：一行小字，數字照舊可點 -->
                         <div class="o_dash_card o_dash_kpi_line">
-                            <t t-foreach="lineItems" t-as="item" t-key="item.key">
+                            <t t-foreach="lineItems" t-as="item" t-key="item.slot">
                                 <span class="o_dash_kpi_line_item" t-att-data-kpi-item="item.key">
                                     <t t-esc="item.label"/>
+                                    <!-- 估驗：本月｜累計切換（2026-12-04）；同一顆也管下面各工程現況「最近一期估驗」那一格 -->
+                                    <span t-if="item.toggle" class="o_dash_seg" role="group" aria-label="估驗金額看本月或累計">
+                                        <t t-foreach="estModes" t-as="mode" t-key="mode.key">
+                                            <button type="button" class="o_dash_seg_btn" t-att-class="{ o_dash_seg_on: est.mode === mode.key }"
+                                                    t-att-data-est-mode="mode.key" t-att-aria-pressed="est.mode === mode.key ? 'true' : 'false'"
+                                                    t-on-click="() => this.setEstMode(mode.key)" t-esc="mode.label"/>
+                                        </t>
+                                    </span>
                                     <t t-call="construction_company_dashboard.KpiNum">
                                         <t t-set="num" t-value="item.num"/>
                                         <t t-set="linkClass" t-value="'o_dash_kpi_link'"/>
@@ -183,7 +191,8 @@
                                                           t-att-title="'最近一期估驗有 ' + row.estimate.latest.overCount + ' 個工項超過可估驗數量或契約數量（不擋存檔，請現場確認）'">
                                                         <i class="o_dash_lamp o_dash_lamp_overdue" aria-hidden="true"/>超量 <t t-esc="row.estimate.latest.overCount"/> 項
                                                     </span><br/>
-                                                    <span class="o_dash_mute"><t t-esc="row.symbol"/> <t t-esc="formatAmount(row.estimate.latest.amount)"/>　累計 <t t-esc="formatAmount(row.estimate.cum)"/></span>
+                                                    <!-- 第二個數字跟著上面的「本月｜累計」切換 -->
+                                                    <span class="o_dash_mute"><t t-esc="row.symbol"/> <t t-esc="formatAmount(row.estimate.latest.amount)"/>　<span class="o_dash_est_sum" t-att-data-est-mode="est.mode"><t t-esc="estMode.label"/> <t t-esc="formatAmount(estRowAmount(row))"/></span></span>
                                                 </t>
                                             </div>
                                         </div>

@@ -6,6 +6,7 @@
 // 資料：公司合計用既有 get_dash_company_kpis／action_dash_drilldown；表用核心 web_search_read 讀 dash_* 欄位
 // （一頁 DASH_PAGE_SIZE 列、以看的人的權限算，合約 §1-5）。頁面本身不算指標。
 import { Component, onWillStart, useState } from "@odoo/owl";
+import { browser } from "@web/core/browser/browser";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { session } from "@web/session";
@@ -34,16 +35,28 @@ const TABS = [
     { key: TAB_PHOTOS, label: "照片" },
 ];
 const TAB_KEYS = TABS.map((tab) => tab.key);
-// 三個大數字以外的合計排成一行小字（這裡的順序＝畫面順序）；標籤用後端給的
+// 估驗金額看本月還是累計（2026-12-04，淞源 11-26 清單 m1126-30：兩個都要看，用切換的）。
+// 一顆切換管兩個地方：合計那一行的「估驗」、各工程現況「最近一期估驗」那一格的第二個數字。
+// 選的記在瀏覽器（下次打開還是上次選的）；單一工程頁是明細頁，照舊兩個都列、不受這顆切換影響。
+const EST_MODE_MONTH = "month";
+const EST_MODE_CUM = "cum";
+const EST_MODE_DEFAULT = EST_MODE_CUM;      // 預設累計：沒按過切換的人，工程列表看到的和改版前一樣
+const EST_MODE_STORAGE_KEY = "construction_company_dashboard.estimate_mode";
+// kpi＝get_dash_company_kpis 回傳的合計鍵（點數字下鑽也用它）
+const EST_MODES = [
+    { key: EST_MODE_MONTH, label: "本月", kpi: "month_estimate" },
+    { key: EST_MODE_CUM, label: "累計", kpi: "estimate_cum" },
+];
+const EST_LINE_SLOT = "estimate";           // 合計那一行裡「估驗」這一項（本月／累計擇一顯示）
+const EST_LINE_LABEL = "估驗";
+// 三個大數字以外的合計排成一行小字（這裡的順序＝畫面順序）；標籤用後端給的（估驗那一項除外：看切換）
 const LINE_KPIS = [
     { key: "pending_test", unit: "件" },
-    { key: "month_estimate", unit: "" },
+    { key: EST_LINE_SLOT, unit: "" },
     { key: "today_photo", unit: "張" },
     { key: "log_today", unit: "張" },
-    { key: "estimate_cum", unit: "" },
     { key: "unattributed", unit: "件" },
 ];
-const AMOUNT_KPI_KEYS = ["month_estimate", "estimate_cum"];
 const KPI_COUNT_UNIT = "件";
 const PHOTO_THUMBS_PER_PROJECT = 6;
 
@@ -61,6 +74,9 @@ export class CompanyDashboardOverview extends Component {
         this.labels = {};
         this.kpi = useState({ loading: true, data: null, error: false, openKey: null });
         this.table = useState({ loading: true, error: false, rows: [], count: 0, offset: 0, search: "" });
+        // 估驗金額看本月還是累計（上次選的記在瀏覽器）
+        this.est = useState({ mode: this._storedEstMode() });
+        this.estModes = EST_MODES;
         // 分頁上的三塊：requested＝讀過了沒（分頁第一次點開才讀；還沒讀之前畫面顯示「載入中」）
         this.deadline = useState({ loading: true, requested: false, data: null, error: false, filter: DEADLINE_FILTER_ALL });
         this.monthly = useState({ loading: true, requested: false, data: null, error: false });
@@ -202,20 +218,58 @@ export class CompanyDashboardOverview extends Component {
             return [];
         }
         const items = [];
-        for (const { key, unit } of LINE_KPIS) {
+        for (const { key: slot, unit } of LINE_KPIS) {
+            // 估驗那一項：本月／累計擇一，讀切換選的那個合計；其餘各項的位置鍵＝合計鍵
+            const isEstimate = slot === EST_LINE_SLOT;
+            const key = isEstimate ? this.estMode.kpi : slot;
             const entry = k[key];
             if (!entry || entry.status === KPI_NOT_APPLICABLE) {
                 continue;
             }
             const num = this._num(entry);
-            const item = { key, label: entry.label, num, unit, note: "" };
-            if (num.ok && AMOUNT_KPI_KEYS.includes(key)) {
+            const item = { slot, key, label: isEstimate ? EST_LINE_LABEL : entry.label, num, unit, note: "", toggle: isEstimate };
+            if (num.ok && isEstimate) {
                 num.value = formatMoney(entry.amount);
-                item.note = `${entry.count} 期`;
+                item.note = `${entry.count} 期，不含草稿`;
             }
             items.push(item);
         }
         return items;
+    }
+
+    // ── 估驗金額：本月｜累計切換 ────────────────────────────────────────
+    /** 上次選的（記在瀏覽器）；沒選過、值不認得、或瀏覽器不給用儲存空間 → 預設 */
+    _storedEstMode() {
+        let stored = null;
+        try {
+            stored = browser.localStorage.getItem(EST_MODE_STORAGE_KEY);
+        } catch {
+            stored = null;
+        }
+        return EST_MODES.some((mode) => mode.key === stored) ? stored : EST_MODE_DEFAULT;
+    }
+
+    /** 現在選的那一種：{key, label, kpi} */
+    get estMode() {
+        return EST_MODES.find((mode) => mode.key === this.est.mode);
+    }
+
+    setEstMode(key) {
+        if (!EST_MODES.some((mode) => mode.key === key) || key === this.est.mode) {
+            return;
+        }
+        this.kpi.openKey = null;
+        this.est.mode = key;
+        try {
+            browser.localStorage.setItem(EST_MODE_STORAGE_KEY, key);
+        } catch {
+            // 記不住只影響下次打開的預設，這一次照樣切換
+        }
+    }
+
+    /** 各工程現況「最近一期估驗」那一格跟著切換的金額（本月或累計；都不含草稿） */
+    estRowAmount(row) {
+        return this.est.mode === EST_MODE_MONTH ? row.estimate.month : row.estimate.cum;
     }
 
     /** 這張大卡上，正在選資料來源的那個數字（沒有就 null） */
