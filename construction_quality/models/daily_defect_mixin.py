@@ -693,9 +693,10 @@ class ConstructionDailyDefectMixin(models.AbstractModel):
             self.defect_category = CHECK_TYPE_DEFAULT_CATEGORY.get(self.check_type, False)
 
     # === SQL 約束 ===
+    # 2026-12-06（6.22.0，使用者決定比照舊系統）：拿掉「缺失編號全庫唯一」（defect_no_unique）。前綴不限唯一，
+    # 兩個工程用同一個前綴、同一天各建第 1 號會產生一樣的編號——舊系統的編號也不唯一。資料庫裡的約束由
+    # migrations/18.0.6.22.0/pre-migrate.py 刪掉（Odoo 升級不會自己刪）。同日序號照舊不能重複。
     _sql_constraints = [
-        ('defect_no_unique', 'UNIQUE(defect_no)',
-         '缺失編號必須唯一！'),
         ('unique_sequence_per_day',
          'UNIQUE(project_id, found_date, check_type, record_type, sequence_number)',
          '同一天同工程同類型的序號不能重複！'),

@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 
 from odoo import models, fields, api
-from odoo.exceptions import ValidationError
 
 
 class DefectImprovementPrefixConfig(models.Model):
@@ -54,20 +53,8 @@ class DefectImprovementPrefixConfig(models.Model):
          '每個工程只能有一組編號前綴配置！'),
     ]
 
-    @api.constrains('supervision_prefix', 'contractor_prefix')
-    def _check_prefixes(self):
-        """驗證前綴欄位"""
-        for record in self:
-            if record.supervision_prefix and len(record.supervision_prefix) > 10:
-                raise ValidationError('監造編號前綴不得超過10個字元')
-            if record.contractor_prefix and len(record.contractor_prefix) > 10:
-                raise ValidationError('營造編號前綴不得超過10個字元')
-            # 確保前綴不包含特殊字元
-            import re
-            if record.supervision_prefix and not re.match(r'^[\u4e00-\u9fa5a-zA-Z0-9]+$', record.supervision_prefix):
-                raise ValidationError('監造編號前綴只能包含中文、英文字母和數字')
-            if record.contractor_prefix and not re.match(r'^[\u4e00-\u9fa5a-zA-Z0-9]+$', record.contractor_prefix):
-                raise ValidationError('營造編號前綴只能包含中文、英文字母和數字')
+    # 2026-12-06（6.22.0，使用者決定比照舊系統）：拿掉前綴的格式檢查（10 字上限、只能中英數）——
+    # 舊系統的前綴沒有長度、字元限制；編號照前綴原樣產生。前綴也不限唯一（不同工程可以用同一個前綴）。
 
     @api.depends('project_name', 'supervision_prefix', 'contractor_prefix')
     def _compute_display_name(self):
