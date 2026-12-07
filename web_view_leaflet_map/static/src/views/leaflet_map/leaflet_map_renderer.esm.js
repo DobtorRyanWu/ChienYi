@@ -243,20 +243,28 @@ export class MapRenderer extends Component {
     }
 
     /**
-     * Prepares the HTML content for the leaflet popup.
+     * Prepares the content for the leaflet popup.
+     *
+     * 2026-12-07（ChienYi 本地修正，上游 OCA 沒有）：原本把名稱與地址直接接進 HTML 字串交給 Leaflet，
+     * 名稱裡有 HTML（例如聯絡人的名字被改成 <img onerror=...>）時，別人開地圖點到那個標記會被瀏覽器執行。
+     * 改成一個一個建元素、文字用文字節點放，內容一律照字面顯示。
+     * 外層的 class 與版面（粗體名稱、換行、「 - 地址」）維持原樣，點小框開表單的行為不變。
      * @param {Object} record - The record object containing marker data
-     * @returns {String}
+     * @returns {HTMLElement}
      */
     preparePopUpData(record) {
-        const title = record[this.fieldTitle] || "";
-        const address = record[this.fieldAddress] || "";
-
-        return `
-            <div class='o_map_selector' data-res-id='${record.resId}'>
-                <b>${title}</b><br/>
-                ${address ? ` - ${address}` : ""}
-            </div>
-        `;
+        const box = document.createElement("div");
+        box.className = "o_map_selector";
+        box.dataset.resId = record.id;
+        const title = document.createElement("b");
+        title.textContent = record[this.fieldTitle] || "";
+        box.append(title, document.createElement("br"));
+        const address = record[this.fieldAddress];
+        if (address) {
+            // 傳字串給 append 會建成文字節點，不會被解析成 HTML
+            box.append(` - ${address}`);
+        }
+        return box;
     }
 
     /**
