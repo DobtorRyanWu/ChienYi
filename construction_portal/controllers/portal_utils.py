@@ -375,6 +375,15 @@ def _portal_photo_to_supervision(env, attachments):
     return {p.attachment_id.id: p.id for p in photos}
 
 
+def _portal_photo_captions(photos):
+    """{附件 id: 照片說明}，給共用照片區塊在縮圖下顯示說明用（沒說明的是空字串）。
+
+    只有自主檢查的兩個詳情頁會帶這個值（說明會印在檢查表照片頁，淞源 1126）；
+    沒帶的頁面，共用區塊照舊顯示檔名。
+    """
+    return {p.attachment_id.id: p.description or '' for p in photos.sudo()}
+
+
 def _haversine_km(lat1, lng1, lat2, lng2):
     # 兩點球面距離(公里),用於比較大小,精度足夠
     r = 6371.0

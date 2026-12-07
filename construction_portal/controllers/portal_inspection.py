@@ -27,6 +27,7 @@ from .portal_utils import (
     _photo_category_options, _photo_category_to_id, _post_photo_meta,
     _portal_save_photos,
     _defect_save_photos, _portal_delete_photo, _portal_photo_to_supervision,
+    _portal_photo_captions,
     _portal_flash_url, _portal_flash_code, _portal_error_message,
     _haversine_km,
     SLIP_CHOICE_WHOLE_SITE, _reservation_slip_options, _parse_slip_choice,
@@ -842,6 +843,9 @@ class InspectionRoutesMixin:
             'upload_url': f'/construction/inspection/{inspection.id}/photo/upload',
             'delete_url_tpl': f'/construction/inspection/{inspection.id}/photo/%s/delete',
             'is_locked': False,
+            # 每張照片的說明（會印在檢查表照片頁）；只有自主檢查兩個詳情頁帶，共用照片區塊對其他頁不變
+            'photo_captions': _portal_photo_captions(inspection.photo_ids),
+            'pdf_available': self._inspection_pdf_available(inspection),
             # chatter
             'object': inspection,
             'disable_composer': False,
@@ -1093,6 +1097,8 @@ class InspectionRoutesMixin:
             'upload_url': f'/construction/reservation-inspection/{inspection.id}/photo/upload',
             'delete_url_tpl': f'/construction/reservation-inspection/{inspection.id}/photo/%s/delete',
             'is_locked': False,
+            'photo_captions': _portal_photo_captions(inspection.photo_ids),
+            'pdf_available': self._inspection_pdf_available(inspection),
         }
         values['error_message'] = _portal_error_message(request.params.get('error'))
         return request.render(
@@ -1103,13 +1109,23 @@ class InspectionRoutesMixin:
     # ------------------------------------------------------------------
     DOCX_MIMETYPE = ('application/vnd.openxmlformats-officedocument'
                      '.wordprocessingml.document')
+    PDF_MIMETYPE = 'application/pdf'
 
-    def _portal_export_inspection(self, model, inspection_id, back_url):
-        """共用：套印並直接回傳 docx。
+    @staticmethod
+    def _inspection_pdf_available(inspection):
+        """這個站能不能出 PDF（construction_template 沒裝、或沒有 LibreOffice／標楷體就不能）。
+
+        前台不硬依賴 construction_template（同 Word 匯出），所以用 getattr 軟判斷。
+        """
+        check = getattr(inspection, '_inspection_form_pdf_available', None)
+        return bool(check and check())
+
+    def _portal_export_inspection(self, model, inspection_id, back_url, as_pdf=False):
+        """共用：套印並直接回傳 docx；as_pdf＝同一份轉成 PDF（手機直接列印，淞源 1126）。
 
         套印失敗（樣板與項目對不上）時 raise 的是 UserError，前台不能讓它
         變成 500 白頁——那樣使用者只知道「壞了」，不知道差在哪。改成帶著訊息
-        轉回詳情頁，由模板顯示。
+        轉回詳情頁，由模板顯示。PDF 轉檔失敗（這個站沒裝元件、逾時）也是 UserError，同樣處理。
         """
         from urllib.parse import quote
         try:
@@ -1117,6 +1133,19 @@ class InspectionRoutesMixin:
                 model, inspection_id, access_token=request.params.get('access_token'))
         except (AccessError, MissingError):
             return request.redirect('/my')
+
+        if as_pdf:
+            try:
+                content, filename = inspection._render_inspection_form_pdf()
+            except UserError as exc:
+                return request.redirect(
+                    _portal_flash_url(back_url % inspection_id, exc))
+            # inline：手機瀏覽器直接打開，就能用系統的列印／分享
+            return request.make_response(content, headers=[
+                ('Content-Type', self.PDF_MIMETYPE),
+                ('Content-Disposition',
+                 "inline; filename*=UTF-8''%s" % quote(filename or 'inspection.pdf')),
+            ])
 
         try:
             action = inspection.action_export_inspection_form()
@@ -1147,6 +1176,22 @@ class InspectionRoutesMixin:
         return self._portal_export_inspection(
             'reservation.self.inspection', inspection_id,
             '/construction/reservation-inspection/%s')
+
+    @http.route(['/construction/inspection/<int:inspection_id>/export/pdf'],
+                type='http', auth='user', website=True)
+    def portal_construction_inspection_export_pdf(self, inspection_id, **kw):
+        """一般式：同一份檢查表轉成 PDF，瀏覽器直接打開（可列印）"""
+        return self._portal_export_inspection(
+            'general.self.inspection', inspection_id,
+            '/construction/inspection/%s', as_pdf=True)
+
+    @http.route(['/construction/reservation-inspection/<int:inspection_id>/export/pdf'],
+                type='http', auth='user', website=True)
+    def portal_construction_reservation_inspection_export_pdf(self, inspection_id, **kw):
+        """預約式：同一份檢查表轉成 PDF，瀏覽器直接打開（可列印）"""
+        return self._portal_export_inspection(
+            'reservation.self.inspection', inspection_id,
+            '/construction/reservation-inspection/%s', as_pdf=True)
 
     @http.route(['/construction/inspection/<int:inspection_id>/confirm'],
                 type='http', auth='user', website=True, methods=['POST'])

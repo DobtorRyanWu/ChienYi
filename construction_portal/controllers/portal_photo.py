@@ -23,6 +23,12 @@ from .portal_utils import (
 )
 
 
+# 照片說明長度上限（檢查表照片頁一張照片下面只有一行的位置，太長會擠掉版面）
+PHOTO_CAPTION_MAX_LENGTH = 200
+# 改完說明轉回檢查詳情頁時帶的訊息代碼
+PHOTO_CAPTION_SAVED_MESSAGE = 'photo_caption_saved'
+
+
 def _post_geo(post):
     """從表單取照片座標，回 (lat, lng)。
 
@@ -507,9 +513,74 @@ class PhotoRoutesMixin:
             'page_name': 'construction_photo_detail',
             'day_count': self._get_project_day_count(photo.project_id),
             'nav_badges': self._get_nav_badges(photo.project_id),
+            # 自主檢查的照片可以在這頁逐張改說明（守衛同刪照片）
+            'caption_editable': self._photo_caption_editable(photo),
+            'caption_max_length': PHOTO_CAPTION_MAX_LENGTH,
         }
 
         return request.render('construction_portal.portal_construction_photo_detail', values)
+
+    # ------------------------------------------------------------------
+    # 自主檢查照片：逐張改說明（淞源 1126：說明會印在檢查表照片頁，現場自己寫完直接印）
+    #
+    # 上傳時一批照片共用一個說明，之前前台沒有地方逐張改。範圍只開自主檢查（一般式、預約式）的照片；
+    # 日誌、缺失、通報單的照片各有自己的鎖定與審核流程，這裡不碰。
+    # 守衛照「刪照片」那兩條路由：看得到這張檢查（營造方只能動自家的）→ 現場人員以上 → 上傳者本人或管理層級。
+    # ------------------------------------------------------------------
+    def _photo_caption_source(self, photo):
+        """這張照片所屬、而且登入者看得到的自主檢查，與存檔後回去的網址；不符回 (None, None)。
+
+        看得到的判斷與兩條刪照片路由相同：一般式走 _document_check_access，
+        預約式走 _dash_visible＋工程的 _document_check_access（合約 §3.6）。
+        """
+        photo = photo.sudo()
+        try:
+            if photo.general_inspection_id:
+                inspection = self._dash_visible(self._document_check_access(
+                    'general.self.inspection', photo.general_inspection_id.id))
+                url = '/construction/inspection/%d'
+            elif photo.reservation_inspection_id:
+                inspection = self._dash_visible(photo.reservation_inspection_id)
+                if inspection:
+                    self._document_check_access('project.project', inspection.project_id.id)
+                url = '/construction/reservation-inspection/%d'
+            else:
+                return None, None
+        except (AccessError, MissingError):
+            return None, None
+        if not inspection:
+            return None, None
+        return inspection, url % inspection.id
+
+    def _photo_caption_editable(self, photo):
+        """登入者能不能改這張照片的說明（給詳情頁決定要不要顯示輸入欄；判斷只有路由用的那一份）。"""
+        if not self._photo_caption_source(photo)[0]:
+            return False
+        try:
+            self._require_write()
+            self._require_photo_deleter(photo)
+        except AccessError:
+            return False
+        return True
+
+    @http.route(['/construction/photo/<int:photo_id>/describe'],
+                type='http', auth='user', website=True, methods=['POST'], csrf=True)
+    def portal_construction_photo_describe(self, photo_id, **post):
+        """自主檢查的照片：改這一張的說明"""
+        try:
+            photo = self._document_check_access('supervision.photo', photo_id)
+        except (AccessError, MissingError):
+            return request.redirect('/my')
+        inspection, back_url = self._photo_caption_source(photo)
+        if not inspection:
+            return request.redirect('/my')
+        # 與刪照片相同：閱覽角色不可；現場人員只能改自己上傳的
+        self._require_write(_('權限不足：閱覽角色不可修改照片說明'))
+        self._require_photo_deleter(
+            photo, _('權限不足：只有上傳者本人或老闆／主管可以修改照片說明'))
+        caption = (post.get('description') or '').strip()[:PHOTO_CAPTION_MAX_LENGTH]
+        photo.sudo().write({'description': caption})
+        return request.redirect('%s?message=%s' % (back_url, PHOTO_CAPTION_SAVED_MESSAGE))
 
     @http.route(['/construction/<int:project_id>/test/<int:test_id>/photo/upload'],
                 type='http', auth='user', website=True, methods=['POST'], csrf=True)

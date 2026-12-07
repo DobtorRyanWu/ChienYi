@@ -190,8 +190,24 @@
                              t-att-alt="photo.description or 'photo'"/>
                     </div>
 
-                    <!-- 說明 -->
-                    <t t-if="photo.description">
+                    <!-- 說明：自主檢查的照片，上傳者本人與管理層級可以在這裡改（caption_editable，守衛同刪照片）；
+                         其他照片、其他人照舊只顯示。 -->
+                    <t t-if="caption_editable">
+                        <form t-attf-action="/construction/photo/#{photo.id}/describe" method="post"
+                              style="margin-bottom: 14px;">
+                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                            <label class="form-label" style="font-size: 0.85rem;">照片說明（會印在檢查表的照片頁）</label>
+                            <input type="text" name="description" class="form-control"
+                                   t-att-value="photo.description or ''"
+                                   t-att-maxlength="caption_max_length"
+                                   placeholder="例：基礎開挖完成面"/>
+                            <button type="submit" class="cy-btn cy-btn-primary"
+                                    style="width: 100%; margin-top: 8px;">
+                                <i class="fa fa-save"/> 儲存說明
+                            </button>
+                        </form>
+                    </t>
+                    <t t-elif="photo.description">
                         <div style="font-size: 0.95rem; font-weight: 600; margin-bottom: 12px;">
                             <t t-esc="photo.description"/>
                         </div>

@@ -27,11 +27,11 @@
 import base64
 import logging
 
-from odoo import _, models
+from odoo import _, api, models
 from odoo.exceptions import UserError
 
 from ..mappings import self_inspection_form as mapping
-from ..utils import docx_render, template_probe, template_tokens
+from ..utils import docx_pdf, docx_render, template_probe, template_tokens
 
 _logger = logging.getLogger(__name__)
 
@@ -151,6 +151,30 @@ class SelfInspectionExportMixin(models.AbstractModel):
             'url': '/web/content/%s?download=true' % attachment.id,
             'target': 'self',
         }
+
+    # ------------------------------------------------------------ PDF（手機直接列印）
+    @api.model
+    def _inspection_form_pdf_available(self):
+        """這個站能不能把檢查表轉成 PDF（要有 LibreOffice 與標楷體，見 utils/docx_pdf）。
+
+        底線開頭：只給伺服器端呼叫（前台 controller），不多開一個 RPC 入口。
+
+        前台用它決定要不要顯示「列印（PDF）」——沒裝元件的站只留 Word，不放按了一定失敗的按鈕。
+        """
+        return docx_pdf.pdf_available()
+
+    def _render_inspection_form_pdf(self):
+        """同一份檢查表轉成 PDF，回傳 (pdf bytes, 檔名)。
+
+        淞源 1126：現場在手機填完、拍完照就要能直接印，不再把 Word 傳回去給內業排。
+        內容就是 render_inspection_form() 那一份（守門、樣板、照片頁都一樣），只多一步轉檔；
+        不建附件——PDF 直接回給瀏覽器，不留暫存檔。
+        """
+        self.ensure_one()
+        # 唯讀帳號與 Word 匯出同一道守衛：只能印自己讀得到的檢查紀錄
+        self._restricted_export_guard(TEMPLATE_TYPE, (TEMPLATE_TYPE,), '自主檢查紀錄')
+        content, out_name = self.render_inspection_form()
+        return docx_pdf.docx_to_pdf(content), docx_pdf.pdf_filename(out_name)
 
 
 class GeneralSelfInspection(models.Model):

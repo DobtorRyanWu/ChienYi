@@ -32,3 +32,4 @@ from . import test_progress_actual_correction  # 11-24：印的累計實際進�
 from . import test_company_scope_20261125  # W5 H1／H2：樣板公司檢查只看真的有變的、複製專案層級樣板歸工程的公司（2026-11-25）
 from . import test_daily_log_test_records_20261130  # 11-30：檢試驗紀錄帶進日誌取樣試驗欄（m1126-14）
 from . import test_progress_schedule_gantt_20261202  # 預定進度表自動帶工作項目、工作天與長條（甘特圖第五段，2026-12-02）
+from . import test_docx_pdf  # 自主檢查表轉 PDF：照片頁、說明、楷體字型；環境不齊算失敗（淞源 1126，2026-11-30）

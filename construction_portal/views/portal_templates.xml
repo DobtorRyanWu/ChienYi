@@ -1673,6 +1673,10 @@
         </div>
 
         <t t-if="photos">
+            <div t-if="photo_captions is not None"
+                 style="font-size: 0.8rem; color: var(--wb-t3); margin-bottom: 8px;">
+                點照片可以逐張改說明，說明會印在檢查表的照片頁。
+            </div>
             <div class="cy-photo-grid">
                 <t t-foreach="photos" t-as="att">
                     <div style="position: relative;">
@@ -1684,8 +1688,10 @@
                                      t-att-alt="att.name" loading="lazy"/>
                             </div>
                             <div class="cy-photo-card-caption">
+                                <!-- 自主檢查詳情頁會帶 photo_captions（{附件 id: 說明}）：有說明顯示說明，
+                                     沒有照舊顯示檔名；其他頁沒帶這個值，行為不變。 -->
                                 <div class="cy-photo-card-name" style="font-size: 0.75rem;">
-                                    <t t-esc="att.name"/>
+                                    <t t-esc="(photo_captions or {}).get(att.id) or att.name"/>
                                 </div>
                             </div>
                         </a>

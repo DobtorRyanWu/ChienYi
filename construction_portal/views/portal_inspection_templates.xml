@@ -117,6 +117,14 @@
                             </div>
                         </div>
                     </t>
+                    <t t-if="request.params.get('message') == 'photo_caption_saved'">
+                        <div class="cy-event-card cy-event-info" style="margin-bottom: 12px;">
+                            <span class="cy-event-icon" style="color: var(--wb-green);"><i class="fa fa-check-circle"/></span>
+                            <div class="cy-event-body">
+                                <div class="cy-event-title" style="color: var(--wb-green);">照片說明已儲存</div>
+                            </div>
+                        </div>
+                    </t>
 
                     <!-- 標題 + 狀態 -->
                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
@@ -178,6 +186,12 @@
                             </div>
                         </div>
                     </t>
+                    <!-- 列印（PDF）：伺服器把同一份表轉成 PDF，手機瀏覽器直接打開就能印（淞源 1126）。
+                         這個站沒有 LibreOffice 或標楷體時 pdf_available 為假，只留下面的 Word。 -->
+                    <a t-if="pdf_available" t-attf-href="/construction/inspection/#{inspection.id}/export/pdf" target="_blank"
+                       class="cy-btn cy-btn-primary" style="width:100%; display:block; text-align:center; margin-bottom:8px; text-decoration:none;">
+                        <i class="fa fa-print"/> 列印（PDF）
+                    </a>
                     <a t-attf-href="/construction/inspection/#{inspection.id}/export"
                        class="cy-btn" style="width:100%; display:block; text-align:center; margin-bottom:16px; text-decoration:none;">
                         <i class="fa fa-file-word-o"/> 匯出檢查表（Word）
@@ -753,6 +767,14 @@
                             </div>
                         </div>
                     </t>
+                    <t t-if="request.params.get('message') == 'photo_caption_saved'">
+                        <div class="cy-event-card cy-event-info" style="margin-bottom: 12px;">
+                            <span class="cy-event-icon" style="color: var(--wb-green);"><i class="fa fa-check-circle"/></span>
+                            <div class="cy-event-body">
+                                <div class="cy-event-title" style="color: var(--wb-green);">照片說明已儲存</div>
+                            </div>
+                        </div>
+                    </t>
 
                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
                         <div style="min-width: 0; flex: 1;">
@@ -779,6 +801,12 @@
                             </div>
                         </div>
                     </t>
+                    <!-- 列印（PDF）：伺服器把同一份表轉成 PDF，手機瀏覽器直接打開就能印（淞源 1126）。
+                         這個站沒有 LibreOffice 或標楷體時 pdf_available 為假，只留下面的 Word。 -->
+                    <a t-if="pdf_available" t-attf-href="/construction/reservation-inspection/#{inspection.id}/export/pdf" target="_blank"
+                       class="cy-btn cy-btn-primary" style="width:100%; display:block; text-align:center; margin-bottom:8px; text-decoration:none;">
+                        <i class="fa fa-print"/> 列印（PDF）
+                    </a>
                     <a t-attf-href="/construction/reservation-inspection/#{inspection.id}/export"
                        class="cy-btn" style="width:100%; display:block; text-align:center; margin-bottom:16px; text-decoration:none;">
                         <i class="fa fa-file-word-o"/> 匯出檢查表（Word）
