@@ -8,6 +8,7 @@
 import base64
 import io
 import math
+import os
 from unittest.mock import patch
 
 from odoo import fields
@@ -26,6 +27,7 @@ KAI_FONT_MARK = 'kai'             # 楷體在 PDF 內嵌字型名稱裡的共同
 TRANSLATE_LOGGER = 'odoo.tools.translate'
 PHOTO_WIDTH, PHOTO_HEIGHT = 640, 480
 SOFFICE = docx_pdf.SOFFICE_BIN
+PROFILE_ARG_PREFIX = '-env:UserInstallation=file://'   # LibreOffice 指定設定檔位置的參數
 
 
 def _png(shade):
@@ -158,6 +160,33 @@ class TestDocxPdf(TransactionCase):
                 docx_pdf.docx_to_pdf(b'x')
         # 使用者看到的是白話訊息；soffice 的輸出留在 log 給管理員查
         self.assertIn('boom', ''.join(logs.output))
+
+    def test_conversion_runs_in_same_environment_as_font_check(self):
+        """轉檔不能改 HOME：fontconfig 從 HOME 找帳號自己裝的字型，改了就會「檢查說有標楷體、轉檔時找不到」，
+        印出被換字的 PDF 而且沒有錯誤（2026-12-07，正式站的標楷體放在資料目錄）。
+        設定檔改用 -env:UserInstallation 指到這次轉檔自己的暫存夾（同時轉多份不互鎖）。"""
+        seen = {}
+
+        def fake_run(args, **kwargs):
+            seen['args'], seen['kwargs'] = list(args), kwargs
+            outdir = args[args.index('--outdir') + 1]
+            with open(os.path.join(outdir, 'form.pdf'), 'wb') as handle:
+                handle.write(docx_pdf.PDF_MAGIC + b'-1.7 fake')
+            return type('Proc', (), {'returncode': 0, 'stderr': b'', 'stdout': b''})()
+
+        with patch.object(docx_pdf, 'unavailable_reason', return_value=''), \
+                patch.object(docx_pdf.subprocess, 'run', side_effect=fake_run):
+            pdf = docx_pdf.docx_to_pdf(b'x')
+        self.assertTrue(pdf.startswith(docx_pdf.PDF_MAGIC))
+        env = seen['kwargs'].get('env')
+        self.assertTrue(env is None or env.get('HOME') == os.environ.get('HOME'),
+                        '轉檔時 HOME 被改掉了：放在帳號家目錄的字型會找不到')
+        outdir = seen['args'][seen['args'].index('--outdir') + 1]
+        profiles = [a for a in seen['args'] if a.startswith(PROFILE_ARG_PREFIX)]
+        self.assertEqual(len(profiles), 1, '要用 -env:UserInstallation 給這次轉檔自己的設定檔')
+        profile_dir = profiles[0][len(PROFILE_ARG_PREFIX):]
+        self.assertEqual(os.path.dirname(profile_dir), outdir, '設定檔要放在這次轉檔的暫存夾裡（用完一起刪）')
+        self.assertFalse(os.path.exists(outdir), '暫存夾用完要刪掉')
 
     # ── 與 Word 匯出同一道守衛，而且先於套印 ────────────────────────────
     def test_guard_runs_before_rendering(self):

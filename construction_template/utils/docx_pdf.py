@@ -10,9 +10,12 @@
   2. 有字型以「標楷體」這個名稱登記（Dockerfile 的 fonts-cjk-tc.conf 把教育部標準楷書掛上這個名字）。
      表單樣板指定的是標楷體；沒有的話 LibreOffice 會靜默換成黑體，印出來不像原表。
 
-轉檔的寫法與 dobtor_doc_editor/controllers/doc_controller.py 的 fill_template 相同
-（HOME 指到暫存夾，免得多個轉檔搶同一份 LibreOffice 設定檔）；那一段寫在 controller 裡拿不出來用，
-所以這裡另寫一份給套印用。
+每次轉檔用自己的 LibreOffice 設定檔（-env:UserInstallation 指到暫存夾），同時轉多份不會互鎖。
+**不改 HOME**（2026-12-07）：原本照 dobtor_doc_editor 的 fill_template 把 HOME 指到暫存夾，但 fontconfig
+也是從 HOME 找「帳號自己裝的字型」（~/.local/share/fonts、~/.config/fontconfig）；字型裝在那裡的站
+（正式站：映像沒有標楷體，字型放在資料目錄）會變成「檢查說有標楷體、轉檔那一刻卻找不到」，
+印出被換字的 PDF 而且沒有任何錯誤。檢查（fc-list）與轉檔（soffice）必須在同一個環境下跑。
+實測紀錄：.claude/scratch/20261207-songyuan-5items/m11_merge/fontkit/（沒有楷體的舊映像＋家目錄字型）。
 
 訊息直接寫中文、不包 _()：這裡是模組層級的函式，呼叫堆疊上沒有 self／env，Odoo 18 的 _() 找不到語言
 會每次印一筆帶整段堆疊的 WARNING（2026-11-30 測試 log 實際出現）；本專案也沒有這些字串的翻譯檔。
@@ -36,6 +39,9 @@ FC_LIST_TIMEOUT_SECONDS = 10
 # 表單樣板指定、轉檔環境一定要有的字型名稱
 REQUIRED_FONT_FAMILIES = ('標楷體',)
 PDF_MAGIC = b'%PDF'
+# 每次轉檔自己的 LibreOffice 設定檔放在暫存夾底下的這個子資料夾（用完整個暫存夾一起刪）
+SOFFICE_PROFILE_DIRNAME = 'lo_profile'
+SOFFICE_PROFILE_ARG = '-env:UserInstallation=file://%s'
 DOCX_SUFFIX = '.docx'
 PDF_SUFFIX = '.pdf'
 # 錯誤訊息最多帶這麼多字的 soffice 輸出（寫進 log，不給使用者看）
@@ -95,12 +101,11 @@ def docx_to_pdf(content):
         with open(src, 'wb') as handle:
             handle.write(content)
         try:
+            # 設定檔用參數指到暫存夾（同時轉多份不會互鎖）；環境變數原樣沿用，不動 HOME（見檔頭）
             proc = subprocess.run(
-                [SOFFICE_BIN, '--headless', '--norestore', '--convert-to', 'pdf',
-                 '--outdir', tmpdir, src],
-                capture_output=True, timeout=SOFFICE_TIMEOUT_SECONDS,
-                # HOME 指到暫存夾：每次轉檔用自己的 LibreOffice 設定檔，同時轉多份不會互鎖
-                env={**os.environ, 'HOME': tmpdir})
+                [SOFFICE_BIN, SOFFICE_PROFILE_ARG % os.path.join(tmpdir, SOFFICE_PROFILE_DIRNAME),
+                 '--headless', '--norestore', '--convert-to', 'pdf', '--outdir', tmpdir, src],
+                capture_output=True, timeout=SOFFICE_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
             _logger.error('docx 轉 PDF 逾時（%s 秒）', SOFFICE_TIMEOUT_SECONDS)
             raise UserError('產生 PDF 逾時，請稍後再試；急用可以先用「匯出檢查表（Word）」。')
