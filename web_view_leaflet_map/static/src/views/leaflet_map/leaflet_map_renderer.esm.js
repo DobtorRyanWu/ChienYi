@@ -249,22 +249,28 @@ export class MapRenderer extends Component {
      * 名稱裡有 HTML（例如聯絡人的名字被改成 <img onerror=...>）時，別人開地圖點到那個標記會被瀏覽器執行。
      * 改成一個一個建元素、文字用文字節點放，內容一律照字面顯示。
      * 外層的 class 與版面（粗體名稱、換行、「 - 地址」）維持原樣，點小框開表單的行為不變。
+     *
+     * 回傳的是「產生內容的函式」而不是元素本身：Leaflet 每次打開小框都會呼叫它、拿到一個新的元素。
+     * prepareMarker 每次打開都會在小框上掛一次點擊事件；重複用同一個元素的話事件會越掛越多，
+     * 開第 N 次時點一下會開 N 次表單（原本給 HTML 字串時每次都重建，所以沒有這個問題）。
      * @param {Object} record - The record object containing marker data
-     * @returns {HTMLElement}
+     * @returns {Function} 每次呼叫回一個新的 HTMLElement
      */
     preparePopUpData(record) {
-        const box = document.createElement("div");
-        box.className = "o_map_selector";
-        box.dataset.resId = record.id;
-        const title = document.createElement("b");
-        title.textContent = record[this.fieldTitle] || "";
-        box.append(title, document.createElement("br"));
-        const address = record[this.fieldAddress];
-        if (address) {
-            // 傳字串給 append 會建成文字節點，不會被解析成 HTML
-            box.append(` - ${address}`);
-        }
-        return box;
+        return () => {
+            const box = document.createElement("div");
+            box.className = "o_map_selector";
+            box.dataset.resId = record.id;
+            const title = document.createElement("b");
+            title.textContent = record[this.fieldTitle] || "";
+            box.append(title, document.createElement("br"));
+            const address = record[this.fieldAddress];
+            if (address) {
+                // 傳字串給 append 會建成文字節點，不會被解析成 HTML
+                box.append(` - ${address}`);
+            }
+            return box;
+        };
     }
 
     /**
