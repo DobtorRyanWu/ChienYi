@@ -70,6 +70,16 @@ BOX_ON, BOX_OFF = '■', '□'   # timingBox：樣板本身就印「□施工前
 
 PHOTOS_PER_PAGE = 2        # 照片頁每頁兩張，同 EAGLE 的 evenImagesIndex
 
+# 「施工相片表」（淞源 1126 樣本，2026-12-07 m1126-15）：一頁三列，左欄直書「檢查項目：…」、右欄照片。
+# 給工程或公司自己的樣板用（photoSheetPages）；系統預設樣板照舊用上面的一頁兩張，不受影響。
+PHOTO_SHEET_ROWS = 3
+# 照片格約 14 cm 寬、7.4 cm 高（樣板列高固定），扣掉內距後的上限；等比縮放
+PHOTO_SHEET_MAX_WIDTH_CM = 12
+PHOTO_SHEET_MAX_HEIGHT_CM = 6.5
+# 相片表左欄：照片沒填說明時印「短名稱」＝分項工程名稱依序去掉字尾，每一組最多去一個
+# （第一個對得上的；整個名稱就是那個字尾時不去），例：混凝土工程自主檢查表 → 混凝土（樣本左欄寫「檢查項目：混凝土」）
+SHORT_NAME_SUFFIXES = (('自主檢查表', '檢查表'), ('工程',))
+
 # 這份對照表提供給樣板的所有欄位。
 #
 # 用途是**檢查使用者上傳的樣板寫對了沒有**：樣板裡寫了 {{ projectTitle }}
@@ -91,6 +101,8 @@ TOKEN_SCHEMA = {
         'evenImagesIndex',
         # 2026-10-25 新北固定清單檢查表（施工前安衛、環境清潔、汛期、生態）用
         'inspector', 'defectCount', 'note', 'timingBox',
+        # 2026-12-07 施工相片表（淞源）用
+        'shortName', 'photoSheetPages',
     },
     'inspection.inspectionTiming': set(TIMING_SLOTS),
     'inspection.timingBox': set(TIMING_SLOTS),
@@ -108,6 +120,8 @@ TOKEN_SCHEMA = {
         'image', 'date', 'description', 'isEmpty'},
     'inspection.imagePages[].second': {
         'image', 'date', 'description', 'isEmpty'},
+    'inspection.photoSheetPages[]': {'rows'},
+    'inspection.photoSheetPages[].rows[]': {'image', 'date', 'label', 'isEmpty'},
 }
 
 
@@ -268,8 +282,8 @@ def _photo(photo):
     )
 
 
-def _images(record):
-    """照片，依**拍攝順序**（舊到新）。
+def _images(photos):
+    """照片，依**拍攝順序**（舊到新）；photos 要先用 ordered_photos() 排好。
 
     🔴 supervision.photo 的 _order 是 'shot_at desc, id desc'——照片管理的清單
     要「最新的在最前面」，那是對的。但列印到檢查表上時順序必須反過來：
@@ -280,7 +294,7 @@ def _images(record):
     拍攝日期可能沒填（前台補傳的照片常常沒有），所以用 id 當最後的排序依據——
     id 遞增就是建立順序，與「先拍先傳」一致。
     """
-    return [_photo(p) for p in ordered_photos(record.photo_ids)]
+    return [_photo(p) for p in photos]
 
 
 def ordered_photos(photos):
@@ -310,6 +324,42 @@ def _image_pages(images):
             first=chunk[0],
             second=chunk[1] if len(chunk) > 1 else None,
         ))
+    return pages
+
+
+def short_name(name):
+    """相片表左欄的短名稱：SHORT_NAME_SUFFIXES 每組去掉第一個對得上的字尾；整個名稱就是字尾時不去。"""
+    text = (name or '').strip()
+    for group in SHORT_NAME_SUFFIXES:
+        for suffix in group:
+            if text.endswith(suffix):
+                if len(text) > len(suffix):
+                    text = text[:-len(suffix)]
+                break
+    return text
+
+
+def _photo_sheet_pages(photos, images, fallback_label):
+    """施工相片表的每一頁：三列，不足三列補空白列（樣本照片不足時空列留框線）。
+
+    photos 與 images 是同一份照片、同一個順序（舊到新），images 是 _photo() 處理過的
+    （已蓋日期浮水印），這裡沿用它的圖檔，只換尺寸上限。
+    左欄：照片有填說明印說明，沒填印分項工程的短名稱；空白列不印字。
+    """
+    rows = [SimpleNamespace(
+        image={'__image__': image.image['__image__'],
+               'max_width_cm': PHOTO_SHEET_MAX_WIDTH_CM,
+               'max_height_cm': PHOTO_SHEET_MAX_HEIGHT_CM},
+        date=image.date,
+        label=(photo.description or '').strip() or fallback_label,
+        isEmpty=image.isEmpty,
+    ) for photo, image in zip(photos, images)]
+    pages = []
+    for start in range(0, len(rows), PHOTO_SHEET_ROWS):
+        chunk = rows[start:start + PHOTO_SHEET_ROWS]
+        chunk += [SimpleNamespace(image={'__image__': None}, date='', label='', isEmpty=True)
+                  for _index in range(PHOTO_SHEET_ROWS - len(chunk))]
+        pages.append(SimpleNamespace(rows=chunk))
     return pages
 
 
@@ -375,7 +425,9 @@ def stage_groups(stages):
 def build_context(record, probe_result=None):
     project = record.project_id
     codes = _timing_codes(record)
-    images = _images(record)
+    photos = ordered_photos(record.photo_ids)
+    images = _images(photos)                  # 相片表要對回原照片取說明，所以先排好再轉
+    name = record.sub_project_name or ''
 
     inspection = SimpleNamespace(
         no=_inspection_no(record),
@@ -406,6 +458,9 @@ def build_context(record, probe_result=None):
         # 舊樣板的照片頁是 `+++FOR evenIndex IN inspection.evenImagesIndex+++`，
         # 一次跨兩張（$evenIndex 與 $evenIndex+1），所以是 0,2,4,…
         evenImagesIndex=list(range(0, len(images), PHOTOS_PER_PAGE)),
+        # 施工相片表（淞源樣板用，2026-12-07）
+        shortName=short_name(name),
+        photoSheetPages=_photo_sheet_pages(photos, images, short_name(name)),
     )
     return {
         'contractor': record.contractor_name or '',

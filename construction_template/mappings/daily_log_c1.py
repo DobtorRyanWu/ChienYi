@@ -154,6 +154,8 @@ def build_context(record):
         # 表頭
         'project.contractor': _contractor(project),
         'project.name': project.name or '',
+        # 契約編號：淞源版第一聯用（2026-12-07 m1126-22；系統預設與新北版樣板沒有這一格）
+        'project.contractNo': project.contract_no or '',
         'project.beginAt': roc_date(project.contract_start_date),
         'project.finishAt': roc_date(project.contract_end_date),
         'serialNo': record.name or '',
