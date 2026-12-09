@@ -24,6 +24,8 @@ import logging
 from odoo import models, fields, api, _
 from odoo.exceptions import UserError
 
+from odoo.addons.construction_supervision_base.utils.local_date import local_today
+
 _logger = logging.getLogger(__name__)
 
 
@@ -48,6 +50,15 @@ class SupervisionPhotoUploadWizard(models.TransientModel):
     category_id = fields.Many2one(
         'supervision.photo.category', string='材料分類')
     location_description = fields.Char(string='拍攝地點說明')
+
+    # 預設台灣的今天；補傳以前拍的照片改成當天（LINE 轉存的照片沒有 EXIF 拍攝時間，系統讀不到）。
+    # 換成 shot_at 的規則在 supervision.photo._shot_at_from_local_date()，與手機上傳頁共用。
+    shot_date = fields.Date(
+        string='拍攝日期',
+        required=True,
+        default=lambda self: local_today(),
+        help='這批照片的拍攝日期，預設今天。補傳以前拍的照片請改成拍攝當天；'
+             '之後也可在照片管理逐張修改。')
 
     latitude = fields.Float(string='緯度', digits=(10, 7))
     longitude = fields.Float(string='經度', digits=(10, 7))
@@ -129,6 +140,9 @@ class SupervisionPhotoUploadWizard(models.TransientModel):
                     '批次上傳：supervision.photo 沒有對應 %s 的來源欄位，'
                     '照片會建立但不會掛在來源記錄上', record._name)
 
+        # 整批同一個拍攝日期（使用者填的；填今天＝上傳當下，與原本相同）
+        shot_at = Photo._shot_at_from_local_date(self.shot_date) or fields.Datetime.now()
+
         photos = Photo
         for att in self.attachment_ids:
             att_copy = self._detach_attachment(att)
@@ -140,7 +154,7 @@ class SupervisionPhotoUploadWizard(models.TransientModel):
                 'description': self.description or att_copy.name,
                 'category_id': self.category_id.id or False,
                 'location_description': self.location_description or '',
-                'shot_at': fields.Datetime.now(),
+                'shot_at': shot_at,
                 'latitude': self.latitude,
                 'longitude': self.longitude,
             }

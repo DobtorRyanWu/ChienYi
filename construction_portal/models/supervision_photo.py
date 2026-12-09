@@ -71,8 +71,9 @@ class SupervisionPhotoPortal(models.Model):
         if vals.get('description'):
             photo_name = vals.pop('description')
 
-        # 處理日期欄位
-        shot_date = vals.pop('photo_date', None)
+        # 上傳頁的「拍攝日期」：換成 shot_at 才寫得進去（shot_date 是從 shot_at 算出來的，
+        # 原本寫 shot_date 會被蓋回上傳當下的日期，填了等於沒填）。空值或格式不對 → 上傳當下。
+        shot_at = self._shot_at_from_local_date(vals.pop('photo_date', None))
 
         vals.update({
             'name': photo_name,
@@ -83,8 +84,8 @@ class SupervisionPhotoPortal(models.Model):
         # P9：呼叫端有指定來源分類就尊重（原本無條件蓋成 other）
         vals.setdefault('source_model', 'other')
 
-        if shot_date:
-            vals['shot_date'] = shot_date
+        if shot_at:
+            vals['shot_at'] = shot_at
 
         photo = self.sudo().create(vals)
 

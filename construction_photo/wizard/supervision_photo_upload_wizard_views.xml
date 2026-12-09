@@ -35,6 +35,8 @@
 
                 <group string="這批照片的共用資訊（之後可在照片管理逐張修改）">
                     <group>
+                        <!-- 預設今天；補傳以前拍的照片改成拍攝當天（淞源 12-09） -->
+                        <field name="shot_date"/>
                         <field name="description"
                                placeholder="留空則自動使用檔案名稱"/>
                         <field name="category_id" options="{'no_create': True}"/>

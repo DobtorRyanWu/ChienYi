@@ -1,15 +1,23 @@
 # -*- coding: utf-8 -*-
 
 import logging
+from datetime import datetime, time
 from io import BytesIO
+
+import pytz
 
 from odoo import models, fields, api, Command
 from odoo.exceptions import UserError, ValidationError
 from odoo.osv import expression
 
-from odoo.addons.construction_supervision_base.utils.local_date import to_local_date
+from odoo.addons.construction_supervision_base.utils.local_date import (
+    LOCAL_TZ, local_today, to_local_date)
 
 _logger = logging.getLogger(__name__)
+
+# 使用者只填拍攝「日期」（批次上傳）時，存成那一天台灣時間的幾點。
+# 取中午：離午夜最遠，之後不論用 UTC 或台灣時間換算都還是同一天。
+SHOT_DATE_LOCAL_HOUR = 12
 
 # Pillow 是官方 odoo:18.0 image 內建（實測 10.2.0），不需額外安裝。
 # 仍做保護性 import：缺了只是讀不到 EXIF，不該讓整個模組載不起來。
@@ -157,7 +165,32 @@ class SupervisionPhoto(models.Model):
         """
         for photo in self:
             photo.shot_date = to_local_date(photo.shot_at) or False
-    
+
+    @api.model
+    def _shot_at_from_local_date(self, value):
+        """使用者填的拍攝日期（台灣日期，date 或 'YYYY-MM-DD'）→ shot_at（naive UTC）。
+
+        批次上傳（後台精靈、手機上傳頁）共用：補傳以前拍的照片時，拍攝日期要能填當天，
+        不能變成上傳當下（淞源 12-09：LINE 轉存的照片沒有 EXIF 拍攝時間，只能人工填）。
+        - 空值、格式不對 → None：呼叫端沿用預設（上傳當下）
+        - 台灣的今天 → 現在：保留真實時刻，與沒填相同
+        - 其他日期 → 那一天台灣時間 SHOT_DATE_LOCAL_HOUR 點
+
+        shot_date 是從 shot_at 算出來的（沒有 inverse），只寫 shot_date 會被蓋回 shot_at 的日期，
+        所以一律換成 shot_at 再寫。
+        """
+        if not value:
+            return None
+        try:
+            day = fields.Date.to_date(value)
+        except (ValueError, TypeError):
+            _logger.warning('拍攝日期格式不對，改用上傳當下：%r', value)
+            return None
+        if day == local_today():
+            return fields.Datetime.now()
+        local_dt = LOCAL_TZ.localize(datetime.combine(day, time(SHOT_DATE_LOCAL_HOUR)))
+        return local_dt.astimezone(pytz.utc).replace(tzinfo=None)
+
     @api.depends('description', 'attachment_id.name')
     def _compute_name(self):
         """自動產生照片摘要"""

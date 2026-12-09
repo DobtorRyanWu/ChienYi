@@ -44,3 +44,4 @@ from . import test_project_timeline  # 單一工程的時程彙整：工期、�
 from . import test_portal_timeline_page_20261201  # 手機工程時程頁：版面換算、路由權限、樣式守則（甘特圖第四段，2026-12-01）
 from . import test_contract_amount_locked_20261202  # 有已套用變更單後前台不能改契約金額（2026-12-02，2.47.0）
 from . import test_inspection_pdf_and_caption  # 手機列印（PDF）與逐張改照片說明的守衛（淞源 1126，2026-11-30）
+from . import test_photo_upload_shot_date  # 手機上傳頁的拍攝日期要真的存進去（淞源 2026-12-09）
