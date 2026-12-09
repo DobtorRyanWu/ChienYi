@@ -19,6 +19,17 @@ class ResCompany(models.Model):
         help='每個月幾號（含）以前要提出估驗。公司儀表板「最近一期估驗」的準時燈號用它判斷：'
              '這個月送件日以前提出＝準時、之後才提出＝逾期送、過了送件日還沒提出＝逾期未送。')
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        """新增公司：替「自家公司是營造廠的公司員工」補進允許公司（2026-12-09 分級重整）。
+
+        這種帳號的工程掛在監造公司底下，站上之後多一家監造公司（放進別家監造廠的工程）也要看得到；
+        邏輯在 res.users._dash_add_companies_to_contractor_staff（只加新增的這幾家，本庫主公司不加）。
+        """
+        companies = super().create(vals_list)
+        self.env['res.users']._dash_add_companies_to_contractor_staff(companies)
+        return companies
+
     @api.constrains('dash_estimate_due_day')
     def _check_dash_estimate_due_day(self):
         for company in self:

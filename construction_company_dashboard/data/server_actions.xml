@@ -31,4 +31,15 @@
         <field name="state">code</field>
         <field name="code">action = records.action_revert_to_portal_role()</field>
     </record>
+
+    <!-- 2026-12-09 分級重整：任何一種帳號 → 公司員工（後台全部能改、手機能審核；方法內再檢查工程管理者與拒絕的情形） -->
+    <record id="action_set_company_staff" model="ir.actions.server">
+        <field name="name">設為公司員工（後台全部能改＋手機能審核）</field>
+        <field name="model_id" ref="base.model_res_users"/>
+        <field name="binding_model_id" ref="base.model_res_users"/>
+        <field name="binding_view_types">form</field>
+        <field name="groups_id" eval="[(4, ref('construction_supervision_base.group_engineering_manager'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.action_set_company_staff()</field>
+    </record>
 </odoo>

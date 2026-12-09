@@ -28,6 +28,16 @@ COMPANY_TYPE_CONTRACTOR = 'contractor'
 # 本庫主公司：本產品裡一定是監造公司或千溢，永遠不當營造廠（見 _dash_company_is_contractor）
 MAIN_COMPANY_XMLID = 'base.main_company'
 
+# ── 公司員工（2026-12-09 分級重整）──
+# 使用者定案的分級：管理員（千溢工程師）／代操作員（千溢替客戶操作的人）／公司員工（這個站自家公司的人，監造或營造都算）／
+# 現場人員／閱覽者。「公司員工」在後台能改全部業務資料、手機能審核。
+# * STAFF_GROUP_XMLID（工程後台使用者）：後台業務資料的存取權都掛在它身上；代操作員、工程管理者、公司員工群組都隱含它。
+# * COMPANY_STAFF_GROUP_XMLID（公司員工）：多一件事——帶了它的內部帳號，主要公司／範圍公司是營造廠也不算營造方
+#   （_dash_is_contractor_side 開頭放行）。只能由工程管理者用伺服器動作指派，換版不會自動替任何帳號加上。
+#   拿掉這個群組，帳號就回到原本的判定（公司是營造廠＝營造方＝後台唯讀），不會變成不受限。
+STAFF_GROUP_XMLID = 'construction_supervision_base.group_supervisor_admin'
+COMPANY_STAFF_GROUP_XMLID = 'construction_supervision_base.group_company_staff'
+
 # ── 後台角色帳號（老闆／主管的內部唯讀帳號；S1，2026-11-10）──
 # 群組定義在 construction_company_dashboard（模組沒裝 → env.ref 回 None → 判定一律為否）。
 # 組合：層級（老闆 ROLE_BOSS 隱含主管 ROLE_MANAGER）＋方別標記恰好一個——
@@ -340,6 +350,9 @@ class ResUsers(models.Model):
         """
         self.ensure_one()
         user = self.sudo()
+        if user._dash_is_marked_company_staff():
+            # 公司員工（自家公司的人）：公司是營造廠也不算營造方（2026-12-09 分級重整）
+            return False
         return bool(
             user._dash_in_group(DASH_CONTRACTOR_MANAGER_XMLID)
             or user.is_contractor_org
@@ -347,6 +360,31 @@ class ResUsers(models.Model):
             or self._dash_company_is_contractor(user.dash_scope_company_id)
             or self._dash_company_is_contractor(user.company_id)
         )
+
+    def _dash_is_marked_company_staff(self):
+        """帶「公司員工」群組、而且放行得了的內部帳號（2026-12-09 分級重整）。**營造方判定的放行條件只有這一份。**
+
+        fail-closed：前台帳號不算；同時帶營造廠主管群組（唯讀載體）的不算——那種組合 ORM 的群組允許清單會擋，
+        這裡是「就算用 SQL 繞過，也不會因此變成不受限」的第二道。角色群組、控台讀取群組不必在這裡看：
+        _dash_is_restricted() 另有 _is_role_account()／_dash_is_console_reader() 兩項，帶了仍然受限。
+        """
+        self.ensure_one()
+        user = self.sudo()
+        return bool(
+            not user.share
+            and user._dash_in_group(COMPANY_STAFF_GROUP_XMLID)
+            and not user._dash_in_group(DASH_CONTRACTOR_MANAGER_XMLID)
+        )
+
+    def _dash_is_contractor_company_staff(self):
+        """自家公司是營造廠的公司員工：放行條件成立，而且範圍公司（耐久的自家公司標記）是營造廠。
+
+        這種帳號的工程掛在別家（監造）公司底下，所以允許公司要含站上其他公司、後台預設把允許公司全開
+        （construction_company_dashboard：res_users_guard、ir_http）。監造公司的員工範圍公司是空的，回 False。
+        """
+        self.ensure_one()
+        return bool(self._dash_is_marked_company_staff()
+                    and self._dash_company_is_contractor(self.sudo().dash_scope_company_id))
 
     def _dash_scope_ok(self):
         """範圍合格。False → 讀取規則預設拒絕（框架以外只剩本人，合約 §1-7、§0b-16）。
@@ -461,6 +499,15 @@ class ResUsers(models.Model):
         self.ensure_one()
         return bool(self._is_internal() and not self._dash_is_restricted())
 
+    def _is_company_staff(self):
+        """能操作整個系統的後台人員：不受限的內部帳號，而且帶「工程後台使用者」（代操作員、工程管理者、公司員工都隱含它）。
+
+        2026-12-09 使用者定案「普通員工在手機審核：可以，跟後台一致」——後台的審核、結案按鈕本來就不限身分，
+        手機的管理權（_portal_can_manage）看這裡。沒帶工程後台使用者的一般內部帳號不算（它在後台也改不到業務資料）。
+        """
+        self.ensure_one()
+        return bool(self._is_backend_staff() and self._dash_in_group(STAFF_GROUP_XMLID))
+
     def _construction_org_side(self):
         """組織方別 'supervision'／'contractor'／None（S1 只定義；S2 才接上缺失類型）。
 
@@ -508,11 +555,16 @@ class ResUsers(models.Model):
         return None
 
     def _portal_can_manage(self):
-        """手機的管理權（建工程、審核、工期展延…）：老闆、主管、系統管理者、代操作員。"""
+        """手機的管理權（建工程、審核、工期展延…）：老闆、主管、系統管理者、代操作員、公司員工（_is_company_staff）。
+
+        代操作員、工程管理者本來就符合 _is_company_staff()；兩個群組仍各列一項，是為了它們被判成受限時行為照舊
+        （例：代操作員的主要公司是營造廠——管理權照舊有，審核類仍由 _portal_review_visible 擋）。
+        """
         self.ensure_one()
         return bool(self._portal_role_level() in PORTAL_MANAGE_LEVELS
                     or self._dash_in_group(SYSTEM_GROUP_XMLID)
-                    or self._dash_in_group(OPERATOR_GROUP_XMLID))
+                    or self._dash_in_group(OPERATOR_GROUP_XMLID)
+                    or self._is_company_staff())
 
     def _portal_is_field_only(self):
         """現場人員（而且不是老闆、主管、系統管理者）：寫入只能限自己建立的單據。"""

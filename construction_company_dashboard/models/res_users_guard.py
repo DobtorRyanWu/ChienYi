@@ -10,6 +10,10 @@
 * 兩步驟驗證（auth_totp）：要不要強制看 DASH_REQUIRE_TOTP（S2 fix2-Z，使用者 11-11 暫定：先不強制），唯一判斷點
   _dash_totp_missing；範圍不合格見 _dash_scope_ok。啟用／改密碼／改語言時區走核心 self-writeable 的 sudo，不受拒寫規則影響
   （見 tests/test_account_setup.py）。
+* 伺服器動作「設為公司員工」（工程管理者限定；2026-12-09 分級重整）：把任何一種帳號（前台帳號、後台角色帳號、營造廠主管、
+  借代操作員設定的客戶帳號、既有的後台使用者）改成「公司員工」——後台業務資料全部能改、手機能審核。公司是營造廠也適用
+  （判定在 construction_supervision_base res.users._dash_is_marked_company_staff）。換版不會自動轉任何帳號。
+  自家公司是營造廠的公司員工，允許公司＝站上所有公司扣掉本庫主公司（工程掛在監造公司底下）；之後新增公司自動補上。
 * XML-RPC／JSON-RPC 外部 API 只收 API key（S2 fix3-9，使用者 11-11）：受限內部帳號（營造廠主管、後台角色帳號、控台讀取）
   走 /xmlrpc、/jsonrpc 不收密碼（_rpc_api_keys_only）；瀏覽器、手機登入照常只要密碼。這不是「密碼不能跑程式」：
   程式可用密碼走互動式登入（/web/session/authenticate）取得 session 再打 /web/dataset/call_kw（S2 第三輪 red-team F1；
@@ -22,10 +26,12 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from odoo.addons.construction_supervision_base.models.res_users import (
+    COMPANY_STAFF_GROUP_XMLID,
     COMPANY_TYPE_CONTRACTOR,
     CONTRACTOR_ORG_GROUP_XMLID,
     DASH_CONSOLE_READER_XMLID,
     DASH_CONTRACTOR_MANAGER_XMLID,
+    MAIN_COMPANY_XMLID,
     MANAGER_GROUP_XMLID,
     PORTAL_ROLE_GROUP_BY_LEVEL,
     ROLE_BOSS_XMLID,
@@ -36,6 +42,7 @@ from odoo.addons.construction_supervision_base.models.res_users import (
     ROLE_SIDE_SUPERVISION,
     ROLE_SUPERVISION_XMLID,
     SUPERVISION_ORG_GROUP_XMLID,
+    SYSTEM_GROUP_XMLID,
 )
 
 from .rule_scope import ROLE_FEEDBACK_OWN, ROLE_FEEDBACK_REFERENCE
@@ -91,6 +98,11 @@ LEVEL_TO_ROLE_GROUP = {ROLE_LEVEL_BOSS: ROLE_BOSS_XMLID, ROLE_LEVEL_MANAGER: ROL
 # 轉換會改到、改回要逐欄寫回的 res.users 欄位（S2 fix1-P）；轉換時原值存進 dash_role_origin
 ROLE_ORIGIN_FIELDS = ('groups_id', 'is_supervision_org', 'is_contractor_org', 'dash_scope_company_id',
                       'company_id', 'company_ids')
+# 系統內建帳號（超級使用者、訪客、內部帳號範本、前台帳號範本）：「設為公司員工」一律拒絕。
+# 訪客帳號一旦變成公司員工，沒登入的人就等於公司員工（2026-12-09 審查 #1）
+BUILTIN_ACCOUNT_XMLIDS = ('base.user_root', 'base.public_user', 'base.default_user', 'base.template_portal_user_id')
+# 公文歸屬欄位（construction_office，選裝；本模組不依賴它，沒裝就沒有這一欄）：「設為公司員工」替營造廠員工設成自家公司
+OFFICE_ACTING_COMPANY_FIELD = 'office_acting_company_id'
 # 方別：後台方別標記 ↔ 前台組織群組
 SIDE_TO_ROLE_MARKER = {ROLE_SIDE_CONTRACTOR: DASH_CONTRACTOR_MANAGER_XMLID, ROLE_SIDE_SUPERVISION: ROLE_SUPERVISION_XMLID}
 SIDE_TO_ORG_GROUP = {ROLE_SIDE_CONTRACTOR: CONTRACTOR_ORG_GROUP_XMLID, ROLE_SIDE_SUPERVISION: SUPERVISION_ORG_GROUP_XMLID}
@@ -476,6 +488,90 @@ class ResUsers(models.Model):
             if not user.share:
                 raise UserError(_('帳號「%s」改回後不是前台帳號，已取消。', user.display_name))
         return self._dash_notify(_('已改回前台角色帳號：%s。', '、'.join(self.mapped('display_name'))))
+
+    # ── 伺服器動作「設為公司員工」（2026-12-09 分級重整）────────────────────────────
+    # 使用者定案：這個站自家公司的人（監造或營造都算，含老闆、主管、文書）都是「公司員工」，能操作整個系統；
+    # 代操作員只留給千溢的人。換版不會自動轉任何帳號，要轉誰由工程管理者逐一執行這個動作。
+    def _dash_company_staff_own_company(self):
+        """這個帳號的自家公司：範圍公司（或主要公司）是營造廠就用那家營造廠，否則用主要公司。
+
+        借代操作員設定的營造廠帳號（主要公司掛在監造公司）要先在使用者表單把「範圍公司」填成自家營造廠再執行。
+        """
+        self.ensure_one()
+        return self._dash_role_conversion_scope() or self.sudo().company_id
+
+    @api.model
+    def _dash_company_staff_companies(self):
+        """自家公司是營造廠的公司員工該有的允許公司：站上所有公司，扣掉本庫主公司（主公司是千溢或監造公司自己）。"""
+        companies = self.env['res.company'].sudo().search([])
+        main = self.env.ref(MAIN_COMPANY_XMLID, raise_if_not_found=False)
+        return companies - main if main else companies
+
+    @api.model
+    def _dash_add_companies_to_contractor_staff(self, companies):
+        """新增的公司 companies 補進「自家公司是營造廠的公司員工」的允許公司（只加這幾家；管理者手動拿掉的不會被加回）。"""
+        group = self.env.ref(COMPANY_STAFF_GROUP_XMLID, raise_if_not_found=False)
+        companies = companies.sudo() & self._dash_company_staff_companies()
+        if not group or not companies:
+            return
+        users = self.sudo().with_context(active_test=False).search([
+            ('groups_id', 'in', group.id), ('dash_scope_company_id', '!=', False)])
+        for user in users.filtered(lambda u: u._dash_is_contractor_company_staff()):
+            missing = companies - user.company_ids
+            if missing:
+                user.write({'company_ids': [(4, company.id) for company in missing]})
+
+    def action_set_company_staff(self):
+        """任何一種帳號 → 公司員工（同一個 user id）。群組一次寫成「公司員工＋站內通知」，載體群組與代操作員都拿掉。
+
+        * 自家公司（_dash_company_staff_own_company）是營造廠：範圍公司＝主要公司＝那家營造廠，允許公司＝站上所有公司
+          扣掉本庫主公司（_dash_company_staff_companies）；有裝公文模組的話，公文歸屬（office_acting_company_id）
+          也設成自家營造廠——工程掛在監造公司底下，不設的話選了工程的公文會歸到監造公司。
+          範圍公司留著當「自家公司是營造廠」的耐久標記（主要公司使用者自己改得到）：營造方判定已在開頭放行，
+          留著不會讓它變營造方；日後群組被拿掉，帳號會因為它回到營造方＝唯讀（fail-closed）。
+        * 自家公司是監造公司：主要公司、允許公司不動，範圍公司清空。
+        * 組織旗標照自家公司的類型（只影響缺失單類型，_construction_org_side）：營造廠員工建的是營造缺失單，
+          監造公司員工建的是監造缺失單——和轉換前的手機帳號同一個規則。
+        * 轉換前的設定存進 dash_role_origin（帳號上還沒有紀錄時才存，保住最早的原值），供日後照紀錄還原。
+        拒絕：自己、系統內建帳號（BUILTIN_ACCOUNT_XMLIDS：超級使用者、訪客、兩個範本帳號）、帶系統設定的帳號
+        （工程管理者要先降級）、控台讀取帳號（機器用）。
+        轉完若仍受限或不是公司員工 → UserError（整筆取消）。
+        """
+        self._dash_require_engineering_manager(_('設為公司員工'))
+        groups = _groups_by_xmlid(self.env, (COMPANY_STAFF_GROUP_XMLID, INBOX_GROUP_XMLID))
+        builtin = self.env['res.users'].sudo().with_context(active_test=False).browse(
+            [account.id for account in (self.env.ref(xmlid, raise_if_not_found=False)
+                                        for xmlid in BUILTIN_ACCOUNT_XMLIDS) if account])
+        for user in self.sudo():
+            if user.id == self.env.user.id or user._is_superuser() or user in builtin:
+                raise UserError(_('不能轉換自己或系統內建帳號。'))
+            if user._dash_in_group(SYSTEM_GROUP_XMLID):
+                raise UserError(_(
+                    '帳號「%s」帶有系統設定權限（工程管理者），不能直接設為公司員工；請先用「降級為代操作員」再執行。',
+                    user.display_name))
+            if user._dash_is_console_reader():
+                raise UserError(_('帳號「%s」是控台讀取帳號（機器用），不能設為公司員工。', user.display_name))
+            own = user._dash_company_staff_own_company()
+            contractor = self._dash_company_is_contractor(own)
+            vals = {
+                'groups_id': [(6, 0, groups.ids)],
+                'is_contractor_org': contractor,
+                'is_supervision_org': not contractor,
+                'dash_scope_company_id': own.id if contractor else False,
+                'company_id': own.id,
+            }
+            if contractor:
+                vals['company_ids'] = [(6, 0, (self._dash_company_staff_companies() | own).ids)]
+                if OFFICE_ACTING_COMPANY_FIELD in user._fields:
+                    vals[OFFICE_ACTING_COMPANY_FIELD] = own.id
+            if not user.dash_role_origin:
+                vals['dash_role_origin'] = user._dash_role_origin_values()
+            user.write(vals)
+            if user._dash_is_restricted() or not user._is_company_staff():
+                raise UserError(_('帳號「%s」轉換後不是預期的公司員工（仍是受限帳號），已取消。', user.display_name))
+        # 訊息帶出自家公司：設錯人（把別家公司的人設成公司員工）當場看得出來
+        names = '、'.join('%s（%s）' % (user.display_name, user.company_id.display_name) for user in self.sudo())
+        return self._dash_notify(_('已設為公司員工（後台全部能改、手機能審核）：%s。', names))
 
     @api.model
     def _dash_sync_feedback_acl(self):

@@ -250,7 +250,9 @@ class TestRoleAccountGates(TransactionCase):
 class TestProjectEditButtonHttp(HttpCase):
     """fix2-O：工程資訊頁的「編輯」按鈕與編輯頁 GET 同一把尺（有管理權、而且不是營造方／控台讀取）。
 
-    沒有管理權的既有內部監造人員：fix1 之後 GET 編輯頁從「打得開但存不了」變成 403，按鈕也一起藏起來。
+    沒有管理權的內部帳號：fix1 之後 GET 編輯頁從「打得開但存不了」變成 403，按鈕也一起藏起來。
+    2026-12-09 分級重整（使用者：普通員工在手機審核「可以，跟後台一致」）：監造公司的後台人員（工程後台使用者）
+    在手機有管理權了（res.users._is_company_staff），編輯按鈕與編輯頁都開；沒帶工程後台使用者的一般內部帳號照舊不行。
     """
 
     PASSWORD = 'Role-edit-pass1'
@@ -276,6 +278,7 @@ class TestProjectEditButtonHttp(HttpCase):
         cls.sb.sudo().write({'totp_secret': MANAGER_TOTP_SECRET})
         cls.staff = user('role_eb_staff', ['base.group_user', 'construction_supervision_base.group_supervisor_admin'])
         cls.operator = user('role_eb_operator', ['base.group_user', OPERATOR])
+        cls.plain = user('role_eb_plain', ['base.group_user'])
 
     def _login(self, user):
         # 已啟用 TOTP 的帳號：核心對非互動式登入只收 API 金鑰；HttpCase.authenticate 是非互動式，測試裡當互動式登入
@@ -284,8 +287,9 @@ class TestProjectEditButtonHttp(HttpCase):
 
     def test_edit_button_matches_edit_page(self):
         edit_url = f'/construction/{self.project.id}/edit'
-        # S2：監造老闆角色帳號照舊前台監造老闆（可以編輯）；沒有管理權的監造人員照舊不行
-        for user, can_edit in ((self.sb, True), (self.staff, False), (self.operator, True)):
+        # S2：監造老闆角色帳號照舊前台監造老闆（可以編輯）；後台人員（工程後台使用者）2026-12-09 起可以；
+        # 沒有管理權的一般內部帳號照舊不行
+        for user, can_edit in ((self.sb, True), (self.staff, True), (self.operator, True), (self.plain, False)):
             self._login(user)
             page = self.url_open(f'/construction/{self.project.id}/info')
             self.assertEqual(page.status_code, 200, f'{user.login}：工程資訊頁打得開')
