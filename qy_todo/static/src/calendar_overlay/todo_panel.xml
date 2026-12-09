@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="qy_todo.TodoCalendarPanel">
+        <div class="o_qy_todo_panel d-print-none">
+            <!-- 抬頭不換行：右側欄拖窄時寧可截掉標題，也不要「我的待辦」一字一行 -->
+            <div class="o_qy_todo_panel_header d-flex align-items-center text-nowrap">
+                <span class="o_qy_todo_panel_heading fw-bold text-truncate"><i class="fa fa-check-square-o me-1"/>我的待辦</span>
+                <span class="o_qy_todo_panel_count badge rounded-pill text-bg-secondary ms-2 flex-shrink-0" t-esc="count"/>
+                <button type="button" class="o_qy_todo_panel_add btn btn-sm btn-light ms-auto flex-shrink-0" title="新增待辦"
+                        t-on-click="() => props.createTodo()">
+                    <i class="fa fa-plus"/>
+                </button>
+            </div>
+            <div class="o_qy_todo_panel_list">
+                <t t-if="props.panel.overdue.length">
+                    <div class="o_qy_todo_panel_section text-danger">逾期</div>
+                    <t t-foreach="props.panel.overdue" t-as="item" t-key="'overdue_' + item.id">
+                        <t t-call="qy_todo.TodoCalendarPanel.item">
+                            <t t-set="overdue" t-value="true"/>
+                        </t>
+                    </t>
+                    <a t-if="hiddenOverdue > 0" href="#" class="o_qy_todo_panel_more d-block small text-danger text-truncate"
+                       t-on-click.prevent="() => props.openOverdue()">
+                        還有 <t t-esc="hiddenOverdueLabel"/> 筆更早的逾期 <i class="fa fa-angle-right"/>
+                    </a>
+                </t>
+                <t t-if="props.panel.period.length">
+                    <div class="o_qy_todo_panel_section o_qy_todo_panel_period text-muted" t-esc="periodLabel"/>
+                    <t t-foreach="props.panel.period" t-as="item" t-key="'period_' + item.id">
+                        <t t-call="qy_todo.TodoCalendarPanel.item">
+                            <t t-set="overdue" t-value="false"/>
+                        </t>
+                    </t>
+                </t>
+                <div t-if="!count" class="o_qy_todo_panel_empty small text-muted"><t t-esc="periodLabel"/> 沒有待辦。</div>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="qy_todo.TodoCalendarPanel.item">
+        <!-- 一筆一行：標題放得下多少算多少（多的截掉，滑鼠停上去看全文），日期靠右。
+             1.4.1 以前是標題、日期各一行；8069 和正式站的後台字是 20px，一筆兩行太高，
+             筆電 1280×720 只看得到 4 筆（使用者 12-01 選了一筆一行） -->
+        <a href="#" class="o_qy_todo_panel_item d-flex align-items-baseline gap-1"
+           t-att-class="{ o_qy_todo_panel_overdue: overdue }"
+           t-att-data-todo-id="item.id" t-att-title="item.title"
+           t-on-click.prevent="() => props.openTodo(item.id)">
+            <i class="fa fa-square-o"/>
+            <!-- 有填時間的待辦：標題前面先寫幾點 -->
+            <span t-if="item.time" class="o_qy_todo_panel_time flex-shrink-0 fw-bold" t-esc="item.time"/>
+            <span class="o_qy_todo_panel_title flex-grow-1 text-truncate" t-att-class="{ 'fw-bold': isUrgent(item) }" t-esc="item.title"/>
+            <span class="o_qy_todo_panel_date flex-shrink-0 small ms-1" t-esc="dateLabel(item, overdue)"/>
+        </a>
+    </t>
+
+</templates>

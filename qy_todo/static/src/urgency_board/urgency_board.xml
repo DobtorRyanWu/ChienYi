@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 標準看板畫面，在卡片區上方多一列：看板的切換「依緊急程度｜天｜週｜月」（樣式沿用週看板的選週列） -->
+    <t t-name="qy_todo.UrgencyBoardView" t-inherit="web.KanbanView" t-inherit-mode="primary">
+        <xpath expr="//t[@t-component='props.Renderer']" position="before">
+            <div class="o_qy_todo_weekbar o_qy_todo_urgencybar d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom bg-view" role="toolbar" aria-label="看板的分欄方式">
+                <TodoBoardSwitch active="qyBoard"/>
+                <span class="o_qy_todo_urgency_hint small text-muted">把卡片拖到別欄，就是改它的緊急程度</span>
+            </div>
+        </xpath>
+    </t>
+
+</templates>

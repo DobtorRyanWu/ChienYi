@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_qy_todo_log_list" model="ir.ui.view">
+        <field name="name">qy.todo.log.list</field>
+        <field name="model">qy.todo.log</field>
+        <field name="arch" type="xml">
+            <list string="完成紀錄" create="0" edit="0" decoration-muted="state == 'cancelled'">
+                <field name="done_date"/>
+                <field name="name"/>
+                <field name="user_id" widget="many2one_avatar_user"/>
+                <field name="state" widget="badge" decoration-success="state == 'done'"/>
+                <field name="res_name"/>
+                <field name="plan_date"/>
+                <field name="date_deadline" optional="hide"/>
+                <field name="estimated_hours" widget="float_time" sum="預估工時合計"/>
+                <field name="actual_hours" widget="float_time" sum="實際工時合計"/>
+                <field name="postpone_count" optional="show"/>
+                <field name="project_id" optional="hide"/>
+                <field name="feedback" optional="show"/>
+                <button name="action_open_document" type="object" icon="fa-external-link" title="開啟來源文件"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qy_todo_log_search" model="ir.ui.view">
+        <field name="name">qy.todo.log.search</field>
+        <field name="model">qy.todo.log</field>
+        <field name="arch" type="xml">
+            <search string="完成紀錄">
+                <field name="name"/>
+                <field name="user_id"/>
+                <field name="res_name"/>
+                <field name="project_id"/>
+                <filter name="mine" string="我的" domain="[('user_id', '=', uid)]"/>
+                <separator/>
+                <filter name="done" string="已完成" domain="[('state', '=', 'done')]"/>
+                <filter name="cancelled" string="已取消" domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="done_date" string="完成日期" date="done_date"/>
+                <group expand="0" string="分組">
+                    <filter name="group_user" string="負責人" context="{'group_by': 'user_id'}"/>
+                    <filter name="group_week" string="完成的那一週" context="{'group_by': 'done_date:week'}"/>
+                    <filter name="group_project" string="專案" context="{'group_by': 'project_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_qy_todo_log" model="ir.actions.act_window">
+        <field name="name">完成紀錄</field>
+        <field name="res_model">qy.todo.log</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_mine': 1}</field>
+    </record>
+</odoo>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 兩個入口（1.9.0，使用者 12-04：「把行事曆跟待辦拆開」，選的是只拆入口）：
+           行事曆  ＝原生日曆畫面（日／週／月用它自己的切換；上面照舊畫得出我的待辦、右側有待辦清單）
+           待辦事項＝自己的待辦一頁，加我的週報、完成紀錄、管理
+         11-30～12-03 是一個入口「待辦與行事曆」。這次只動選單，兩邊的畫面都沒有拿掉東西。
+         原生「日曆」「待辦事項」兩個圖示仍在 models/ir_ui_menu.py 收起來（由這兩個取代）。
+         1.4.0 拿掉「我的一週」「我的一月」「個人便條」三個選單（使用者 12-01 說太累贅）；
+         週看板、月看板的動作與畫面先留著不刪，只是沒有入口；原生待辦事項升級時搬成待辦。 -->
+
+    <!-- 行事曆：排在待辦事項前面（sequence 小的在前） -->
+    <menuitem id="menu_qy_calendar_root" name="行事曆" sequence="12"
+              web_icon="calendar,static/description/icon.png" groups="base.group_user"/>
+    <menuitem id="menu_qy_todo_calendar" name="行事曆" parent="menu_qy_calendar_root" sequence="5"
+              action="calendar.action_calendar_event"/>
+    <!-- 原生日曆的設定（原本在「日曆 > 配置」底下） -->
+    <menuitem id="menu_qy_todo_config" name="設定" parent="menu_qy_calendar_root" sequence="90"
+              groups="base.group_system"/>
+    <menuitem id="menu_qy_todo_config_event_type" name="會議類型" parent="menu_qy_todo_config" sequence="10"
+              action="calendar.action_calendar_event_type"/>
+    <menuitem id="menu_qy_todo_config_alarm" name="提醒" parent="menu_qy_todo_config" sequence="20"
+              action="calendar.action_calendar_alarm"/>
+
+    <!-- 待辦事項：xmlid 沿用原本那個入口的（menu_qy_todo_root），只改名稱與排序 -->
+    <menuitem id="menu_qy_todo_root" name="待辦事項" sequence="13"
+              web_icon="qy_todo,static/description/icon.png" groups="base.group_user"/>
+    <!-- 排第一個：點圖示進來開的是第一個有畫面的子選單。
+         12-02 使用者：待辦要有自己一頁（1.4.0 拿掉個人便條、我的一週之後就沒有了） -->
+    <menuitem id="menu_qy_todo_mine" name="待辦事項" parent="menu_qy_todo_root" sequence="10"
+              action="action_qy_todo_mine"/>
+    <menuitem id="menu_qy_weekly_report_mine" name="我的週報" parent="menu_qy_todo_root" sequence="20"
+              action="action_qy_weekly_report_mine"/>
+    <menuitem id="menu_qy_todo_log" name="完成紀錄" parent="menu_qy_todo_root" sequence="30"
+              action="action_qy_todo_log"/>
+
+    <menuitem id="menu_qy_todo_manage" name="管理" parent="menu_qy_todo_root" sequence="80"
+              groups="group_qy_todo_manager"/>
+    <menuitem id="menu_qy_todo_all" name="待辦總覽" parent="menu_qy_todo_manage" sequence="10"
+              action="action_qy_todo_all"/>
+    <menuitem id="menu_qy_weekly_report_all" name="所有週報" parent="menu_qy_todo_manage" sequence="20"
+              action="action_qy_weekly_report_all"/>
+</odoo>

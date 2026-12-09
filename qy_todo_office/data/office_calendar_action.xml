@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 工程行事曆右上角的切換鈕也有「活動」（時鐘圖示）：列出指派給自己的全部活動。
+         檢視類型與畫面在 qy_todo（models/ir_ui_view.py、static/src/activities_view/）。 -->
+    <record id="view_qy_office_calendar_event_activities" model="ir.ui.view">
+        <field name="name">construction.calendar.event.qy_activities</field>
+        <field name="model">construction.calendar.event</field>
+        <field name="arch" type="xml">
+            <qy_activities/>
+        </field>
+    </record>
+
+    <!-- 只改資料庫裡那筆動作的 view_mode，construction_office 的檔案不動。
+         不放 noupdate：construction_office 升級會把 view_mode 寫回原樣，本模組跟著升級時要再加一次。
+         解除安裝時由 uninstall_hook 拿掉（__init__.py）。 -->
+    <function model="ir.actions.act_window" name="_qy_todo_add_activities_view">
+        <value eval="[ref('construction_office.action_calendar_event')]"/>
+    </function>
+</odoo>

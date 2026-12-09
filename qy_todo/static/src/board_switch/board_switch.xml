@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 看板上方的切換：目前這一種是按下去的樣子（data-board 給測試與樣式認） -->
+    <t t-name="qy_todo.TodoBoardSwitch">
+        <div class="o_qy_todo_board_switch btn-group" role="group" aria-label="看板的種類">
+            <button t-foreach="boards" t-as="board" t-key="board.key" type="button"
+                    class="btn btn-secondary text-nowrap"
+                    t-att-class="{ active: props.active === board.key }"
+                    t-att-data-board="board.key"
+                    t-att-aria-pressed="props.active === board.key ? 'true' : 'false'"
+                    t-att-title="board.title"
+                    t-on-click="() => this.switchTo(board)"
+                    t-esc="board.label"/>
+        </div>
+    </t>
+
+</templates>

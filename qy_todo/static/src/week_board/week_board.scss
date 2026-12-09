@@ -1,0 +1,67 @@
+// 週看板：8 欄要在一個畫面內看得完，欄寬收窄一點。
+// 只在電腦套用：手機的看板一次只看一欄，欄寬交給核心（螢幕的九成）；
+// 寫死寬度在手機上不是太窄（右邊空一截）就是超出畫面（卡片右邊被切掉）
+.o_qy_todo_board {
+    @include media-breakpoint-up(md) {
+        .o_kanban_group {
+            --KanbanGroup-width: 250px;
+        }
+    }
+
+    .o_kanban_record footer {
+        flex-wrap: wrap;
+        row-gap: 0.25rem;
+    }
+}
+
+// 緊急程度看板：只有三欄，欄寬放寬並跟著字級走（8069／正式站後台字是 20px）
+$o-qy-todo-urgency-column-width: 18rem;
+// 天看板：只有「等待排程」和那一天兩欄，再放寬一點
+$o-qy-todo-day-column-width: 24rem;
+
+// 一樣只在電腦套用（理由同上）；排在週看板的規則後面才蓋得過去
+@include media-breakpoint-up(md) {
+    .o_qy_todo_urgency_board .o_kanban_group {
+        --KanbanGroup-width: #{$o-qy-todo-urgency-column-width};
+    }
+
+    .o_qy_todo_day_board .o_kanban_group {
+        --KanbanGroup-width: #{$o-qy-todo-day-column-width};
+    }
+}
+
+// 卡片區上方的選週列
+.o_qy_todo_weekbar {
+    min-height: 3rem;
+}
+
+// 每天預估工時的負荷：排滿綠色、排太滿紅色（沒排滿維持原色）
+.o_qy_todo_hours {
+    padding: 0 0.4rem;
+    border-radius: 0.25rem;
+
+    &.o_qy_todo_load_full {
+        color: $success;
+        background: rgba($success, 0.12);
+    }
+
+    &.o_qy_todo_load_over {
+        color: $danger;
+        background: rgba($danger, 0.12);
+    }
+}
+
+// 欄頭下面的當天會議清單
+.o_qy_todo_meetings {
+    padding-top: 0.25rem;
+    border-top: 1px dashed $border-color;
+
+    .o_qy_todo_meeting {
+        color: $body-color;
+        text-decoration: none;
+
+        &:hover {
+            color: $primary;
+        }
+    }
+}

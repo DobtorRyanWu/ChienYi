@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 標準看板畫面，在卡片區上方多一列「選週」 -->
+    <t t-name="qy_todo.WeekBoardView" t-inherit="web.KanbanView" t-inherit-mode="primary">
+        <xpath expr="//t[@t-component='props.Renderer']" position="before">
+            <div class="o_qy_todo_weekbar d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom bg-view" role="toolbar" aria-label="選週">
+                <!-- 「待辦事項」的幾種看板互切：依緊急程度｜天｜週｜月 -->
+                <TodoBoardSwitch active="qyBoard"/>
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-secondary" title="上一週" t-on-click="() => this.shiftWeek(-1)">
+                        <i class="fa fa-chevron-left"/>
+                    </button>
+                    <button type="button" class="btn btn-secondary" t-att-class="{ active: isCurrentWeek }" t-on-click="() => this.goToCurrentWeek()">本週</button>
+                    <button type="button" class="btn btn-secondary" title="下一週" t-on-click="() => this.shiftWeek(1)">
+                        <i class="fa fa-chevron-right"/>
+                    </button>
+                </div>
+                <span class="o_qy_todo_week_label fw-bold fs-5 text-nowrap" t-esc="weekLabel"/>
+                <button t-if="weekState.carryCount" type="button" class="o_qy_todo_carry btn btn-warning text-nowrap" t-on-click="() => this.carryOver()">
+                    <i class="fa fa-history me-1"/>之前還有 <t t-esc="weekState.carryCount"/> 項沒做完，放回等待排程
+                </button>
+                <button type="button" class="o_qy_todo_report btn btn-secondary text-nowrap ms-auto" t-on-click="() => this.openWeeklyReport()">
+                    <i class="fa fa-file-text-o me-1"/>整理週報
+                </button>
+            </div>
+        </xpath>
+    </t>
+
+</templates>

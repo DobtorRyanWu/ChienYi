@@ -1,0 +1,12 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_qy_todo_log_user,qy.todo.log user,model_qy_todo_log,base.group_user,1,0,0,0
+access_qy_todo_log_manager,qy.todo.log manager,model_qy_todo_log,group_qy_todo_manager,1,1,1,1
+access_qy_todo_postpone_log_user,qy.todo.postpone.log user,model_qy_todo_postpone_log,base.group_user,1,0,0,0
+access_qy_todo_postpone_log_manager,qy.todo.postpone.log manager,model_qy_todo_postpone_log,group_qy_todo_manager,1,1,1,1
+access_qy_weekly_report_user,qy.weekly.report user,model_qy_weekly_report,base.group_user,1,1,1,1
+access_qy_weekly_report_line_user,qy.weekly.report.line user,model_qy_weekly_report_line,base.group_user,1,1,1,1
+access_qy_todo_create_wizard_user,qy.todo.create.wizard user,model_qy_todo_create_wizard,base.group_user,1,1,1,0
+access_qy_todo_done_wizard_user,qy.todo.done.wizard user,model_qy_todo_done_wizard,base.group_user,1,1,1,0
+access_qy_todo_postpone_wizard_user,qy.todo.postpone.wizard user,model_qy_todo_postpone_wizard,base.group_user,1,1,1,0
+access_qy_todo_inbox_user,qy.todo.inbox user,model_qy_todo_inbox,base.group_user,1,1,0,0
+access_qy_todo_cancel_wizard_user,qy.todo.cancel.wizard user,model_qy_todo_cancel_wizard,base.group_user,1,1,1,0

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 外框只是一個殼：裡面那張清單自己有完整的工具列（麵包屑、搜尋、分頁、切換鈕） -->
+    <t t-name="qy_todo.ActivitiesView">
+        <div class="o_qy_activities_view h-100" t-att-class="props.className">
+            <View t-key="state.reloadKey" t-props="listProps"/>
+        </div>
+    </t>
+
+</templates>

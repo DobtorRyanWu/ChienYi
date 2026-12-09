@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 標準看板畫面，在卡片區上方多一列「選日期」（樣式沿用週看板的選週列） -->
+    <t t-name="qy_todo.DayBoardView" t-inherit="web.KanbanView" t-inherit-mode="primary">
+        <xpath expr="//t[@t-component='props.Renderer']" position="before">
+            <div class="o_qy_todo_weekbar o_qy_todo_daybar d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom bg-view" role="toolbar" aria-label="選日期">
+                <TodoBoardSwitch active="qyBoard"/>
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-secondary" title="前一天" t-on-click="() => this.shiftDay(-1)">
+                        <i class="fa fa-chevron-left"/>
+                    </button>
+                    <button type="button" class="btn btn-secondary" t-att-class="{ active: isToday }" t-on-click="() => this.goToToday()">今天</button>
+                    <button type="button" class="btn btn-secondary" title="後一天" t-on-click="() => this.shiftDay(1)">
+                        <i class="fa fa-chevron-right"/>
+                    </button>
+                </div>
+                <span class="o_qy_todo_day_label fw-bold fs-5 text-nowrap" t-esc="dayLabel"/>
+            </div>
+        </xpath>
+    </t>
+
+</templates>

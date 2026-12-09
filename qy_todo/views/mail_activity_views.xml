@@ -1,0 +1,472 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ============ 週看板 ============ -->
+    <record id="view_qy_todo_activity_kanban" model="ir.ui.view">
+        <field name="name">qy.todo.mail.activity.kanban</field>
+        <field name="model">mail.activity</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="qy_plan_slot" js_class="qy_todo_week_board"
+                    class="o_qy_todo_board o_kanban_small_column"
+                    on_create="qy_todo.action_qy_todo_create_wizard"
+                    quick_create="false" group_create="false" group_delete="false" group_edit="false"
+                    archivable="false" records_draggable="true"
+                    default_order="qy_sort_score desc, date_deadline asc, id asc">
+                <field name="qy_plan_slot"/>
+                <field name="qy_plan_date"/>
+                <field name="date_deadline"/>
+                <field name="state"/>
+                <field name="qy_urgency"/>
+                <field name="qy_importance"/>
+                <field name="qy_postpone_count"/>
+                <field name="qy_estimated_hours"/>
+                <field name="can_write"/>
+                <progressbar field="qy_urgency"
+                             colors='{"urgent": "danger", "standard": "info", "flexible": "200"}'
+                             sum_field="qy_estimated_hours"/>
+                <templates>
+                    <t t-name="card">
+                        <field name="summary" class="fw-bold fs-5 text-break"/>
+                        <div class="d-flex flex-wrap align-items-center gap-1 my-1">
+                            <span t-if="record.qy_plan_date.raw_value" class="badge text-bg-info" title="計畫日期">
+                                <i class="fa fa-calendar me-1"/><field name="qy_plan_date"/>
+                            </span>
+                            <span class="badge"
+                                  t-att-class="record.state.raw_value == 'overdue' ? 'text-bg-danger' : (record.state.raw_value == 'today' ? 'text-bg-warning' : 'text-bg-light border')"
+                                  title="截止日期">
+                                <i class="fa fa-flag-checkered me-1"/><field name="date_deadline"/>
+                            </span>
+                            <span t-if="record.qy_urgency.raw_value == 'urgent'" class="badge text-bg-danger">
+                                <i class="fa fa-exclamation-circle me-1"/>緊急
+                            </span>
+                            <span t-if="record.qy_importance.raw_value == 'important'" class="badge text-bg-primary">
+                                <i class="fa fa-star me-1"/>重要
+                            </span>
+                            <field name="activity_type_id" widget="badge" class="ms-auto"/>
+                        </div>
+                        <a type="object" name="action_open_document" class="d-block text-truncate small"
+                           title="開啟來源文件">
+                            <i class="fa fa-external-link me-1"/><field name="qy_doc_label"/>
+                        </a>
+                        <footer class="pt-2">
+                            <div class="d-flex align-items-center gap-2 small text-muted">
+                                <span title="預估工時">
+                                    <i class="fa fa-hourglass-half me-1"/><field name="qy_estimated_hours" widget="float_time"/>
+                                </span>
+                                <span t-if="record.qy_postpone_count.raw_value" class="text-warning" title="延期次數">
+                                    延 <field name="qy_postpone_count"/> 次
+                                </span>
+                            </div>
+                            <div class="d-flex align-items-center gap-1 ms-auto">
+                                <button t-if="record.can_write.raw_value" type="object" name="action_qy_postpone_wizard"
+                                        class="btn btn-sm btn-light border">
+                                    <i class="fa fa-clock-o me-1"/>延期
+                                </button>
+                                <button t-if="record.can_write.raw_value" type="object" name="action_qy_done_wizard"
+                                        class="btn btn-sm btn-success">
+                                    <i class="fa fa-check me-1"/>完成
+                                </button>
+                                <field name="user_id" widget="many2one_avatar_user"/>
+                            </div>
+                        </footer>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <!-- ============ 月看板 ============
+         卡片跟週看板同一張，只換分欄：等待排程＋這個月的每一週一欄（欄由 _qy_expand_month_slots 決定）。 -->
+    <record id="view_qy_todo_activity_kanban_month" model="ir.ui.view">
+        <field name="name">qy.todo.mail.activity.kanban.month</field>
+        <field name="model">mail.activity</field>
+        <field name="inherit_id" ref="view_qy_todo_activity_kanban"/>
+        <field name="mode">primary</field>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="default_group_by">qy_month_slot</attribute>
+                <attribute name="js_class">qy_todo_month_board</attribute>
+                <attribute name="default_order">qy_plan_date asc, qy_sort_score desc, date_deadline asc, id asc</attribute>
+            </xpath>
+            <xpath expr="//field[@name='qy_plan_slot']" position="after">
+                <field name="qy_month_slot"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- ============ 緊急程度看板 ============
+         「待辦事項」選單的看板（使用者 12-02：要像原生一樣能切清單／看板／日曆，看板兩種都要）。
+         卡片跟週看板同一張，只換分欄：緊急／標準／彈性，不限哪一週；卡片拖到別欄＝改緊急程度。
+         欄的順序與空欄由 mail.activity._qy_expand_urgency 決定；沒有進度條時欄頭自己會顯示筆數。
+         上方「依緊急程度｜天｜週｜月」的切換在 static/src/board_switch（一個動作只能掛一個看板，
+         所以每一種看板各配一個動作）。 -->
+    <record id="view_qy_todo_activity_kanban_urgency" model="ir.ui.view">
+        <field name="name">qy.todo.mail.activity.kanban.urgency</field>
+        <field name="model">mail.activity</field>
+        <field name="inherit_id" ref="view_qy_todo_activity_kanban"/>
+        <field name="mode">primary</field>
+        <field name="priority">96</field>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="default_group_by">qy_urgency</attribute>
+                <attribute name="js_class">qy_todo_urgency_board</attribute>
+                <attribute name="class">o_qy_todo_board o_qy_todo_urgency_board</attribute>
+                <attribute name="default_order">date_deadline asc, qy_sort_score desc, id asc</attribute>
+            </xpath>
+            <xpath expr="//progressbar" position="replace"/>
+        </field>
+    </record>
+
+    <!-- ============ 天看板 ============
+         只看一天（使用者 12-02：看板的時間範圍要能像日曆一樣切天／週／月）。
+         卡片、欄頭跟週看板同一套，欄只有「等待排程」和那一天：是哪一天由前端放在 context，
+         mail.activity._qy_expand_plan_slots 據此只給兩欄；拖到那一欄＝排到那一天。 -->
+    <record id="view_qy_todo_activity_kanban_day" model="ir.ui.view">
+        <field name="name">qy.todo.mail.activity.kanban.day</field>
+        <field name="model">mail.activity</field>
+        <field name="inherit_id" ref="view_qy_todo_activity_kanban"/>
+        <field name="mode">primary</field>
+        <field name="priority">97</field>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="js_class">qy_todo_day_board</attribute>
+                <attribute name="class">o_qy_todo_board o_qy_todo_day_board</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- ============ 清單 ============ -->
+    <record id="view_qy_todo_activity_list" model="ir.ui.view">
+        <field name="name">qy.todo.mail.activity.list</field>
+        <field name="model">mail.activity</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <list string="待辦" create="0" default_order="qy_plan_date, qy_sort_score desc, date_deadline"
+                  decoration-danger="state == 'overdue'" decoration-muted="not active">
+                <field name="active" column_invisible="1"/>
+                <field name="state" column_invisible="1"/>
+                <field name="summary"/>
+                <field name="activity_type_id"/>
+                <field name="qy_doc_label"/>
+                <field name="user_id" widget="many2one_avatar_user"/>
+                <field name="qy_plan_date"/>
+                <field name="date_deadline"/>
+                <field name="qy_urgency" widget="badge" decoration-danger="qy_urgency == 'urgent'"
+                       decoration-info="qy_urgency == 'standard'"/>
+                <field name="qy_importance" widget="badge" decoration-primary="qy_importance == 'important'"/>
+                <field name="qy_estimated_hours" widget="float_time" sum="預估工時合計"/>
+                <field name="qy_actual_hours" widget="float_time" sum="實際工時合計" optional="show"/>
+                <field name="qy_postpone_count" optional="show"/>
+                <field name="qy_project_id" optional="hide"/>
+                <button name="action_qy_done_wizard" type="object" string="完成" icon="fa-check"
+                        invisible="not active"/>
+                <button name="action_qy_postpone_wizard" type="object" string="延期" icon="fa-clock-o"
+                        invisible="not active"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- 「待辦事項」選單用的清單：只看自己的，所以不放負責人欄；
+         後台字是 20px（8069／正式站），欄位少一點標題才不會被擠掉。
+         清單不能直接新增（要走精靈），所以抬頭放一顆「新增待辦」（display="always"：沒勾選也看得到） -->
+    <record id="view_qy_todo_activity_list_mine" model="ir.ui.view">
+        <field name="name">qy.todo.mail.activity.list.mine</field>
+        <field name="model">mail.activity</field>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <list string="待辦事項" create="0" default_order="date_deadline, qy_sort_score desc, id"
+                  decoration-danger="state == 'overdue'" decoration-warning="state == 'today'"
+                  decoration-muted="not active">
+                <header>
+                    <button name="%(qy_todo.action_qy_todo_create_wizard)d" type="action"
+                            string="新增待辦" class="btn-primary" display="always"/>
+                </header>
+                <field name="active" column_invisible="1"/>
+                <field name="state" column_invisible="1"/>
+                <field name="summary"/>
+                <field name="qy_doc_label" string="來源" optional="show"/>
+                <field name="activity_type_id" optional="hide"/>
+                <field name="qy_project_id" optional="hide"/>
+                <field name="qy_plan_date" string="計畫日"/>
+                <field name="date_deadline" string="截止日"/>
+                <field name="qy_due_time" string="時間" optional="show"/>
+                <field name="qy_urgency" widget="badge" decoration-danger="qy_urgency == 'urgent'"
+                       decoration-info="qy_urgency == 'standard'" optional="show"/>
+                <field name="qy_importance" widget="badge" decoration-primary="qy_importance == 'important'"
+                       optional="hide"/>
+                <field name="qy_estimated_hours" widget="float_time" optional="hide"/>
+                <field name="qy_postpone_count" string="延期" optional="hide"/>
+                <button name="action_qy_done_wizard" type="object" string="完成" icon="fa-check"
+                        invisible="not active"/>
+                <button name="action_qy_postpone_wizard" type="object" string="延期" icon="fa-clock-o"
+                        invisible="not active"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- ============ 表單 ============ -->
+    <record id="view_qy_todo_activity_form" model="ir.ui.view">
+        <field name="name">qy.todo.mail.activity.form</field>
+        <field name="model">mail.activity</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <form string="待辦" create="0">
+                <field name="active" invisible="1"/>
+                <field name="res_model" invisible="1"/>
+                <field name="res_id" invisible="1"/>
+                <field name="can_write" invisible="1"/>
+                <field name="qy_is_standalone" invisible="1"/>
+                <header>
+                    <button name="action_qy_done_wizard" type="object" string="完成" class="btn-success"
+                            invisible="not active or not can_write"/>
+                    <button name="action_qy_postpone_wizard" type="object" string="延期"
+                            invisible="not active or not can_write"/>
+                    <button name="action_open_document" type="object" string="開啟來源文件" icon="fa-external-link"
+                            invisible="qy_is_standalone"/>
+                    <button name="action_qy_cancel_wizard" type="object" string="取消待辦"
+                            invisible="not active or not can_write"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="已完成" bg_color="text-bg-success" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="summary"/>
+                        <h1><field name="summary" placeholder="要做什麼" readonly="not active"/></h1>
+                    </div>
+                    <group>
+                        <group string="安排">
+                            <field name="user_id" widget="many2one_avatar_user" readonly="not active"/>
+                            <field name="qy_plan_date" readonly="not active"/>
+                            <field name="date_deadline" readonly="not active"/>
+                            <field name="qy_due_time" placeholder="不指定" readonly="not active"/>
+                            <field name="qy_notify" invisible="not qy_due_time" readonly="not active"/>
+                            <field name="qy_postpone_count"/>
+                        </group>
+                        <group string="分類與工時">
+                            <field name="activity_type_id" options="{'no_create': true}" readonly="not active"/>
+                            <field name="qy_urgency" readonly="not active"/>
+                            <field name="qy_importance" readonly="not active"/>
+                            <field name="qy_estimated_hours" widget="float_time" readonly="not active"/>
+                            <field name="qy_actual_hours" widget="float_time"/>
+                        </group>
+                        <group string="來源">
+                            <field name="qy_doc_label"/>
+                            <field name="qy_project_id" options="{'no_create': true}" readonly="not active"/>
+                            <field name="qy_task_id" options="{'no_create': true}" readonly="not active"
+                                   domain="[('project_id', '=', qy_project_id)]" invisible="not qy_project_id"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="說明" name="note">
+                            <field name="note" readonly="not active"/>
+                        </page>
+                        <page string="排程紀錄" name="schedule_log" invisible="not qy_postpone_log_ids">
+                            <field name="qy_postpone_log_ids" readonly="1">
+                                <list>
+                                    <field name="create_date" string="時間"/>
+                                    <field name="kind" widget="badge" decoration-warning="kind == 'postpone'"
+                                           decoration-muted="kind == 'unschedule'"/>
+                                    <field name="user_id"/>
+                                    <field name="from_date"/>
+                                    <field name="to_date"/>
+                                    <field name="reason"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- ============ 行事曆 ============
+         從起日（計畫日，沒排就用截止日）畫到迄日（截止日），依負責人上色。
+         edit="0"：不能在行事曆上拖曳改期，改期走表單、看板或「延期」，排程紀錄才不會漏。
+         delete="0"：點待辦跳出的小視窗不放「刪除」（直接刪會繞過「取消要寫原因」）；
+         1.5.0 起「待辦事項」選單也用這張，所有人都點得到。
+         js_class 只是讓外框多一個 class，樣式才鎖得到這一張（右側欄寬度跟著字級；calendar 的 arch 不能寫 class）。 -->
+    <record id="view_qy_todo_activity_calendar" model="ir.ui.view">
+        <field name="name">qy.todo.mail.activity.calendar</field>
+        <field name="model">mail.activity</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <calendar string="待辦" date_start="qy_cal_start" date_stop="qy_cal_stop" color="user_id" mode="month"
+                      js_class="qy_todo_calendar"
+                      create="0" edit="0" delete="0" quick_create="0" event_open_popup="1">
+                <field name="summary"/>
+                <field name="user_id" filters="1" avatar_field="avatar_128"/>
+                <field name="activity_type_id"/>
+                <field name="qy_urgency"/>
+                <field name="qy_plan_date"/>
+                <field name="date_deadline"/>
+                <field name="qy_estimated_hours" widget="float_time"/>
+            </calendar>
+        </field>
+    </record>
+
+    <!-- ============ 搜尋 ============ -->
+    <record id="view_qy_todo_activity_search" model="ir.ui.view">
+        <field name="name">qy.todo.mail.activity.search</field>
+        <field name="model">mail.activity</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <search string="待辦">
+                <field name="summary"/>
+                <field name="user_id"/>
+                <field name="activity_type_id"/>
+                <field name="qy_project_id"/>
+                <field name="res_name" string="來源文件"/>
+                <filter name="mine" string="我的" domain="[('user_id', '=', uid)]"/>
+                <separator/>
+                <filter name="urgent" string="緊急" domain="[('qy_urgency', '=', 'urgent')]"/>
+                <filter name="important" string="重要" domain="[('qy_importance', '=', 'important')]"/>
+                <separator/>
+                <filter name="overdue" string="逾期" domain="[('date_deadline', '&lt;', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter name="due_today" string="今天到期" domain="[('date_deadline', '=', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter name="unscheduled" string="還沒排日期" domain="[('qy_plan_date', '=', False)]"/>
+                <filter name="postponed" string="延期過" domain="[('qy_postpone_count', '&gt;', 0)]"/>
+                <separator/>
+                <filter name="done" string="已完成（有保留的）" domain="[('active', '=', False)]"/>
+                <group expand="0" string="分組">
+                    <filter name="group_slot" string="排在哪一天" context="{'group_by': 'qy_plan_slot'}"/>
+                    <filter name="group_user" string="負責人" context="{'group_by': 'user_id'}"/>
+                    <filter name="group_type" string="類型" context="{'group_by': 'activity_type_id'}"/>
+                    <filter name="group_project" string="專案" context="{'group_by': 'qy_project_id'}"/>
+                    <filter name="group_plan_date" string="計畫日期" context="{'group_by': 'qy_plan_date:day'}"/>
+                    <filter name="group_model" string="來源類別" context="{'group_by': 'res_model'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- ============ 動作 ============ -->
+    <!-- 個人的行事曆走「行事曆」選單（原生日曆＋自己的待辦），這裡只留看板與清單 -->
+    <record id="action_qy_todo_my_board" model="ir.actions.act_window">
+        <field name="name">我的一週</field>
+        <field name="res_model">mail.activity</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="domain">[('user_id', '=', uid)]</field>
+        <field name="search_view_id" ref="view_qy_todo_activity_search"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'kanban', 'view_id': ref('view_qy_todo_activity_kanban')}),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_qy_todo_activity_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_qy_todo_activity_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">這一週還沒有待辦</p>
+            <p>按「新增」開一筆待辦，或把「等待排程」裡的卡片拖到要做的那一天。</p>
+        </field>
+    </record>
+
+    <record id="action_qy_todo_my_month" model="ir.actions.act_window">
+        <field name="name">我的一月</field>
+        <field name="res_model">mail.activity</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="domain">[('user_id', '=', uid)]</field>
+        <field name="search_view_id" ref="view_qy_todo_activity_search"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'kanban', 'view_id': ref('view_qy_todo_activity_kanban_month')}),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_qy_todo_activity_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_qy_todo_activity_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">這個月還沒有待辦</p>
+            <p>按「新增」開一筆待辦，或把「等待排程」裡的卡片拖到要做的那一週。</p>
+        </field>
+    </record>
+
+    <!-- 「待辦事項」選單：自己的待辦一頁列完（使用者 12-02 要的獨立頁面）。
+         範圍跟行事曆右側「我的待辦」一樣是自己負責的；做完的會封存，所以預設只列還沒做完的。
+         1.5.0：右上角可切清單／看板／日曆（使用者 12-02：切換的地方都不見了，要像原生一樣）。
+         進來先開清單（view_ids 排第一的那張）；看板＝緊急程度看板；日曆用原生的日／週／月／年切換 -->
+    <record id="action_qy_todo_mine" model="ir.actions.act_window">
+        <field name="name">待辦事項</field>
+        <field name="res_model">mail.activity</field>
+        <field name="view_mode">list,kanban,calendar,form</field>
+        <field name="domain">[('user_id', '=', uid)]</field>
+        <field name="search_view_id" ref="view_qy_todo_activity_search"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'sequence': 1, 'view_mode': 'list', 'view_id': ref('view_qy_todo_activity_list_mine')}),
+            (0, 0, {'sequence': 2, 'view_mode': 'kanban', 'view_id': ref('view_qy_todo_activity_kanban_urgency')}),
+            (0, 0, {'sequence': 3, 'view_mode': 'calendar', 'view_id': ref('view_qy_todo_activity_calendar')}),
+            (0, 0, {'sequence': 4, 'view_mode': 'form', 'view_id': ref('view_qy_todo_activity_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">目前沒有待辦</p>
+            <p>按「新增待辦」開一筆；別人指派給你的、文件上排給你的活動也會列在這裡。</p>
+        </field>
+    </record>
+
+    <!-- 「待辦事項」的其他看板：天、週、月各一個動作。都沒有選單，只由看板上方的
+         「依緊急程度｜天｜週｜月」切換開過來（static/src/board_switch）；
+         除了看板那一張，名稱、範圍、清單、日曆都跟 action_qy_todo_mine 一樣。
+         天／週／月指看的範圍（跟日曆一樣）：週＝原本的週看板、月＝原本的月看板 -->
+    <record id="action_qy_todo_mine_day" model="ir.actions.act_window">
+        <field name="name">待辦事項</field>
+        <field name="res_model">mail.activity</field>
+        <field name="view_mode">list,kanban,calendar,form</field>
+        <field name="domain">[('user_id', '=', uid)]</field>
+        <field name="search_view_id" ref="view_qy_todo_activity_search"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'sequence': 1, 'view_mode': 'list', 'view_id': ref('view_qy_todo_activity_list_mine')}),
+            (0, 0, {'sequence': 2, 'view_mode': 'kanban', 'view_id': ref('view_qy_todo_activity_kanban_day')}),
+            (0, 0, {'sequence': 3, 'view_mode': 'calendar', 'view_id': ref('view_qy_todo_activity_calendar')}),
+            (0, 0, {'sequence': 4, 'view_mode': 'form', 'view_id': ref('view_qy_todo_activity_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">這一天還沒有待辦</p>
+            <p>按「新增」開一筆待辦，或把「等待排程」裡的卡片拖到這一天。</p>
+        </field>
+    </record>
+
+    <record id="action_qy_todo_mine_week" model="ir.actions.act_window">
+        <field name="name">待辦事項</field>
+        <field name="res_model">mail.activity</field>
+        <field name="view_mode">list,kanban,calendar,form</field>
+        <field name="domain">[('user_id', '=', uid)]</field>
+        <field name="search_view_id" ref="view_qy_todo_activity_search"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'sequence': 1, 'view_mode': 'list', 'view_id': ref('view_qy_todo_activity_list_mine')}),
+            (0, 0, {'sequence': 2, 'view_mode': 'kanban', 'view_id': ref('view_qy_todo_activity_kanban')}),
+            (0, 0, {'sequence': 3, 'view_mode': 'calendar', 'view_id': ref('view_qy_todo_activity_calendar')}),
+            (0, 0, {'sequence': 4, 'view_mode': 'form', 'view_id': ref('view_qy_todo_activity_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">這一週還沒有待辦</p>
+            <p>按「新增」開一筆待辦，或把「等待排程」裡的卡片拖到要做的那一天。</p>
+        </field>
+    </record>
+
+    <record id="action_qy_todo_mine_month" model="ir.actions.act_window">
+        <field name="name">待辦事項</field>
+        <field name="res_model">mail.activity</field>
+        <field name="view_mode">list,kanban,calendar,form</field>
+        <field name="domain">[('user_id', '=', uid)]</field>
+        <field name="search_view_id" ref="view_qy_todo_activity_search"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'sequence': 1, 'view_mode': 'list', 'view_id': ref('view_qy_todo_activity_list_mine')}),
+            (0, 0, {'sequence': 2, 'view_mode': 'kanban', 'view_id': ref('view_qy_todo_activity_kanban_month')}),
+            (0, 0, {'sequence': 3, 'view_mode': 'calendar', 'view_id': ref('view_qy_todo_activity_calendar')}),
+            (0, 0, {'sequence': 4, 'view_mode': 'form', 'view_id': ref('view_qy_todo_activity_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">這個月還沒有待辦</p>
+            <p>按「新增」開一筆待辦，或把「等待排程」裡的卡片拖到要做的那一週。</p>
+        </field>
+    </record>
+
+    <!-- 在原生日曆上點待辦時開這個視窗（前端 calendar_overlay 會帶入 res_id） -->
+    <record id="action_qy_todo_form_dialog" model="ir.actions.act_window">
+        <field name="name">待辦</field>
+        <field name="res_model">mail.activity</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_qy_todo_activity_form"/>
+        <field name="target">new</field>
+    </record>
+
+    <record id="action_qy_todo_all" model="ir.actions.act_window">
+        <field name="name">待辦總覽</field>
+        <field name="res_model">mail.activity</field>
+        <field name="view_mode">list,calendar,form</field>
+        <field name="search_view_id" ref="view_qy_todo_activity_search"/>
+        <field name="context">{'search_default_group_user': 1}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_qy_todo_activity_list')}),
+            (0, 0, {'view_mode': 'calendar', 'view_id': ref('view_qy_todo_activity_calendar')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_qy_todo_activity_form')})]"/>
+    </record>
+</odoo>

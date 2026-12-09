@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 欄頭：進度條照舊，合計改成帶小數的「N 小時」，並依當天負荷上色 -->
+    <t t-name="qy_todo.HoursColumnProgress" t-inherit="web.ColumnProgress" t-inherit-mode="primary">
+        <xpath expr="//AnimatedNumber" position="replace">
+            <span class="o_qy_todo_hours fw-bold text-nowrap ms-2" t-att-title="loadTitle"
+                  t-att-class="{ o_qy_todo_load_full: loadLevel === 'full', o_qy_todo_load_over: loadLevel === 'over' }">
+                <i t-if="loadLevel === 'over'" class="fa fa-exclamation-triangle me-1"/>
+                <t t-esc="hoursLabel"/> 小時
+            </span>
+        </xpath>
+    </t>
+
+    <!-- 欄頭下面列出當天自己要參加的會議 -->
+    <t t-name="qy_todo.WeekBoardHeader" t-inherit="web.KanbanHeader" t-inherit-mode="primary">
+        <xpath expr="//div[hasclass('o_kanban_header')]" position="inside">
+            <div t-if="(env.isSmall or !group.isFolded) and qyMeetings.length" class="o_qy_todo_meetings d-print-none mt-1">
+                <a t-foreach="qyMeetingsShown" t-as="meeting" t-key="meeting.id" href="#"
+                   class="o_qy_todo_meeting d-flex align-items-baseline gap-1 small"
+                   t-att-title="meeting.time + ' ' + meeting.name"
+                   t-on-click.prevent.stop="() => this.openMeeting(meeting.id)">
+                    <i class="fa fa-calendar-o"/>
+                    <span class="fw-bold text-nowrap" t-esc="meeting.time"/>
+                    <span class="text-truncate" t-esc="meeting.name"/>
+                </a>
+                <div t-if="qyMeetingsMoreCount" class="o_qy_todo_meetings_more small text-muted">
+                    還有 <t t-esc="qyMeetingsMoreCount"/> 場會議
+                </div>
+            </div>
+        </xpath>
+    </t>
+
+</templates>

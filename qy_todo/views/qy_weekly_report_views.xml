@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_qy_weekly_report_list" model="ir.ui.view">
+        <field name="name">qy.weekly.report.list</field>
+        <field name="model">qy.weekly.report</field>
+        <field name="arch" type="xml">
+            <list string="週報">
+                <field name="name"/>
+                <field name="user_id" widget="many2one_avatar_user"/>
+                <field name="week_start"/>
+                <field name="week_end"/>
+                <field name="planned_count"/>
+                <field name="done_count"/>
+                <field name="extra_count"/>
+                <field name="completion_rate" widget="progressbar"/>
+                <field name="planned_hours" widget="float_time"/>
+                <field name="actual_hours" widget="float_time"/>
+                <field name="state" widget="badge" decoration-success="state == 'confirmed'"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- 「我的週報」專用的清單：只會是自己的，所以不放使用者欄；欄名縮短。
+         8069 和正式站的後台字是 20px，原本三欄都只剩「計畫…」分不出來（使用者 12-01 選的）。
+         管理 > 所有週報仍用上面那份（要看是誰的）。priority 比上面大，別的動作預設不會挑到這份 -->
+    <record id="view_qy_weekly_report_list_mine" model="ir.ui.view">
+        <field name="name">qy.weekly.report.list.mine</field>
+        <field name="model">qy.weekly.report</field>
+        <field name="priority">20</field>
+        <field name="arch" type="xml">
+            <list string="我的週報">
+                <field name="name"/>
+                <field name="week_start"/>
+                <field name="week_end"/>
+                <field name="planned_count" string="計畫"/>
+                <!-- Odoo 18 的整數欄固定 71px、不跟字級放大，五個字的欄名在大字下會被截成「計畫…」，
+                     所以這兩欄指定寬度（大字實量 130px 放得下） -->
+                <field name="done_count" string="計畫內完成" width="130px"/>
+                <field name="extra_count" string="計畫外完成" width="130px"/>
+                <field name="completion_rate" string="完成率" widget="progressbar"/>
+                <field name="planned_hours" widget="float_time"/>
+                <field name="actual_hours" widget="float_time"/>
+                <field name="state" widget="badge" decoration-success="state == 'confirmed'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_qy_weekly_report_form" model="ir.ui.view">
+        <field name="name">qy.weekly.report.form</field>
+        <field name="model">qy.weekly.report</field>
+        <field name="arch" type="xml">
+            <form string="週報">
+                <header>
+                    <button name="action_generate" type="object" string="重新整理這一週" class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_confirm" type="object" string="確認" invisible="state != 'draft'"/>
+                    <button name="action_reset_draft" type="object" string="退回草稿" invisible="state != 'confirmed'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="user_id" widget="many2one_avatar_user" readonly="state != 'draft'"/>
+                            <field name="week_start" readonly="state != 'draft'"/>
+                            <field name="week_end"/>
+                            <field name="generated_at"/>
+                        </group>
+                        <group>
+                            <field name="planned_count"/>
+                            <field name="done_count"/>
+                            <field name="extra_count"/>
+                            <field name="completion_rate" widget="progressbar"/>
+                            <field name="planned_hours" widget="float_time"/>
+                            <field name="actual_hours" widget="float_time"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="本週計畫" name="plan">
+                            <field name="plan_line_ids" readonly="1">
+                                <list decoration-success="status == 'done'" decoration-muted="status == 'cancelled'">
+                                    <field name="plan_date"/>
+                                    <field name="name"/>
+                                    <field name="source"/>
+                                    <field name="status" widget="badge" decoration-success="status == 'done'"
+                                           decoration-warning="status == 'open'"/>
+                                    <field name="done_date"/>
+                                    <field name="estimated_hours" widget="float_time" sum="合計"/>
+                                    <field name="actual_hours" widget="float_time" sum="合計"/>
+                                    <field name="postpone_count"/>
+                                    <field name="feedback" optional="show"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="計畫外完成" name="extra">
+                            <field name="extra_line_ids" readonly="1">
+                                <list>
+                                    <field name="done_date"/>
+                                    <field name="name"/>
+                                    <field name="source"/>
+                                    <field name="status" widget="badge" decoration-success="status == 'done'"/>
+                                    <field name="plan_date"/>
+                                    <field name="actual_hours" widget="float_time" sum="合計"/>
+                                    <field name="feedback" optional="show"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="自我評估" name="evaluation">
+                            <field name="self_evaluation" readonly="state != 'draft'"
+                                   placeholder="這一週做得如何、卡在哪裡、下週打算怎麼排"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_qy_weekly_report_search" model="ir.ui.view">
+        <field name="name">qy.weekly.report.search</field>
+        <field name="model">qy.weekly.report</field>
+        <field name="arch" type="xml">
+            <search string="週報">
+                <field name="user_id"/>
+                <field name="week_start"/>
+                <filter name="mine" string="我的" domain="[('user_id', '=', uid)]"/>
+                <filter name="draft" string="草稿" domain="[('state', '=', 'draft')]"/>
+                <filter name="confirmed" string="已確認" domain="[('state', '=', 'confirmed')]"/>
+                <group expand="0" string="分組">
+                    <filter name="group_user" string="使用者" context="{'group_by': 'user_id'}"/>
+                    <filter name="group_week" string="週" context="{'group_by': 'week_start:week'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_qy_weekly_report_mine" model="ir.actions.act_window">
+        <field name="name">我的週報</field>
+        <field name="res_model">qy.weekly.report</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_qy_weekly_report_list_mine"/>
+        <field name="context">{'search_default_mine': 1}</field>
+    </record>
+
+    <record id="action_qy_weekly_report_all" model="ir.actions.act_window">
+        <field name="name">所有週報</field>
+        <field name="res_model">qy.weekly.report</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_group_week': 1}</field>
+    </record>
+</odoo>

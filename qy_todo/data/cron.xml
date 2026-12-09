@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- 有填時間、有勾「到時間通知」的待辦，時間到了通知負責人。
+         間隔 5 分鐘：通知最慢晚 5 分鐘；要改間隔時一併看 models/mail_activity.py 的 NOTIFY_STALE_AFTER。 -->
+    <record id="ir_cron_qy_todo_due_notifications" model="ir.cron">
+        <field name="name">待辦：到時間通知</field>
+        <field name="model_id" ref="mail.model_mail_activity"/>
+        <field name="state">code</field>
+        <field name="code">model._qy_todo_send_due_notifications()</field>
+        <field name="interval_number">5</field>
+        <field name="interval_type">minutes</field>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>

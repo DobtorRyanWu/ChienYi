@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="module_category_qy_todo" model="ir.module.category">
+        <field name="name">待辦事項</field>
+        <field name="sequence">60</field>
+    </record>
+
+    <record id="group_qy_todo_manager" model="res.groups">
+        <field name="name">待辦管理者</field>
+        <field name="category_id" ref="module_category_qy_todo"/>
+        <field name="comment">可以看所有人的完成紀錄與週報。</field>
+        <field name="users" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
+    </record>
+
+    <data noupdate="1">
+        <!-- 完成紀錄：自己看自己的，管理者看全部 -->
+        <record id="rule_qy_todo_log_own" model="ir.rule">
+            <field name="name">待辦完成紀錄：自己的</field>
+            <field name="model_id" ref="model_qy_todo_log"/>
+            <field name="domain_force">[('user_id', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+        </record>
+        <record id="rule_qy_todo_log_manager" model="ir.rule">
+            <field name="name">待辦完成紀錄：管理者全部</field>
+            <field name="model_id" ref="model_qy_todo_log"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_qy_todo_manager'))]"/>
+        </record>
+
+        <!-- 個人待辦收件匣：自己的可讀寫；管理者唯讀看全部（「待辦總覽」看得到別人的獨立待辦） -->
+        <record id="rule_qy_todo_inbox_own" model="ir.rule">
+            <field name="name">個人待辦收件匣：自己的</field>
+            <field name="model_id" ref="model_qy_todo_inbox"/>
+            <field name="domain_force">[('user_id', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+        </record>
+        <record id="rule_qy_todo_inbox_manager" model="ir.rule">
+            <field name="name">個人待辦收件匣：管理者唯讀全部</field>
+            <field name="model_id" ref="model_qy_todo_inbox"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_qy_todo_manager'))]"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <record id="rule_qy_todo_postpone_log_own" model="ir.rule">
+            <field name="name">待辦延期紀錄：自己的</field>
+            <field name="model_id" ref="model_qy_todo_postpone_log"/>
+            <field name="domain_force">[('user_id', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+        </record>
+        <record id="rule_qy_todo_postpone_log_manager" model="ir.rule">
+            <field name="name">待辦延期紀錄：管理者全部</field>
+            <field name="model_id" ref="model_qy_todo_postpone_log"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_qy_todo_manager'))]"/>
+        </record>
+
+        <!-- 週報：自己寫自己的，管理者看全部 -->
+        <record id="rule_qy_weekly_report_own" model="ir.rule">
+            <field name="name">週報：自己的</field>
+            <field name="model_id" ref="model_qy_weekly_report"/>
+            <field name="domain_force">[('user_id', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+        </record>
+        <record id="rule_qy_weekly_report_manager" model="ir.rule">
+            <field name="name">週報：管理者全部</field>
+            <field name="model_id" ref="model_qy_weekly_report"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_qy_todo_manager'))]"/>
+        </record>
+        <record id="rule_qy_weekly_report_line_own" model="ir.rule">
+            <field name="name">週報明細：自己的</field>
+            <field name="model_id" ref="model_qy_weekly_report_line"/>
+            <field name="domain_force">[('report_id.user_id', '=', user.id)]</field>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+        </record>
+        <record id="rule_qy_weekly_report_line_manager" model="ir.rule">
+            <field name="name">週報明細：管理者全部</field>
+            <field name="model_id" ref="model_qy_weekly_report_line"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('group_qy_todo_manager'))]"/>
+        </record>
+    </data>
+</odoo>

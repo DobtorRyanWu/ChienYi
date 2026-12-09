@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 「我的待辦」圖層畫在日曆外框上的三樣東西，各寫成一個小樣板。
+         哪一張日曆要開圖層，就在它的 controller 樣板把這三個呼叫進去（本檔下半是原生日曆；
+         別的模組接別張日曆時照做，並把模型登記進 layer_registry.js）。
+         三個都看 qyTodoLayerOn：模型沒登記、或這個帳號取不到待辦（例如唯讀帳號被擋）時整組不顯示。
+         不能改核心的 web.CalendarController 來一次套到全部：各模組的日曆樣板是各自複製出去的，
+         對核心樣板的擴充傳不到比本模組早載入的那些。 -->
+
+    <!-- 工具列的開關：要不要把自己的待辦畫在日曆上（年檢視不畫，所以不顯示開關）。
+         只在電腦顯示：手機的開關在行事曆上方的細列（todo_mobile_bar.xml），
+         放這裡會在大字下把原生的日期標籤擠成兩行 -->
+    <t t-name="qy_todo.CalendarTodoToggle">
+        <button t-if="qyTodoLayerOn and model.scale !== 'year'" type="button"
+                class="o_qy_todo_calendar_toggle btn btn-sm text-nowrap ms-2 d-none d-md-inline-block"
+                t-att-class="model.qyShowTodos ? 'btn-primary' : 'btn-secondary'"
+                t-att-aria-pressed="model.qyShowTodos ? 'true' : 'false'"
+                title="把我自己還沒完成的待辦畫在行事曆上（從計畫日到截止日）"
+                aria-label="在行事曆上顯示我的待辦"
+                t-on-click="() => this.qyToggleTodos()">
+            <i class="fa me-1" t-att-class="model.qyShowTodos ? 'fa-check-square-o' : 'fa-square-o'"/>
+            <span class="o_qy_todo_calendar_toggle_label">我的待辦</span>
+        </button>
+        <!-- 行事曆互通（1.8.0）：每個來源一顆開關，要不要把別張行事曆的東西也畫在這張上
+             （原生日曆是「工程事項」、工程行事曆是「行程」；來源見 calendar_sources.js）。
+             跟「我的待辦」開關放同一個樣板：已經接了待辦開關的日曆不用改樣板就有。
+             這個帳號讀不到的來源不在 model.qySources 裡，不會出現 -->
+        <t t-if="qyTodoLayerOn and model.scale !== 'year'">
+            <t t-foreach="model.qySources" t-as="source" t-key="source.model">
+                <button type="button"
+                        class="o_qy_source_toggle btn btn-sm text-nowrap ms-2 d-none d-md-inline-block"
+                        t-att-class="source.shown ? 'btn-primary' : 'btn-secondary'"
+                        t-att-data-source="source.model"
+                        t-att-aria-pressed="source.shown ? 'true' : 'false'"
+                        t-attf-title="把{{ source.label }}也畫在這張行事曆上（點一筆開它自己的表單）"
+                        t-on-click="() => this.qyToggleSource(source.model)">
+                    <i class="fa me-1" t-att-class="source.shown ? 'fa-check-square-o' : 'fa-square-o'"/>
+                    <span class="o_qy_source_toggle_label" t-esc="source.label"/>
+                </button>
+            </t>
+        </t>
+    </t>
+
+    <!-- 右側欄可拖曳調寬：格子與右側欄中間的分隔條（手機的側欄是滿版，不放）。
+         要放在 o_calendar_sidebar_container 的前面；那一層另外要加
+         t-att-class="{ o_qy_todo_sidebar_resizable: qyTodoLayerOn }" 與
+         t-att-style="qyTodoLayerOn ? qySidebar.style : ''"（寬度由 sidebar_resizer.js 算好交給 todo_overlay.scss） -->
+    <t t-name="qy_todo.CalendarSidebarResizer">
+        <div t-if="qyTodoLayerOn and showSideBar and !env.isSmall"
+             class="o_qy_todo_sidebar_resizer d-print-none"
+             title="按住左右拖曳可以調整右側欄的寬度；按兩下回到預設寬度"
+             t-on-pointerdown="(ev) => this.qySidebar.onPointerDown(ev)"
+             t-on-dblclick="() => this.qySidebar.reset()"/>
+    </t>
+
+    <!-- 右側欄最上面的「我的待辦」清單（那個 controller 的 components 要有 TodoCalendarPanel） -->
+    <t t-name="qy_todo.CalendarTodoPanel">
+        <TodoCalendarPanel t-if="qyTodoLayerOn" panel="model.qyTodoPanel"
+                           openTodo.bind="qyOpenTodoForm" openOverdue.bind="qyOpenOverdue" createTodo.bind="qyCreateTodo"/>
+    </t>
+
+    <!-- 「新增」下拉（1.7.0；使用者 12-03：像蘋果／Google 行事曆，新增時可以選類型）。
+         第一項是這張日曆自己的東西（原生日曆叫「行程」，字在登記圖層時給），第二項是待辦。
+         放在工具列的 control-panel-create-button 這一格；沒有圖層時不要呼叫它，維持原本的按鈕。
+         按鈕不沿用原生的 o-calendar-button-new：那個 class 的意思是「按了就開新紀錄」，這顆按了是開選單 -->
+    <t t-name="qy_todo.CalendarCreateMenu">
+        <Dropdown>
+            <button type="button" class="o_qy_create_menu btn btn-primary text-nowrap me-1" title="新增行程或待辦">
+                新增 <i class="fa fa-caret-down ms-1"/>
+            </button>
+            <t t-set-slot="content">
+                <DropdownItem class="'o_qy_create_native'" onSelected="() => this.qyCreateNative()">
+                    <i class="fa fa-calendar-o fa-fw me-1"/><t t-esc="qyNativeCreateLabel"/>
+                </DropdownItem>
+                <DropdownItem class="'o_qy_create_todo'" onSelected="() => this.qyCreateTodo()">
+                    <i class="fa fa-check-square-o fa-fw me-1"/>待辦
+                </DropdownItem>
+            </t>
+        </Dropdown>
+    </t>
+
+    <!-- 原生日曆（主選單的「行事曆」）。
+         月檢視滾輪／上下滑換月份不在樣板裡：改由 todo_overlay_controller.js 對最外層掛事件，所有日曆都有 -->
+    <t t-inherit="calendar.AttendeeCalendarController" t-inherit-mode="extension">
+        <!-- 有圖層：原本的「新增」按鈕換成下拉；沒有圖層（取不到待辦的帳號）：原本的按鈕照舊 -->
+        <xpath expr="//button[hasclass('o-calendar-button-new')]" position="attributes">
+            <attribute name="t-if">!qyTodoLayerOn</attribute>
+        </xpath>
+        <xpath expr="//button[hasclass('o-calendar-button-new')]" position="after">
+            <t t-if="qyTodoLayerOn" t-call="qy_todo.CalendarCreateMenu"/>
+        </xpath>
+        <xpath expr="//div[@id='header_synchronization_settings']" position="before">
+            <t t-call="qy_todo.CalendarTodoToggle"/>
+        </xpath>
+        <xpath expr="//div[hasclass('o_calendar_sidebar_container')]" position="before">
+            <t t-call="qy_todo.CalendarSidebarResizer"/>
+        </xpath>
+        <xpath expr="//div[hasclass('o_calendar_sidebar_container')]" position="attributes">
+            <attribute name="t-att-class">{ o_qy_todo_sidebar_resizable: qyTodoLayerOn }</attribute>
+            <attribute name="t-att-style">qyTodoLayerOn ? qySidebar.style : ''</attribute>
+        </xpath>
+        <!-- 小月曆上方 -->
+        <xpath expr="//div[hasclass('o_calendar_sidebar')]/DatePicker" position="before">
+            <t t-call="qy_todo.CalendarTodoPanel"/>
+        </xpath>
+    </t>
+
+</templates>

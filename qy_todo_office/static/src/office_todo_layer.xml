@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 工程行事曆的外框接上「我的待辦」圖層：三個小樣板都在 qy_todo 的 todo_overlay_controller.xml，
+         位置跟原生日曆一樣（開關在抬頭、分隔條在格子與右側欄中間、清單在右側欄最上面）。
+         滾輪／上下滑換月份不用接：qy_todo 對所有日曆都掛了。 -->
+    <t t-inherit="construction_office.CalendarController" t-inherit-mode="extension">
+        <!-- 工具列的「新增」下拉（工程事項／待辦）。工程行事曆原本沒有新增按鈕（要點格子才能建），
+             所以沒有圖層的帳號這一格維持空的 -->
+        <xpath expr="//Layout" position="inside">
+            <t t-set-slot="control-panel-create-button">
+                <t t-if="qyTodoLayerOn" t-call="qy_todo.CalendarCreateMenu"/>
+            </t>
+        </xpath>
+        <!-- 抬頭：月份標題後面 -->
+        <xpath expr="//div[hasclass('o_calendar_header')]/h5" position="after">
+            <t t-call="qy_todo.CalendarTodoToggle"/>
+        </xpath>
+        <xpath expr="//div[hasclass('o_calendar_sidebar_container')]" position="before">
+            <t t-call="qy_todo.CalendarSidebarResizer"/>
+        </xpath>
+        <xpath expr="//div[hasclass('o_calendar_sidebar_container')]" position="attributes">
+            <attribute name="t-att-class">{ o_qy_todo_sidebar_resizable: qyTodoLayerOn }</attribute>
+            <attribute name="t-att-style">qyTodoLayerOn ? qySidebar.style : ''</attribute>
+        </xpath>
+        <!-- 右側欄最上面：我的待辦在前，原本的「期限待辦」表接在下面 -->
+        <xpath expr="//OfficeDeadlinePanel" position="before">
+            <t t-call="qy_todo.CalendarTodoPanel"/>
+        </xpath>
+    </t>
+
+</templates>

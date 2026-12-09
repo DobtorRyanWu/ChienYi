@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 「活動」檢視（右上角切換鈕的時鐘圖示）在會議這個模型上的檢視紀錄。
+         畫面內容不看 arch，固定列出指派給自己的全部活動（static/src/activities_view/）。 -->
+    <record id="view_qy_calendar_event_activities" model="ir.ui.view">
+        <field name="name">calendar.event.qy_activities</field>
+        <field name="model">calendar.event</field>
+        <field name="arch" type="xml">
+            <qy_activities/>
+        </field>
+    </record>
+
+    <!-- 原生日曆的動作：抬頭「會議」改成「行事曆」、切換鈕加「活動」。
+         不放 noupdate：升級原生日曆模組會把它寫回原樣，本模組跟著升級時要再套一次。
+         解除安裝時由 uninstall_hook 還原（__init__.py）。 -->
+    <function model="ir.actions.act_window" name="_qy_todo_setup_calendar_action"/>
+</odoo>

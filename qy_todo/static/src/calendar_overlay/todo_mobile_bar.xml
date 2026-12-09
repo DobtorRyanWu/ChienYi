@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 手機：行事曆上方那條細列（點了會把整個畫面換成側欄）原本只寫參加者名字，
+         沒人知道待辦清單在裡面，所以在最前面標出「我的待辦」和筆數。
+         最前面的勾選框是「在日曆上顯示我的待辦」的開關：1.4.1 以前放在上面的工具列，
+         後台字放大到 20px（8069、正式站）時把「11 - 12 2026 星期 49」擠成兩行、截掉「星期 49」，
+         所以手機改放這裡（使用者 12-01 選的），電腦的工具列照舊。
+         點勾選框只切換開關（.stop：不要順便把側欄打開）；點「我的待辦 N」才打開清單。
+         這個樣板所有行事曆共用；只有模型帶著待辦清單（原生日曆那一頁）才顯示。 -->
+    <t t-inherit="web.CalendarMobileFilterPanel" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o_filter')]" position="before">
+            <span t-if="props.model.qyTodoPanel"
+                  class="o_qy_todo_mobile_entry d-flex align-items-center flex-shrink-0 text-nowrap fw-bold me-2">
+                <button type="button" class="o_qy_todo_mobile_toggle btn btn-link text-decoration-none"
+                        t-att-aria-pressed="props.model.qyShowTodos ? 'true' : 'false'"
+                        title="把我自己還沒完成的待辦畫在行事曆上（從計畫日到截止日）"
+                        aria-label="在行事曆上顯示我的待辦"
+                        t-on-click.stop="() => props.model.qyToggleTodos()">
+                    <i class="fa" t-att-class="props.model.qyShowTodos ? 'fa-check-square-o' : 'fa-square-o'"/>
+                </button>
+                我的待辦
+                <span class="o_qy_todo_mobile_count badge rounded-pill text-bg-secondary ms-1"
+                      t-esc="props.model.qyTodoCount"/>
+            </span>
+        </xpath>
+    </t>
+
+</templates>

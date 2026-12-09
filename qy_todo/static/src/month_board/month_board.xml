@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 標準看板畫面，在卡片區上方多一列「選月」（樣式沿用週看板的選週列） -->
+    <t t-name="qy_todo.MonthBoardView" t-inherit="web.KanbanView" t-inherit-mode="primary">
+        <xpath expr="//t[@t-component='props.Renderer']" position="before">
+            <div class="o_qy_todo_weekbar o_qy_todo_monthbar d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom bg-view" role="toolbar" aria-label="選月">
+                <!-- 「待辦事項」的幾種看板互切：依緊急程度｜天｜週｜月 -->
+                <TodoBoardSwitch active="qyBoard"/>
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-secondary" title="上個月" t-on-click="() => this.shiftMonth(-1)">
+                        <i class="fa fa-chevron-left"/>
+                    </button>
+                    <button type="button" class="btn btn-secondary" t-att-class="{ active: isCurrentMonth }" t-on-click="() => this.goToCurrentMonth()">本月</button>
+                    <button type="button" class="btn btn-secondary" title="下個月" t-on-click="() => this.shiftMonth(1)">
+                        <i class="fa fa-chevron-right"/>
+                    </button>
+                </div>
+                <span class="o_qy_todo_month_label fw-bold fs-5 text-nowrap" t-esc="monthLabel"/>
+                <button t-if="monthState.carryCount" type="button" class="o_qy_todo_carry btn btn-warning text-nowrap" t-on-click="() => this.carryOver()">
+                    <i class="fa fa-history me-1"/>之前的月份還有 <t t-esc="monthState.carryCount"/> 項沒做完，放回等待排程
+                </button>
+            </div>
+        </xpath>
+    </t>
+
+    <!-- 欄頭：標題下面多一行這一週的日期範圍 -->
+    <t t-name="qy_todo.MonthBoardHeader" t-inherit="web.KanbanHeader" t-inherit-mode="primary">
+        <xpath expr="//div[hasclass('o_kanban_header_title')]" position="after">
+            <div t-if="(env.isSmall or !group.isFolded) and qyWeekRange" class="o_qy_todo_week_range small text-muted" t-esc="qyWeekRange"/>
+        </xpath>
+    </t>
+
+</templates>

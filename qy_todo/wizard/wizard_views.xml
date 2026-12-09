@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 新增待辦 -->
+    <record id="view_qy_todo_create_wizard_form" model="ir.ui.view">
+        <field name="name">qy.todo.create.wizard.form</field>
+        <field name="model">qy.todo.create.wizard</field>
+        <field name="arch" type="xml">
+            <form string="新增待辦">
+                <group>
+                    <field name="summary" placeholder="例如：回覆客戶報價時程"/>
+                </group>
+                <group>
+                    <group>
+                        <field name="user_id" widget="many2one_avatar_user"/>
+                        <field name="plan_date"/>
+                        <field name="date_deadline"/>
+                        <!-- 時間可不填；有填才出現「到時間通知」 -->
+                        <field name="due_time" placeholder="不指定"/>
+                        <field name="notify" invisible="not due_time"/>
+                    </group>
+                    <group>
+                        <field name="estimated_hours" widget="float_time"/>
+                        <field name="urgency" widget="radio" options="{'horizontal': true}"/>
+                        <field name="importance" widget="radio" options="{'horizontal': true}"/>
+                    </group>
+                </group>
+                <field name="note" placeholder="說明（可不填）"/>
+                <footer>
+                    <button name="action_create" type="object" string="新增" class="btn-primary" data-hotkey="q"/>
+                    <button string="取消" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_qy_todo_create_wizard" model="ir.actions.act_window">
+        <field name="name">新增待辦</field>
+        <field name="res_model">qy.todo.create.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- 完成待辦 -->
+    <record id="view_qy_todo_done_wizard_form" model="ir.ui.view">
+        <field name="name">qy.todo.done.wizard.form</field>
+        <field name="model">qy.todo.done.wizard</field>
+        <field name="arch" type="xml">
+            <form string="完成待辦">
+                <field name="activity_id" invisible="1"/>
+                <field name="can_log_timesheet" invisible="1"/>
+                <h3><field name="summary" readonly="1"/></h3>
+                <group>
+                    <group>
+                        <field name="hours" widget="float_time"/>
+                        <field name="project_id" options="{'no_create': true}"/>
+                        <field name="task_id" options="{'no_create': true}" invisible="not project_id"/>
+                        <field name="log_timesheet" invisible="not can_log_timesheet"/>
+                    </group>
+                </group>
+                <div class="alert alert-warning" role="alert" invisible="not timesheet_note">
+                    <field name="timesheet_note" readonly="1" nolabel="1"/>
+                </div>
+                <field name="feedback" placeholder="完成說明（可不填）"/>
+                <footer>
+                    <button name="action_done" type="object" string="完成" class="btn-success" data-hotkey="q"/>
+                    <button string="取消" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- 延期 -->
+    <record id="view_qy_todo_postpone_wizard_form" model="ir.ui.view">
+        <field name="name">qy.todo.postpone.wizard.form</field>
+        <field name="model">qy.todo.postpone.wizard</field>
+        <field name="arch" type="xml">
+            <form string="延期">
+                <field name="activity_id" invisible="1"/>
+                <h3><field name="summary" readonly="1"/></h3>
+                <group>
+                    <group>
+                        <field name="current_plan_date"/>
+                        <field name="date_deadline"/>
+                    </group>
+                    <group>
+                        <field name="new_date"/>
+                        <field name="move_deadline"/>
+                    </group>
+                </group>
+                <group>
+                    <field name="reason" placeholder="為什麼延（可不填）"/>
+                </group>
+                <footer>
+                    <button name="action_postpone" type="object" string="延期" class="btn-primary" data-hotkey="q"/>
+                    <button string="取消" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- 取消（一定要寫原因） -->
+    <record id="view_qy_todo_cancel_wizard_form" model="ir.ui.view">
+        <field name="name">qy.todo.cancel.wizard.form</field>
+        <field name="model">qy.todo.cancel.wizard</field>
+        <field name="arch" type="xml">
+            <form string="取消待辦">
+                <field name="activity_id" invisible="1"/>
+                <h3><field name="summary" readonly="1"/></h3>
+                <p class="text-muted">取消後這筆待辦會從看板拿掉，「完成紀錄」裡會留一筆「已取消」和你寫的原因。</p>
+                <group>
+                    <field name="reason" placeholder="例如：客戶改由對方處理、需求取消"/>
+                </group>
+                <footer>
+                    <button name="action_cancel" type="object" string="取消待辦" class="btn-danger" data-hotkey="q"/>
+                    <button string="不要取消" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
