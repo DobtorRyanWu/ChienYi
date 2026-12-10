@@ -556,8 +556,10 @@ class PhotoRoutesMixin:
         """登入者能不能改這張照片的說明（給詳情頁決定要不要顯示輸入欄；判斷只有路由用的那一份）。"""
         if not self._photo_caption_source(photo)[0]:
             return False
+        # 照片詳情頁是「查」的頁面，這裡是旗標：明寫看「照片」那一列的「改」（改說明的路由登記的就是這一格）
+        if not request.env.user._phone_can('p.photo', 'write'):
+            return False
         try:
-            self._require_write()
             self._require_photo_deleter(photo)
         except AccessError:
             return False

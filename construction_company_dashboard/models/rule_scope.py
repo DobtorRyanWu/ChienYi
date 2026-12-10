@@ -550,6 +550,13 @@ class IrRule(models.Model):
         scope = user.sudo().dash_scope_company_id
         scope_id = scope.id
         role = user._is_role_account()
+        # 意見回饋（2026-12-10 使用者：「意見回饋大家都要可以增加，要不然就無法所有使用者都寫意見回饋」）：營造方也讀得到
+        # 自己建的客服單與建單要選的類別、發生功能（與監造方角色帳號同一條，見 ROLE_FEEDBACK_OWN）。能不能建看權限開關表
+        # 手機「意見回饋」那一列（construction_helpdesk _role_feedback_allowed）；這裡只放「讀自己的」。
+        if model_name == ROLE_FEEDBACK_OWN:
+            return [('create_uid', '=', user.id)]
+        if model_name in ROLE_FEEDBACK_REFERENCE:
+            return []
         if model_name in CONTRACTOR_LEVEL:
             return self._dash_contractor_condition('', CONTRACTOR_LEVEL[model_name], scope_id, user, kind)
         if model_name in CONTRACTOR_LEVEL_LINES:

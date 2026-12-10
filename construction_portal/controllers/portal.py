@@ -11,10 +11,13 @@ from odoo.http import request
 from odoo.addons.portal.controllers.portal import CustomerPortal, pager as portal_pager
 from odoo.addons.portal.controllers.thread import ThreadController as PortalThreadController
 from odoo.addons.construction_quality.models.defect_constants import CATEGORY_TO_CHECK_TYPE
+from odoo.addons.construction_supervision_base.models.access_features import OP_READ, OP_UNLINK, OP_WRITE
+from odoo.addons.construction_supervision_base.models.access_gate import SWITCH_MODEL, phone_cell
 from odoo.addons.construction_supervision_base.utils.local_date import local_today
 from odoo.exceptions import AccessError, MissingError, UserError, ValidationError
 from odoo.osv.expression import AND
 from werkzeug.exceptions import NotFound
+from .access_map import phone_cell_allowed
 from ..models.mail_thread import PORTAL_COMMENT_MODELS
 from .portal_utils import (  # M4-a：共用工具抽出
     GROUP_BOSS, GROUP_MANAGER, GROUP_FIELD, GROUP_OBSERVER, GROUP_OPERATOR,
@@ -73,12 +76,29 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
     # models/res_users.py，全系統各只有一份）；模板裡的按鈕顯示條件呼叫同一個函式，畫面與路由不會分岔。
     # 後台角色帳號（內部帳號、沒有前台角色群組）的手機能力也由那裡推出（範圍合格才有）。
 
+    # 權限開關表段 2（2026-12-10）：受表管的帳號，路由入口的守衛（_require_write、_require_manage、_require_review、
+    # _require_manage_inspection_types）看的是「這條路由在路由總表登記的那一格」（controllers/access_map.py；進路由前
+    # models/ir_http.py 已經查過一次，這裡是第二道）。不受表管的帳號、沒登記的路由照下面寫死的舊規則。
+    # 拿來當旗標用的判斷（查的頁面上決定按鈕出不出現）不走這裡，要明寫哪一格：request.env.user._phone_can(功能, 動作)。
+
+    def _phone_cell_verdict(self):
+        """這條路由登記的那一格，表上准不准：True／False；回 None＝照寫死的舊規則。
+
+        None 的情況：帳號的手機不受表管、路由沒登記、不是從路由入口進來的，或登記的是「查」——在查的頁面上問
+        「能不能寫」是把守衛當旗標用，那種地方要明寫哪一格（_phone_can），不能拿「查」那一格的答案來用。
+        """
+        cell = phone_cell()
+        if not cell or cell[1] == OP_READ or SWITCH_MODEL not in request.env.registry:
+            return None
+        return phone_cell_allowed(request.env, cell)
+
     def _can_manage(self):
         """老闆 / 主管 / 內部系統管理者 / 監造代操作員（含後台角色帳號的老闆、主管）：可建專案、可審核"""
         return request.env.user._portal_can_manage()
 
     def _require_manage(self, msg=None):
-        if not self._can_manage():
+        verdict = self._phone_cell_verdict()
+        if not (self._can_manage() if verdict is None else verdict):
             raise AccessError(msg or _('權限不足：此操作限老闆或主管'))
 
     def _is_field_only(self):
@@ -95,7 +115,8 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
         - 前台角色需現場人員以上（含主管 / 老闆 / 代操作員；後台角色帳號照它的層級，範圍合格才算）；
         - 僅純前台 viewer（只有 base.group_portal + viewer）被擋。
         """
-        if not request.env.user._portal_can_write():
+        verdict = self._phone_cell_verdict()
+        if not (request.env.user._portal_can_write() if verdict is None else verdict):
             raise AccessError(msg or _('權限不足：閱覽角色不可建立或修改資料'))
 
     def _require_photo_deleter(self, photos, msg=None):
@@ -109,7 +130,8 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
         sudo 只讀 create_uid，範圍是呼叫端已通過 _document_check_access 的那張單據上的照片。
         """
         user = request.env.user
-        if user._portal_can_delete_others_photos():
+        # 刪別人上傳的＝開關表「照片」那一列的「刪」（不受表管的帳號照舊規則 _portal_can_delete_others_photos）
+        if user._phone_can('p.photo', OP_UNLINK):
             return
         if all(p.sudo().create_uid.id == user.id for p in photos):
             return
@@ -162,10 +184,14 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
 
         能不能做＝res.users._portal_review_visible()，按鈕的顯示條件呼叫同一個函式（S2：畫面與路由同一個判斷）。
         """
-        if request.env.user._portal_review_visible():
+        verdict = self._phone_cell_verdict()
+        if verdict:
             return
-        self._require_manage(manage_msg)          # 沒有管理權：管理權的訊息
-        self._require_not_contractor(contractor_msg)
+        if verdict is None:
+            if request.env.user._portal_review_visible():
+                return
+            self._require_manage(manage_msg)          # 沒有管理權：管理權的訊息
+            self._require_not_contractor(contractor_msg)
         raise AccessError(contractor_msg or _('權限不足：此操作限監造單位，營造廠帳號不能執行'))
 
     def _require_edit_project_info(self):
@@ -181,11 +207,9 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
 
     def _can_edit_project_info(self):
         """工程資訊頁的「編輯」按鈕（fix2-O）：與編輯頁 GET 同一把尺（_require_edit_project_info）。"""
-        try:
-            self._require_edit_project_info()
-        except AccessError:
-            return False
-        return True
+        # 工程資訊頁是「查」的頁面，這裡是旗標：明寫看「工程」那一列的「改」
+        # （不受表管的帳號＝_portal_review_visible，與 _require_edit_project_info 的舊規則相同）
+        return request.env.user._phone_can('p.project', OP_WRITE)
 
     def _require_other_data_visible(self, msg=None):
         """「其他」類資料的前台頁（例：水位）：res.users._portal_other_data_visible() 為否就拒。
@@ -193,7 +217,7 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
         營造方、控台讀取一律拒；監造方（含範圍合格的監造方角色帳號，S2：舊的前台監造帳號本來看得到）放行。
         抽屜入口（portal_templates.xml）呼叫同一個函式。
         """
-        if not request.env.user._portal_other_data_visible():
+        if not request.env.user._phone_can('p.water', OP_READ):
             raise AccessError(msg or _('權限不足：您的帳號看不到這類資料'))
 
     def _dash_visible(self, records):
@@ -1290,8 +1314,16 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
         # 限監造方後台人員：營造方（含後台營造廠主管）、後台角色帳號、前台帳號都只能看和下載（公司儀表板合約 §3.6）
         return self._can_manage() and request.env.user._is_backend_staff()
 
+    def _inspection_type_flags(self):
+        """樣板庫頁面上按鈕出不出現：新增、編輯（含啟用停用）、刪除各看開關表「自主檢查樣板庫」那一列的一格。"""
+        user = request.env.user
+        return {'can_create': user._phone_can('p.inspection_type', 'create'),
+                'can_write': user._phone_can('p.inspection_type', OP_WRITE),
+                'can_unlink': user._phone_can('p.inspection_type', OP_UNLINK)}
+
     def _require_manage_inspection_types(self):
-        if not self._can_manage_inspection_types():
+        verdict = self._phone_cell_verdict()
+        if not (self._can_manage_inspection_types() if verdict is None else verdict):
             raise AccessError(_('權限不足：自主檢查樣板由監造／代操管理，前台帳號只能檢視與下載'))
 
     def _inspection_type_categories(self):

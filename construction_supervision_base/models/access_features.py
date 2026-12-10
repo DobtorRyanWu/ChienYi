@@ -42,7 +42,11 @@ SURFACE_BACKEND, SURFACE_PHONE = 'backend', 'phone'
 SURFACE_LABELS = {SURFACE_BACKEND: '後台模組', SURFACE_PHONE: '手機功能'}
 
 # 已經接上把關的組合：(後台／手機, 等級)。還沒接上的，表上的值不生效（畫面會標「尚未接上」）；各段做完往這裡加
-WIRED = frozenset({(SURFACE_BACKEND, TIER_OPERATOR), (SURFACE_BACKEND, TIER_STAFF)})
+WIRED = frozenset({
+    (SURFACE_BACKEND, TIER_OPERATOR), (SURFACE_BACKEND, TIER_STAFF),                       # 段 1
+    (SURFACE_PHONE, TIER_OPERATOR), (SURFACE_PHONE, TIER_STAFF), (SURFACE_PHONE, TIER_BOSS),  # 段 2：手機六欄
+    (SURFACE_PHONE, TIER_MANAGER), (SURFACE_PHONE, TIER_FIELD), (SURFACE_PHONE, TIER_OBSERVER),
+})
 
 # 別家公司的人（後台的老闆、主管）對這個功能能開到哪裡
 PARTNER_SCOPED = 'scoped'        # 有公司／工程範圍：可以開
@@ -162,7 +166,7 @@ FEATURES = (
        addons=('resource_booking', 'qy_resource_booking', 'qy_room')),
     # ════ 手機 ════（路由 → 功能 的對照在 construction_portal/controllers/access_map.py）
     _f('p.project', _P, '工程', '工程（首頁、工程資料、建工程）', (OP_READ, OP_CREATE, OP_WRITE), read_locked=True),
-    _f('p.dashboard', _P, '工程', '儀表板', READ_ONLY, pending=True),
+    _f('p.dashboard', _P, '工程', '儀表板', READ_ONLY),
     _f('p.schedule', _P, '工程', '進度與工期展延', (OP_READ, OP_APPROVE)),
     _f('p.daily_log', _P, '現場', '施工日誌', (OP_READ, OP_CREATE, OP_WRITE, OP_APPROVE),
        hint='審＝主管標記已填'),
@@ -170,28 +174,41 @@ FEATURES = (
        hint='審＝主管確認；結案在下一列'),
     _f('p.inspection_close', _P, '現場', '自主檢查結案', (OP_APPROVE,), hint='審＝監造結案'),
     _f('p.inspection_type', _P, '現場', '自主檢查樣板庫', CRUD),
-    _f('p.defect', _P, '現場', '缺失改善', CRUD_APPROVE),
-    _f('p.photo', _P, '現場', '照片', CRUD),
+    # 手機沒有刪缺失單的功能，所以沒有「刪」；刪別人上傳的照片一律看「照片」那一列的「刪」
+    _f('p.defect', _P, '現場', '缺失改善', (OP_READ, OP_CREATE, OP_WRITE, OP_APPROVE)),
+    _f('p.photo', _P, '現場', '照片', CRUD, hint='刪＝刪別人上傳的照片（自己上傳的一定可以刪）；各種單據上的照片也看這一格'),
     _f('p.slip', _P, '現場', '通報單', (OP_READ, OP_WRITE, OP_APPROVE)),
     _f('p.document', _P, '現場', '文件與檔案', (OP_READ, OP_CREATE)),
     _f('p.test', _P, '現場', '檢試驗', READ_ONLY),
     _f('p.water', _P, '其他', '水位', READ_ONLY),
-    _f('p.office', _P, '其他', '公文與行事曆', (OP_READ, OP_CREATE, OP_WRITE), pending=True),
-    _f('p.docs', _P, '其他', '線上文件與試算表', (OP_READ, OP_WRITE), pending=True),
-    _f('p.feedback', _P, '其他', '意見回饋', (OP_READ, OP_CREATE), pending=True),
-    _f('p.release_note', _P, '其他', '更新公告', READ_ONLY, pending=True),
+    # 公文與行事曆在手機上分兩列：現況兩者規則不同（公文現場人員以上能建、行事曆要老闆主管），一列表達不了
+    _f('p.office_doc', _P, '其他', '公文', (OP_READ, OP_CREATE, OP_WRITE), hint='改＝標為已辦、重新開啟'),
+    _f('p.calendar', _P, '其他', '行事曆', (OP_READ, OP_CREATE, OP_WRITE),
+       hint='改＝改時間、標為已完成（權責人本人一定可以標完成）'),
+    _f('p.docs', _P, '其他', '線上文件與試算表', (OP_READ, OP_WRITE),
+       hint='每份文件看不看得到、能不能改，還要看它的分享設定'),
+    _f('p.feedback', _P, '其他', '意見回饋', (OP_READ, OP_CREATE), hint='每個人只看得到自己提的'),
+    _f('p.release_note', _P, '其他', '更新公告', READ_ONLY),
 )
 FEATURE_BY_KEY = {f.key: f for f in FEATURES}
 
-# 手機上「限監造單位」的功能（營造方看不到）：2026-12-10 寫死在 res.users._portal_other_data_visible()
-_PHONE_SUPERVISION_ONLY = frozenset({'p.water', 'p.feedback'})
+# 手機上「限監造單位」的功能（營造方看不到）：2026-12-10 以前寫死在 res.users._portal_other_data_visible()。
+# 起始值已經不照它（見 PHONE_OPEN_TO_ALL）；留著給不受表管的帳號照舊規則判斷（res.users._phone_legacy）。
+PHONE_SUPERVISION_ONLY = frozenset({'p.water', 'p.feedback'})
+# 手機上起始值對所有等級、兩頁都全開的功能：
+#   p.water、p.feedback——使用者 2026-12-10：「水位也是大家都可以查」「意見回饋大家都要可以增加，要不然就無法所有使用者
+#   都寫意見回饋」（起始值裡不照現況的地方：對照檔比對時要另外斷言）；
+#   p.docs——現況就是每份文件的分享設定（模型存取權＋紀錄規則）決定，沒有等級之分，表只是多一道總開關。
+PHONE_OPEN_TO_ALL = frozenset({'p.water', 'p.feedback', 'p.docs'})
+# 手機上「增／改」限管理層級（老闆、主管，不分方別）的功能：行事曆（construction_office portal_calendar：_portal_can_manage）
+PHONE_MANAGE_WRITE = frozenset({'p.calendar'})
 # 手機上限「監造方後台人員」才能增改刪的功能（portal.py _can_manage_inspection_types）
-_PHONE_BACKEND_STAFF_ONLY = frozenset({'p.inspection_type'})
+PHONE_BACKEND_STAFF_ONLY = frozenset({'p.inspection_type'})
 # 手機上「審」是主管確認類的功能：兩方的老闆、主管都能做（_require_manage），不限監造單位
 # （日誌「標記已填」、自主檢查「確認」；2026-12-10 現況對照檔 baseline/phone.json 的 log_mark_filled、insp_confirm）
-_PHONE_MANAGE_APPROVE = frozenset({'p.daily_log', 'p.inspection'})
+PHONE_MANAGE_APPROVE = frozenset({'p.daily_log', 'p.inspection'})
 # 手機上「增／改」本身就是審核類（限監造單位的管理層級）的功能：建工程、改工程資訊（_require_review）
-_PHONE_REVIEW_GATED_WRITE = frozenset({'p.project'})
+PHONE_REVIEW_GATED_WRITE = frozenset({'p.project'})
 
 _NONE = frozenset()
 
@@ -200,6 +217,8 @@ _NONE = frozenset()
 # 以上大家都要能增刪改查（到時候再關）」。這五項的後台起始值對老闆、主管也開查增改刪；
 # 「審」他沒提，照現在（不開）。這是起始值裡唯一不照現況的地方：對照檔比對時這五項要另外斷言。
 OPEN_TO_ALL = frozenset({'b.todo', 'b.spreadsheet', 'b.doc_editor', 'b.mindmap', 'b.claim'})
+# 2026-12-10 使用者：「水位也是大家都可以查」——後台的老闆、主管也開「查」（只開查；資料範圍照固定規則，段 3 接上）
+READ_OPEN_TO_ALL = frozenset({'b.water'})
 _CRUD_SET = frozenset(CRUD)
 
 
@@ -219,25 +238,27 @@ def seed_ops(side, tier, feature):
         # （construction_company_dashboard ir_ui_menu.ROLE_MENU_XMLIDS、rule_scope 非 read 一律拒）
         if feature.key in OPEN_TO_ALL:
             return ops & _CRUD_SET
-        if feature.role_read == 'both':
+        if feature.role_read == 'both' or feature.key in READ_OPEN_TO_ALL:
             return frozenset({OP_READ})
         return _NONE
     # ── 手機 ──
+    if feature.key in PHONE_OPEN_TO_ALL:
+        return ops
     contractor = side == SIDE_CONTRACTOR
-    if feature.key in _PHONE_SUPERVISION_ONLY and contractor:
-        return _NONE  # 水位、意見回饋：營造方看不到
     if tier == TIER_OBSERVER:
         return ops & {OP_READ}  # 閱覽者只能看（_portal_can_write 為否）
     on = set(ops & {OP_READ, OP_CREATE, OP_WRITE})  # 現場人員以上能填（PORTAL_WRITE_LEVELS）
     manage = tier in LEVEL_TIERS
     if manage:
         on |= ops & {OP_UNLINK}  # 刪別人的照片等：管理層級（_portal_can_delete_others_photos）
-        if not contractor or feature.key in _PHONE_MANAGE_APPROVE:
+        if not contractor or feature.key in PHONE_MANAGE_APPROVE:
             on |= ops & {OP_APPROVE}  # 審核類：管理層級而且不是營造方（_portal_review_visible）；主管確認類不分方別
-    if feature.key in _PHONE_BACKEND_STAFF_ONLY:
+    if feature.key in PHONE_BACKEND_STAFF_ONLY:
         on &= {OP_READ}  # 樣板庫：前台帳號與角色帳號只能看和下載
-    if feature.key in _PHONE_REVIEW_GATED_WRITE and not (manage and not contractor):
+    if feature.key in PHONE_REVIEW_GATED_WRITE and not (manage and not contractor):
         on &= {OP_READ}  # 建工程、改工程資訊：限監造方的老闆、主管
+    if feature.key in PHONE_MANAGE_WRITE and not manage:
+        on &= {OP_READ}  # 行事曆：新增、改時間限老闆、主管
     return frozenset(on)
 
 
@@ -248,6 +269,21 @@ def partner_cap(feature):
     if feature.partner == PARTNER_REFERENCE:
         return frozenset(feature.ops) & {OP_READ}
     return frozenset(feature.ops)
+
+
+def tier_cap(feature, tier):
+    """這個等級對這個功能最多能開哪些動作（固定規則；表與個人例外都開不過它，畫面上是鎖住的格子）。
+
+    * 後台：別家公司的人（老闆、主管）照 partner_cap。
+    * 手機的樣板庫：增改刪只有自家人（代操作員、公司員工）能開——樣板是各工程共用的，而且樣板 docx 的套印引擎
+      沒有沙箱（construction_portal portal.py _can_manage_inspection_types）。
+    """
+    ops = frozenset(feature.ops)
+    if feature.surface == SURFACE_BACKEND:
+        return partner_cap(feature) if tier in LEVEL_TIERS else ops
+    if feature.key in PHONE_BACKEND_STAFF_ONLY and tier not in FULL_TIERS:
+        return ops & {OP_READ}
+    return ops
 
 
 def build_model_map(models):

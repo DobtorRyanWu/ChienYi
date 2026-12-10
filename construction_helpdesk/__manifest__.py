@@ -55,7 +55,10 @@
     #        讀取權由 construction_company_dashboard 的 data/feedback_acl.xml 建（本模組不依賴它）。不需要 migration。
     # 2.1.1（2026-11-11，S2 fix3）：能用意見回饋的角色帳號（_role_feedback_allowed）在自己的單上留言、附檔照舊前台帳號
     #        （_is_portal_commenter；詳情頁顯示留言框）；建單路由改用同一個判斷；註解更正寫入例外（建單、留言、驗證）。
-    'version': '18.0.2.1.1',
+    # 2.2.0（2026-12-10，權限開關表，要搭配 construction_supervision_base 6.17.0、construction_company_dashboard 2.29.0）：
+    #        使用者：「意見回饋大家都要可以增加」——營造方的帳號也能從手機提意見回饋（原本只有監造方）；能不能提看開關表
+    #        手機「意見回饋」那一列。每個人仍只看得到自己提的。沒有資料庫欄位異動。
+    'version': '18.0.2.2.0',
     'category': 'Construction/Supervision',
     'summary': '客服服務單、系統問題單分級（S／U／P）、處理時限與結案條件',
     'description': """

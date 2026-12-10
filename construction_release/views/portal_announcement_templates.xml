@@ -56,7 +56,7 @@
     <template id="portal_drawer_announcement" inherit_id="construction_portal.portal_v10_drawer"
               name="Drawer：更新公告入口">
         <xpath expr="//a[@data-cy-drawer-todo='ChienYi Portal v11.0']" position="replace">
-            <a class="cy-drawer-item"
+            <a class="cy-drawer-item" t-if="request.env.user._phone_can('p.release_note', 'read')"
                t-attf-href="/construction/announcements#{project and ('?from_project=%s' % project.id) or ''}">
                 <span class="cy-drawer-item-icon">📣</span>
                 <span class="cy-drawer-item-label">更新公告</span>

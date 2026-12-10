@@ -228,7 +228,7 @@
     <template id="portal_v10_drawer_dashboard" inherit_id="construction_portal.portal_v10_drawer"
               name="前台抽屜：公司儀表板入口">
         <xpath expr="//a[@href='/construction?view=list']" position="after">
-            <a class="cy-drawer-item" href="/construction/dashboard">
+            <a class="cy-drawer-item" t-if="request.env.user._phone_can('p.dashboard', 'read')" href="/construction/dashboard">
                 <span class="cy-drawer-item-icon">📊</span>
                 <span class="cy-drawer-item-label">公司儀表板</span>
                 <span class="cy-drawer-item-arrow">›</span>

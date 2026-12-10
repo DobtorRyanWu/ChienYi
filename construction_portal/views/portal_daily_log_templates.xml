@@ -230,7 +230,7 @@
                     </div>
 
                     <!-- 審核動作（限老闆/主管）：鎖定/定稿。與 mark-filled 路由同一把尺（res.users._portal_can_manage，S2） -->
-                    <t t-if="request.env.user._portal_can_manage()">
+                    <t t-if="request.env.user._phone_can('p.daily_log', 'approve')">
                         <t t-if="error_message">
                             <div class="cy-event-card cy-event-urgent" style="margin-bottom: 12px;">
                                 <span class="cy-event-icon" style="color: var(--wb-red);"><i class="fa fa-times-circle"/></span>

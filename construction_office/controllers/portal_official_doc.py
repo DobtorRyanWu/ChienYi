@@ -110,7 +110,8 @@ class ConstructionOfficialDocPortal(http.Controller):
             'state_labels': dict(STATE_SELECTION),
             'flash_tone': tone,
             'flash_text': text,
-            'can_write': request.env.user._portal_can_write(),
+            # 權限開關表「公文」那一列的「增」（2026-12-10；不受表管的帳號＝舊規則 _portal_can_write）
+            'can_write': request.env.user._phone_can('p.office_doc', 'create'),
         }
 
     def _readable_doc(self, doc_id, project=None):
@@ -187,8 +188,9 @@ class ConstructionOfficialDocPortal(http.Controller):
             'attachments': doc.sudo().attachment_ids,
             'direction_labels': dict(DIRECTION_SELECTION),
             'state_labels': dict(STATE_SELECTION),
-            'can_mark_done': request.env.user._portal_can_write() and doc.state == STATE_PENDING,
-            'can_reopen': request.env.user._portal_can_write() and doc.state == STATE_DONE,
+            # 標為已辦、重新開啟＝開關表「公文」那一列的「改」
+            'can_mark_done': request.env.user._phone_can('p.office_doc', 'write') and doc.state == STATE_PENDING,
+            'can_reopen': request.env.user._phone_can('p.office_doc', 'write') and doc.state == STATE_DONE,
             'flash_tone': tone,
             'flash_text': text,
             'page_name': 'construction_official_doc_detail',
@@ -221,7 +223,7 @@ class ConstructionOfficialDocPortal(http.Controller):
         project = self._project(project_id)
         if not project:
             return request.redirect('/my')
-        if not request.env.user._portal_can_write():
+        if not request.env.user._phone_can('p.office_doc', 'create'):
             return request.redirect(f'/construction/{project.id}/official-docs?error=forbidden')
         tone, text = MESSAGES.get(kw.get('error') or '', (False, False))
         values = {
@@ -247,7 +249,7 @@ class ConstructionOfficialDocPortal(http.Controller):
         權限同新增公文：工程要看得到＋不是閱覽角色。表單上已經有值的欄位（post 帶來）不會被回傳＝不覆蓋。
         PDF 不可信：大小、頁數的限制與失敗處理都在 models/official_doc_pdf.py；這裡不回任何例外內容。
         """
-        if not self._project(project_id) or not request.env.user._portal_can_write():
+        if not self._project(project_id) or not request.env.user._phone_can('p.office_doc', 'create'):
             return self._json({'status': 'forbidden', 'fields': {}, 'message': '權限不足'}, 403)
         upload = request.httprequest.files.get('file')
         if not upload:

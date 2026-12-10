@@ -5,6 +5,8 @@
 
 權限：以前台使用者本人身分建立（不走 sudo），由 ACL＋record rule 把關
 （只看得到、只建得了自己送的；不能改、不能刪）。送出後的補充一律走留言。
+2026-12-10（權限開關表段 2，使用者：「意見回饋大家都要可以增加」）：下面說的「後台角色帳號」擴大成所有受限帳號
+（含營造方的角色帳號與前台帳號）；能不能用改看開關表手機「意見回饋」那一列（起始值兩頁所有等級都開）。
 例外（S2 fix2-W、fix3，使用者 11-11）：後台角色帳號（後台唯讀，ORM 寫入全拒）照同方別的舊前台帳號——能用的是範圍合格的監造方
 （construction.service.ticket._role_feedback_allowed），其他角色帳號照舊建不了、讀不到。寫入例外有三個、都只限本人的單：
 建單（下面的建單路由以 sudo 建「本人的」單：sudo 不換人，建立者、留言作者都是本人；欄位只有下面組好的那幾個，表單送來的
@@ -112,8 +114,8 @@ class HelpdeskPortal(ConstructionPortal):
         project = self._feedback_project(post.get('from_project'))
         back = self._feedback_url('/construction/feedback/new', project)
         sep = '&' if '?' in back else '?'
-        # 見檔頭「例外」：後台角色帳號只有範圍合格的監造方能建（在讀任何資料之前擋）
-        role = env.user._is_role_account()
+        # 見檔頭「例外」：受限帳號（角色帳號、營造方的前台帳號…）要開關表「意見回饋」的「增」有開才能建（在讀任何資料之前擋）
+        role = env.user._dash_is_restricted()
         if role and not env[TICKET]._role_feedback_allowed():
             return request.redirect(back + sep + 'error=denied')
 

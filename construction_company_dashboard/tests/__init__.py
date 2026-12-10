@@ -78,3 +78,4 @@ from . import test_company_staff
 from . import test_access_baseline
 from . import test_access_switch
 from . import test_access_switch_review
+from . import test_phone_access

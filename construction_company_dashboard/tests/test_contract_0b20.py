@@ -4,7 +4,8 @@
 1. `supervision.test.warning`：營造方（後台營造廠主管、前台營造帳號）看得到所屬工程的營造廠含範圍公司的預警，
    別家工程的看不到（兩個方向逐筆比）；單一工程頁「檢試驗」區塊對營造廠主管不再是「無權限查看」，
    未處理預警數＝夾具真值。
-2. 前台右側抽屜「意見回饋」（construction_helpdesk 裝了是真入口、沒裝是佔位）：營造方看不到，監造方照舊。
+2. 前台右側抽屜「意見回饋」（construction_helpdesk 裝了是真入口、沒裝是佔位）：2026-12-10 使用者改定
+   「意見回饋大家都要可以增加」——起始值營造方也看得到；權限開關表手機「意見回饋」的「查」關掉的那個等級才看不到。
 3. `/my` 首頁的 dobtor「文件」「試算表」入口卡（後台帳號才看得到卡片牆）：營造廠主管看不到，監造方照舊。
    卡片模板是核心 portal 的，dobtor 沒裝時那兩張卡本來就沒有（只驗「藏」的方向不會恆真：見各測試的反證）。
 
@@ -77,14 +78,23 @@ class TestContractorHiddenEntries(PortalDashCase):
         self.assertIn(DRAWER_STILL_THERE, html, f'{user.login}：抽屜沒有渲染')
         return html
 
-    def test_drawer_feedback_hidden_for_contractors(self):
+    def test_drawer_feedback_follows_switch(self):
+        """修前：營造方一律看不到。2026-12-10 起：起始值大家都看得到，表上關掉的那個等級才看不到。"""
         helpdesk = self.env.ref(HELPDESK_DRAWER_VIEW, raise_if_not_found=False)
         needle = FEEDBACK_URL if helpdesk and helpdesk.active else FEEDBACK_PLACEHOLDER
-        self.assertIn(needle, self._drawer_html(self.sup_leader), '監造方應看得到意見回饋入口')
-        for user in (self.boss_a, self.leader_a):
-            html = self._drawer_html(user)
-            self.assertNotIn(FEEDBACK_URL, html, f'營造方 {user.login} 不應看到意見回饋入口')
-            self.assertNotIn(FEEDBACK_PLACEHOLDER, html, f'營造方 {user.login} 不應看到意見回饋佔位')
+        Switch = self.env['construction.access.switch']
+        Switch.search([]).unlink()      # 一律從現在的起始值開始（測試庫裡可能留著改過的列）
+        Switch._seed_missing()
+        for user in (self.sup_leader, self.boss_a, self.leader_a):
+            self.assertIn(needle, self._drawer_html(user), f'{user.login} 應看得到意見回饋入口')
+        row = Switch.search([('side', '=', 'contractor'), ('tier', '=', 'boss'), ('feature', '=', 'p.feedback')])
+        self.assertEqual(len(row), 1, '表上應該有營造方老闆的意見回饋那一列')
+        row.perm_read = False
+        html = self._drawer_html(self.boss_a)
+        self.assertNotIn(FEEDBACK_URL, html, '營造方老闆那一格關掉：看不到意見回饋入口')
+        self.assertNotIn(FEEDBACK_PLACEHOLDER, html, '營造方老闆那一格關掉：看不到意見回饋佔位')
+        self.assertIn(needle, self._drawer_html(self.leader_a), '只關老闆那一欄，主管不受影響')
+        self.assertIn(needle, self._drawer_html(self.sup_leader), '營造方那一頁關掉，監造方不受影響')
 
     def _drive_home(self, user):
         """同 _drive，但 MockRequest 帶一個啟用中的語言：/my 的版型有語言選單，MockRequest 預設 en_US，

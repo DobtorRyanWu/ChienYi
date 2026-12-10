@@ -385,30 +385,30 @@
                             <!-- 下拉選單 -->
                             <div class="cy-quick-add-menu" id="quickAddMenu" style="display: none;">
                                 <!-- 與 /construction/project/new 路由同一把尺（審核類：res.users._portal_review_visible，S2） -->
-                                <t t-if="request.env.user._portal_review_visible()">
+                                <t t-if="request.env.user._phone_can('p.project', 'create')">
                                     <a t-attf-href="/construction/project/new?from_project=#{project.id}" class="cy-quick-add-item">
                                         <span>➕</span><span>新增專案</span>
                                     </a>
                                 </t>
-                                <t t-if="project.project_type == 'reservation'">
+                                <t t-if="project.project_type == 'reservation' and request.env.user._phone_can('p.slip', 'read')">
                                     <a t-attf-href="/construction/#{project.id}/slips" class="cy-quick-add-item">
                                         <span>📄</span><span>通報單</span>
                                     </a>
                                 </t>
-                                <a t-attf-href="/construction/#{project.id}/daily-log/new" class="cy-quick-add-item">
+                                <a t-if="request.env.user._phone_can('p.daily_log', 'create')" t-attf-href="/construction/#{project.id}/daily-log/new" class="cy-quick-add-item">
                                     <span>📋</span><span>施工日誌</span>
                                 </a>
-                                <a t-attf-href="/construction/#{project.id}/inspection/new" class="cy-quick-add-item">
+                                <a t-if="request.env.user._phone_can('p.inspection', 'create')" t-attf-href="/construction/#{project.id}/inspection/new" class="cy-quick-add-item">
                                     <span>🔍</span><span>自主檢查</span>
                                 </a>
-                                <a t-attf-href="/construction/#{project.id}/defect/new" class="cy-quick-add-item">
+                                <a t-if="request.env.user._phone_can('p.defect', 'create')" t-attf-href="/construction/#{project.id}/defect/new" class="cy-quick-add-item">
                                     <span>⚠</span><span>缺失改善</span>
                                 </a>
-                                <a t-attf-href="/construction/#{project.id}/documents" class="cy-quick-add-item">
+                                <a t-if="request.env.user._phone_can('p.document', 'read')" t-attf-href="/construction/#{project.id}/documents" class="cy-quick-add-item">
                                     <span>📂</span><span>檔案管理</span>
                                 </a>
                                 <!-- 與工期展延路由同一把尺（審核類：_portal_review_visible，S2） -->
-                                <t t-if="request.env.user._portal_review_visible()">
+                                <t t-if="request.env.user._phone_can('p.schedule', 'approve')">
                                     <a t-attf-href="/construction/#{project.id}/schedule/extend" class="cy-quick-add-item">
                                         <span>📅</span><span>工期展延</span>
                                     </a>
@@ -673,7 +673,7 @@
                                 <span class="cy-code-view">
                                     <span class="cy-code-text"><t t-esc="project.code or '-'"/></span>
                                     <!-- 與 /code/update 路由同一把尺（審核類：_portal_review_visible，S2；原本人人都看得到、按了才被拒） -->
-                                    <button t-if="request.env.user._portal_review_visible()" type="button" class="cy-code-edit-btn"
+                                    <button t-if="request.env.user._phone_can('p.project', 'write')" type="button" class="cy-code-edit-btn"
                                             title="編輯工程編號"
                                             style="margin-left:8px; background:transparent; border:none; color:var(--wb-blue); cursor:pointer; padding:2px 6px;">
                                         <i class="fa fa-pencil"/>
@@ -987,20 +987,20 @@
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
                     <a class="cy-drawer-item"
-                       t-if="request.env.user._portal_review_visible()"
+                       t-if="request.env.user._phone_can('p.project', 'create')"
                        t-attf-href="/construction/project/new#{project and ('?from_project=' + str(project.id)) or ''}">
                         <span class="cy-drawer-item-icon">➕</span>
                         <span class="cy-drawer-item-label">新增專案</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
-                    <a class="cy-drawer-item" t-if="project"
+                    <a class="cy-drawer-item" t-if="project and request.env.user._phone_can('p.document', 'read')"
                        t-attf-href="/construction/#{project.id}/documents">
                         <span class="cy-drawer-item-icon">📂</span>
                         <span class="cy-drawer-item-label">檔案管理</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
                     <!-- 工程時程（唯讀；2026-12-01 甘特圖第四段）：看得到這個工程就有；每條泳道讀不讀得到由頁面自己標 -->
-                    <a class="cy-drawer-item" t-if="project"
+                    <a class="cy-drawer-item" t-if="project and request.env.user._phone_can('p.schedule', 'read')"
                        t-attf-href="/construction/#{project.id}/timeline">
                         <span class="cy-drawer-item-icon">📅</span>
                         <span class="cy-drawer-item-label">工程時程</span>
@@ -1008,7 +1008,7 @@
                     </a>
                     <!-- 手機送審頁（2026-12-01 走查 P4）：讀得到材料送審或送審管制才出現。
                          用 request.env 判斷（project 可能是 sudo 過的紀錄，用它的 env 會變成一律讀得到） -->
-                    <a class="cy-drawer-item" t-if="project and request.env['project.project']._cy_review_page_sections()"
+                    <a class="cy-drawer-item" t-if="project and request.env.user._phone_can('p.document', 'read') and request.env['project.project']._cy_review_page_sections()"
                        t-attf-href="/construction/#{project.id}/reviews">
                         <span class="cy-drawer-item-icon">📝</span>
                         <span class="cy-drawer-item-label">送審</span>
@@ -1019,20 +1019,20 @@
                 <!-- 品質組 — v11 自主檢查樣板庫管理（全角色可瀏覽 / 下載；CRUD 限管理者） -->
                 <div class="cy-drawer-section">
                     <div class="cy-drawer-section-title">品質</div>
-                    <a class="cy-drawer-item" href="/construction/inspection-types">
+                    <a class="cy-drawer-item" t-if="request.env.user._phone_can('p.inspection_type', 'read')" href="/construction/inspection-types">
                         <span class="cy-drawer-item-icon">📑</span>
                         <span class="cy-drawer-item-label">自主檢查樣板庫</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
                     <!-- 營造方、控台讀取看不到水位（公司儀表板合約 §3.2「其他」類、§3.6）；監造方（含範圍合格的監造方角色帳號，S2）看得到。
                          與後端 portal_water_level.py 三條路由同一個判斷：res.users._portal_other_data_visible()（r5 N1：入口與路由不分岔） -->
-                    <a class="cy-drawer-item" t-if="project and request.env.user._portal_other_data_visible()"
+                    <a class="cy-drawer-item" t-if="project and request.env.user._phone_can('p.water', 'read')"
                        t-attf-href="/construction/#{project.id}/water-level">
                         <span class="cy-drawer-item-icon">〰</span>
                         <span class="cy-drawer-item-label">水位監測</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
-                    <a class="cy-drawer-item" t-if="project and 'supervision.test.record' in request.env" t-attf-href="/construction/#{project.id}/tests">
+                    <a class="cy-drawer-item" t-if="project and 'supervision.test.record' in request.env and request.env.user._phone_can('p.test', 'read')" t-attf-href="/construction/#{project.id}/tests">
                         <span class="cy-drawer-item-icon">🧪</span>
                         <span class="cy-drawer-item-label">檢試驗管制</span>
                         <span class="cy-drawer-item-arrow">›</span>
@@ -1055,11 +1055,11 @@
                         <span class="cy-drawer-item-label">使用說明</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
-                    <!-- 「意見回饋」：營造方、控台讀取不給（客服回報被公司儀表板拒寫規則擋住，合約 §0b-13、§0b-20、r5 N1）；
-                         監造方角色帳號（範圍合格）照同方別的舊前台帳號給（S2 fix2-W，使用者 11-11）——與「其他」類前台頁同一個判斷：
-                         res.users._portal_other_data_visible()（非角色帳號＝不是受限帳號，與原本的條件相同）。
+                    <!-- 「意見回饋」：看權限開關表手機「意見回饋」的「查」（2026-12-10 使用者：「意見回饋大家都要可以增加」，
+                         起始值所有等級都開）。手機不受表管的帳號照舊規則：res.users._portal_other_data_visible()
+                         （營造方、控台讀取不給，合約 §0b-13、§0b-20、r5 N1；範圍合格的監造方角色帳號給，S2 fix2-W）。
                          外層 t-if 包住佔位連結：construction_helpdesk 以 xpath 換掉裡面的 <a>，條件仍留在外層。 -->
-                    <t t-if="request.env.user._portal_other_data_visible()">
+                    <t t-if="request.env.user._phone_can('p.feedback', 'read')">
                     <a class="cy-drawer-item" href="javascript:void(0)" data-cy-drawer-todo="意見回饋即將推出">
                         <span class="cy-drawer-item-icon">💬</span>
                         <span class="cy-drawer-item-label">意見回饋</span>
@@ -1099,7 +1099,7 @@
                 <span>工程資訊</span>
             </a>
             <!-- 施工日誌 -->
-            <a t-attf-href="/construction/#{project.id}/daily-logs"
+            <a t-if="request.env.user._phone_can('p.daily_log', 'read')" t-attf-href="/construction/#{project.id}/daily-logs"
                t-attf-class="cy-nav-item #{page_name in ('construction_daily_logs', 'construction_daily_log_detail', 'construction_daily_log_new') and 'active' or ''}">
                 <span class="cy-nav-emoji">📋</span>
                 <span>施工日誌</span>
@@ -1108,13 +1108,13 @@
                 </t>
             </a>
             <!-- 照片中心 -->
-            <a t-attf-href="/construction/#{project.id}/photos"
+            <a t-if="request.env.user._phone_can('p.photo', 'read')" t-attf-href="/construction/#{project.id}/photos"
                t-attf-class="cy-nav-item #{page_name in ('construction_photos', 'construction_photo_upload', 'construction_photo_detail') and 'active' or ''}">
                 <span class="cy-nav-emoji">📷</span>
                 <span>照片中心</span>
             </a>
             <!-- 自主檢查 -->
-            <a t-attf-href="/construction/#{project.id}/inspections"
+            <a t-if="request.env.user._phone_can('p.inspection', 'read')" t-attf-href="/construction/#{project.id}/inspections"
                t-attf-class="cy-nav-item #{page_name in ('construction_inspections', 'construction_inspection_new', 'construction_inspection_detail', 'construction_reservation_inspections', 'construction_reservation_inspection_new', 'construction_reservation_inspection_detail') and 'active' or ''}">
                 <span class="cy-nav-emoji">🔍</span>
                 <span>自主檢查</span>
@@ -1123,7 +1123,7 @@
                 </t>
             </a>
             <!-- 缺失改善 -->
-            <a t-attf-href="/construction/#{project.id}/defects"
+            <a t-if="request.env.user._phone_can('p.defect', 'read')" t-attf-href="/construction/#{project.id}/defects"
                t-attf-class="cy-nav-item #{page_name in ('construction_defects', 'construction_defect_detail') and 'active' or ''}">
                 <span class="cy-nav-emoji">⚠</span>
                 <span>缺失改善</span>

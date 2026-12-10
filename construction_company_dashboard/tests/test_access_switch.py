@@ -328,11 +328,15 @@ class TestAccessSwitch(DashScopeCase, SwitchTools):
         for user in (self.engineer, self.console, self.env.ref('base.user_admin')):
             self.assertEqual(self._denied(user), frozenset(), f'{user.login} 不受表管')
         self.assertTrue(self.env['general.defect.improvement'].with_user(self.engineer).has_access('unlink'))
-        # 老闆、主管的後台欄與手機功能是後面兩段才接：現在表上的值對他們還不生效
+        # 舊的營造廠主管：後台欄段 3 才接、手機不受表管（照舊規則）→ 表上的值對他不生效
         self.assertEqual(self._denied(self.mgr_a), frozenset())
-        self.assertEqual(self._denied(self.portal_a), frozenset())
-        self.assertFalse(any(key.startswith('p.') for key, _op in self._denied(self.staff_s)), '手機功能要到段 2 才生效')
-        self.assertTrue(self._denied(self.staff_s), '全部關掉後公司員工應該有被關的動作')
+        # 前台帳號（營造方主管）：段 2 起手機那幾列生效；沒有後台，不會有後台的列
+        portal_denied = self._denied(self.portal_a)
+        self.assertTrue(portal_denied, '全部關掉後前台帳號的手機功能應該被關')
+        self.assertTrue(all(key.startswith('p.') for key, _op in portal_denied), '前台帳號只會有手機的列')
+        staff_denied = self._denied(self.staff_s)
+        self.assertTrue(any(key.startswith('b.') for key, _op in staff_denied), '全部關掉後公司員工的後台應該有被關的動作')
+        self.assertTrue(any(key.startswith('p.') for key, _op in staff_denied), '段 2 起公司員工的手機功能也照表')
 
     # ── 匯出、報表 ────────────────────────────────────────────
     def test_export_and_report_need_read(self):

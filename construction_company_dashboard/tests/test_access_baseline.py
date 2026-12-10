@@ -25,6 +25,21 @@ from .test_scope_rules import OPERATOR
 from odoo.addons.construction_portal.tests.dash_fixtures import SUPERVISION_USER_VALS, contractor_user_vals
 
 _logger = logging.getLogger(__name__)
+
+# 使用者 2026-12-10 決定、起始值不照現況的地方（手機）：「水位也是大家都可以查」「意見回饋大家都要可以增加」。
+# 對照檔上營造方這六個帳號原本看不到水位、看不到意見回饋入口，現在都要看得到；其餘每一格必須和對照檔一模一樣。
+PHONE_OPENED_ACCOUNTS = ('boss/contractor/phone', 'boss/contractor/role', 'manager/contractor/phone',
+                         'manager/contractor/role', 'field/contractor', 'observer/contractor')
+PHONE_OPENED_KEYS = ('water_level.entry', 'water_level.route', 'feedback_entry.entry')
+PHONE_EXPECTED_CHANGES = {(account, 'caps', key): True for account in PHONE_OPENED_ACCOUNTS for key in PHONE_OPENED_KEYS}
+# 後台：「意見回饋大家都要可以增加」連帶的——營造方的角色帳號要讀得到自己提的客服單與建單要選的類別、發生功能
+# （手機的意見回饋清單、建單頁都以本人身分讀）。原本這三個模型對他們是範圍規則全擋（rule），現在讀變成 ok、增改刪照舊沒有；
+# 監造方的角色帳號本來就是這個值。客服單只讀得到自己建的（rule_scope ROLE_FEEDBACK_OWN）。
+BACKEND_FEEDBACK_MODELS = ('construction.service.ticket', 'construction.service.category',
+                           'construction.functional.module')
+BACKEND_EXPECTED_CHANGES = {
+    (account, 'models', model): 'ok/acl/acl/acl'
+    for account in ('boss/contractor/role', 'manager/contractor/role') for model in BACKEND_FEEDBACK_MODELS}
 MODULE = 'construction_company_dashboard'
 COMPANY_STAFF = 'construction_supervision_base.group_company_staff'
 BASELINE_DIR_ENV = 'ACCESS_BASELINE_DIR'
@@ -40,7 +55,9 @@ VERDICT_OK, VERDICT_ACL, VERDICT_RULE = 'ok', 'acl', 'rule'
 class BaselineFile:
     """錄製或比對一份對照檔。"""
 
-    def _baseline(self, filename, data):
+    def _baseline(self, filename, data, expected=None):
+        """expected：{(帳號, 區塊, 鍵): 現在應該的值}——使用者決定要變的格子。這些格子一定要變成那個值，其餘必須和對照檔一模一樣。"""
+        expected = dict(expected or {})
         base = os.environ.get(BASELINE_DIR_ENV)
         self.assertTrue(base, f'要給環境變數 {BASELINE_DIR_ENV}（對照檔資料夾）')
         path = pathlib.Path(base) / filename
@@ -60,6 +77,12 @@ class BaselineFile:
                 before, after = old.get(account, {}).get(part), new.get(account, {}).get(part)
                 if isinstance(before, dict) and isinstance(after, dict):
                     for key in sorted(set(before) | set(after)):
+                        if (account, part, key) in expected:
+                            self.assertEqual(after.get(key), expected.pop((account, part, key)),
+                                             f'{account}｜{part}｜{key} 應該照使用者的決定改變')
+                            self.assertNotEqual(before.get(key), after.get(key),
+                                                f'{account}｜{part}｜{key} 對照檔上本來就是這個值，不該列在預期改變裡')
+                            continue
                         if before.get(key) != after.get(key):
                             diffs.append(f'{account}｜{part}｜{key}：原本 {before.get(key)} → 現在 {after.get(key)}')
                 elif before != after:
@@ -67,7 +90,10 @@ class BaselineFile:
                     added = sorted(set(after or []) - set(before or []))
                     diffs.append(f'{account}｜{part}：少了 {gone}，多了 {added}')
         _logger.info('ACCESS_BASELINE|compared|%s|accounts=%s|cells=%s|diffs=%s', filename, len(new), cells, len(diffs))
+        for diff in diffs:
+            _logger.info('ACCESS_BASELINE|diff|%s|%s', filename, diff)
         self.assertEqual(diffs, [], f'和對照檔不同（{len(diffs)} 處）')
+        self.assertEqual(expected, {}, '預期改變的格子沒有量到')
 
 
 @tagged('-standard', 'post_install', '-at_install', BASELINE_TAG)
@@ -110,6 +136,10 @@ class TestAccessBaselinePhone(TestRolePhoneMatrix, BaselineFile):
                 cls.accounts[f'{level}/{side}/role'] = cls.new[(side, level)]
 
     def test_phone_baseline(self):
+        # 表上的值一律用現在的起始值重建（測試庫裡可能留著舊的列）
+        Switch = self.env['construction.access.switch']
+        Switch.search([]).unlink()
+        Switch._seed_missing()
         for key, user in self.accounts.items():
             self.assertEqual(len(user), 1, f'夾具帳號 {key} 要剛好一個')
         data = {}
@@ -121,7 +151,7 @@ class TestAccessBaselinePhone(TestRolePhoneMatrix, BaselineFile):
                 for column, value in row.items():
                     caps[f'{cap}.{column}'] = None if value is None else bool(value)
             data[key] = {'caps': caps}
-        self._baseline(PHONE_FILE, data)
+        self._baseline(PHONE_FILE, data, expected=PHONE_EXPECTED_CHANGES)
 
 
 @tagged('-standard', 'post_install', '-at_install', BASELINE_TAG)
@@ -177,4 +207,6 @@ class TestAccessBaselineBackend(RoleMatrixCase, BaselineFile):
         # 對照檔要有鑑別力：公司員工改得了日誌、角色帳號改不了
         self.assertEqual(data['staff/supervision']['models']['daily.log.sheet'], 'ok/ok/ok/ok')
         self.assertNotIn('ok', data['boss/contractor/role']['models']['daily.log.sheet'].split('/')[1:])
-        self._baseline(BACKEND_FILE, data)
+        installed = {model for model in BACKEND_FEEDBACK_MODELS if model in model_map}
+        self._baseline(BACKEND_FILE, data, expected={
+            key: value for key, value in BACKEND_EXPECTED_CHANGES.items() if key[2] in installed})

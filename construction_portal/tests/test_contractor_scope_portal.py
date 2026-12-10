@@ -664,19 +664,32 @@ class TestContractorScopePortal(TransactionCase):
         self.assertIn('msg=inspected', self._location(self.leader_a, self.ctrl.portal_inspection_inspect, insp.id))
         self.assertEqual(insp.state, 'inspected')
 
-    def test_water_level_contractor_denied(self):
+    def test_water_level_follows_switch(self):
+        """水位（2026-12-10 使用者：「水位也是大家都可以查」）：起始值營造方也看得到自己進得去的工程的水位；
+        權限開關表手機「水位」的「查」關掉的那一格才被拒（頁面、匯出、資料、回看同一組守衛）。修前：營造方一律被拒。"""
+        Switch = self.env['construction.access.switch']
+        Switch.search([]).unlink()      # 一律從現在的起始值開始（測試庫裡可能留著改過的列）
+        Switch._seed_missing()
+        for user in (self.field_a, self.sup_leader):
+            vals, _l, _s = self._call(user, self.ctrl.portal_construction_water_level, self.p.id)
+            self.assertIn('devices', vals, f'{user.login} 看得到水位頁')
+            _v, res, _s = self._call(user, self.ctrl.portal_water_level_data, self.p.id)
+            self.assertIn('devices', res, user.login)
+            # 總覽回看（2.42.0）：與 /data 同一組守衛
+            _v, res, _s = self._call(user, self.ctrl.portal_water_level_timeline, self.p.id)
+            self.assertIn('series', res, user.login)
+        row = Switch.search([('side', '=', 'contractor'), ('tier', '=', 'field'), ('feature', '=', 'p.water')])
+        self.assertEqual(len(row), 1, '表上應該有營造方現場人員的水位那一列')
+        row.perm_read = False
         self.assertIn('水位', self._assert_denied(self.field_a, self.ctrl.portal_construction_water_level,
                                                  self.p.id))
         self._assert_denied(self.field_a, self.ctrl.portal_water_level_export_csv, self.p.id)
         _v, res, _s = self._call(self.field_a, self.ctrl.portal_water_level_data, self.p.id)
         self.assertEqual(res, {'error': 'Access denied'})
-        vals, _l, _s = self._call(self.sup_leader, self.ctrl.portal_construction_water_level, self.p.id)
-        self.assertIn('devices', vals, '監造方照常看得到水位頁')
-        _v, res, _s = self._call(self.sup_leader, self.ctrl.portal_water_level_data, self.p.id)
-        self.assertIn('devices', res)
-        # 總覽回看（2.42.0）：與 /data 同一組守衛
         _v, res, _s = self._call(self.field_a, self.ctrl.portal_water_level_timeline, self.p.id)
-        self.assertEqual(res, {'error': 'Access denied'}, '營造方打不到回看')
+        self.assertEqual(res, {'error': 'Access denied'}, '關掉後打不到回看')
+        vals, _l, _s = self._call(self.sup_leader, self.ctrl.portal_construction_water_level, self.p.id)
+        self.assertIn('devices', vals, '只關營造方現場人員那一格，監造方不受影響')
         _v, res, _s = self._call(self.sup_leader, self.ctrl.portal_water_level_timeline, self.p.id)
         self.assertIn('series', res, '監造方照常拿得到回看')
 

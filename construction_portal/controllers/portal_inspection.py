@@ -488,9 +488,9 @@ class InspectionRoutesMixin:
             'cur_category': category or '',
             'cur_scope': scope or '',
             'search': search or '',
-            'can_manage': self._can_manage_inspection_types(),
             'page_name': 'inspection_types',
         }
+        values.update(self._inspection_type_flags())
         return request.render('construction_portal.portal_inspection_type_list', values)
 
     @http.route(['/construction/inspection-types/new'],
@@ -531,6 +531,9 @@ class InspectionRoutesMixin:
         self._require_manage_inspection_types()
         InspType = request.env['self.inspection.type'].sudo()
         type_id = int(post.get('type_id') or 0)
+        # 新增與編輯共用這條路由（路由總表登記成「增或改」）：這裡再分一次（不受表管的帳號兩格的舊規則相同）
+        if not request.env.user._phone_can('p.inspection_type', 'write' if type_id else 'create'):
+            raise AccessError(_('權限不足：自主檢查樣板由監造／代操管理，前台帳號只能檢視與下載'))
 
         vals = {
             'name': (post.get('name') or '').strip(),
@@ -626,9 +629,9 @@ class InspectionRoutesMixin:
             'rec': rec,
             'categories_map': dict(self._inspection_type_categories()),
             'stage_groups': self._inspection_type_stage_groups(rec),
-            'can_manage': self._can_manage_inspection_types(),
             'page_name': 'inspection_types',
         }
+        values.update(self._inspection_type_flags())
         return request.render('construction_portal.portal_inspection_type_detail', values)
 
     @http.route(['/construction/<int:project_id>/inspection/new'],

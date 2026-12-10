@@ -142,7 +142,7 @@
                     </div>
 
                     <!-- 完成檢查：draft → inspected。與 /inspect 路由同一把尺（_require_write＝res.users._portal_can_write；2026-11-20 拿掉現場人員限本人） -->
-                    <t t-if="inspection.state == 'draft' and request.env.user._portal_can_write()">
+                    <t t-if="inspection.state == 'draft' and request.env.user._phone_can('p.inspection', 'write')">
                         <t t-if="error_message">
                             <div class="cy-event-card cy-event-urgent" style="margin-bottom: 12px;">
                                 <span class="cy-event-icon" style="color: var(--wb-red);"><i class="fa fa-times-circle"/></span>
@@ -156,7 +156,7 @@
                     </t>
 
                     <!-- 審核動作（限老闆/主管）：確認＝_portal_can_manage（路由 _run_review_action），結案另限監造單位＝_portal_review_visible（S2） -->
-                    <t t-if="request.env.user._portal_can_manage()">
+                    <t t-if="request.env.user._phone_can('p.inspection', 'approve') or request.env.user._phone_can('p.inspection_close', 'approve')">
                         <t t-if="error_message">
                             <div class="cy-event-card cy-event-urgent" style="margin-bottom: 12px;">
                                 <span class="cy-event-icon" style="color: var(--wb-red);"><i class="fa fa-times-circle"/></span>
@@ -164,11 +164,11 @@
                             </div>
                         </t>
                         <div style="display: flex; gap: 8px; margin-bottom: 16px;" t-if="inspection.state in ('inspected', 'confirmed')">
-                            <form t-if="inspection.state == 'inspected'" t-attf-action="/construction/inspection/#{inspection.id}/confirm" method="post" style="flex:1;">
+                            <form t-if="inspection.state == 'inspected' and request.env.user._phone_can('p.inspection', 'approve')" t-attf-action="/construction/inspection/#{inspection.id}/confirm" method="post" style="flex:1;">
                                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                                 <button type="submit" class="cy-btn cy-btn-primary" style="width:100%;"><i class="fa fa-check"/> 確認</button>
                             </form>
-                            <form t-if="inspection.state == 'confirmed' and request.env.user._portal_review_visible()" t-attf-action="/construction/inspection/#{inspection.id}/close" method="post" style="flex:1;">
+                            <form t-if="inspection.state == 'confirmed' and request.env.user._phone_can('p.inspection_close', 'approve')" t-attf-action="/construction/inspection/#{inspection.id}/close" method="post" style="flex:1;">
                                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                                 <button type="submit" class="cy-btn cy-btn-primary" style="width:100%;"><i class="fa fa-flag-checkered"/> 結案</button>
                             </form>

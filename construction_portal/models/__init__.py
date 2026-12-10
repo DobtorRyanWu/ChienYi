@@ -11,3 +11,4 @@ from . import project_deadline  # 期限待辦彙整：各模型「有期限、�
 from . import res_company  # 期限提醒的兩個天數（公司設定；淞源 C8）
 from . import deadline_reminder  # 期限提醒：每日排程、提醒紀錄（淞源 C8）
 from . import project_timeline  # 單一工程的時程彙整：工期、進度表、通報單、缺失、送審、檢試驗、驗收保固、行事曆（甘特圖第二段）
+from . import ir_http  # 手機路由的統一入口：照權限開關表放行或拒絕（權限開關表段 2）

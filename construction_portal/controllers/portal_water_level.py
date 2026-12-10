@@ -55,6 +55,8 @@ STAMP_FORMAT = '%m/%d %H:%M'      # 逐筆表用（手機兩欄，不放年）
 CSV_STAMP_FORMAT = '%Y-%m-%d %H:%M:%S'   # 匯出檔用（完整，給 Excel）
 FILENAME_STAMP_FORMAT = '%Y%m%d%H%M'
 
+# 2026-12-10 起看不看得到水位照權限開關表「水位」那一列的「查」（使用者 12-10：「水位也是大家都可以查」，起始值全開；
+# 能看的仍只有自己進得去的工程）。不受表管的帳號照舊規則：下面兩行說的營造方、控台讀取看不到。
 # 營造方（後台營造廠主管、前台營造組織帳號）看不到水位（公司儀表板合約 §3.2「其他」類）
 # 營造方、控台讀取、後台角色帳號都看不到（水位屬 rule_scope 的「其他」類；S1 起監造方角色帳號也一樣）
 WATER_LEVEL_DENIED_MSG = '權限不足：水位監測資料不開放營造廠帳號查看'
@@ -116,7 +118,7 @@ class WaterLevelRoutesMixin:
             self._document_check_access('project.project', project_id)
         except (AccessError, MissingError):
             return {'error': 'Access denied'}
-        if not request.env.user._portal_other_data_visible():
+        if not request.env.user._phone_can('p.water', 'read'):
             # 水位屬「其他」類：營造方、控台讀取看不到（合約 §3.6；與頁面、抽屜入口同一個判斷）；json 路由回錯誤而不丟例外
             return {'error': 'Access denied'}
 
@@ -152,7 +154,7 @@ class WaterLevelRoutesMixin:
             self._document_check_access('project.project', project_id)
         except (AccessError, MissingError):
             return {'error': 'Access denied'}
-        if not request.env.user._portal_other_data_visible():
+        if not request.env.user._phone_can('p.water', 'read'):
             return {'error': 'Access denied'}
 
         window = self._water_level_window(hours, date_from, hour_from, date_to, hour_to)

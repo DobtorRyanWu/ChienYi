@@ -62,7 +62,7 @@
                         <a t-attf-href="/construction/inspection-types?scope=project#{('&amp;category=' + cur_category) if cur_category else ''}"
                            t-attf-class="cy-chip #{'cy-chip-on' if cur_scope=='project' else ''}"
                            style="text-decoration:none;">專案 <t t-esc="count_project"/></a>
-                        <t t-if="can_manage">
+                        <t t-if="can_create">
                             <a href="/construction/inspection-types/new"
                                style="margin-left:auto;background:var(--wb-brand);color:#fff;border-radius:10px;padding:8px 14px;font-size:.88rem;font-weight:700;text-decoration:none;">➕ 新增樣板</a>
                         </t>
@@ -164,17 +164,17 @@
                     </div>
 
                     <!-- 管理操作 -->
-                    <t t-if="can_manage">
+                    <t t-if="can_write or can_unlink">
                         <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
-                            <a t-attf-href="/construction/inspection-types/#{rec.id}/edit"
+                            <a t-if="can_write" t-attf-href="/construction/inspection-types/#{rec.id}/edit"
                                style="flex:1;text-align:center;background:var(--wb-brand);color:#fff;border-radius:10px;padding:10px;font-size:.88rem;font-weight:700;text-decoration:none;min-width:90px;">✏ 編輯</a>
-                            <form t-attf-action="/construction/inspection-types/#{rec.id}/toggle" method="post" style="flex:1;min-width:90px;">
+                            <form t-if="can_write" t-attf-action="/construction/inspection-types/#{rec.id}/toggle" method="post" style="flex:1;min-width:90px;">
                                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                                 <button type="submit" style="width:100%;background:var(--wb-bg2);color:var(--wb-t1);border:none;border-radius:10px;padding:10px;font-size:.88rem;font-weight:700;min-height:42px;">
                                     <t t-if="rec.active">⏸ 停用</t><t t-else="">▶ 啟用</t>
                                 </button>
                             </form>
-                            <form t-attf-action="/construction/inspection-types/#{rec.id}/delete" method="post" style="flex:1;min-width:90px;"
+                            <form t-if="can_unlink" t-attf-action="/construction/inspection-types/#{rec.id}/delete" method="post" style="flex:1;min-width:90px;"
                                   onsubmit="return confirm('確定刪除此樣板？若已被檢查記錄引用將改為停用。');">
                                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                                 <button type="submit" style="width:100%;background:rgba(232,54,79,.06);color:var(--wb-red);border:1px solid rgba(232,54,79,.2);border-radius:10px;padding:10px;font-size:.88rem;font-weight:700;min-height:42px;">🗑 刪除</button>

@@ -29,9 +29,33 @@ ENTRY_ATTR = 'access_switch_entry'      # request 上記「這次請求從哪個
 def entry_feature():
     """這次請求從哪個功能的入口進來（enter_rpc 記的）；不在請求裡、入口沒記回 None，入口不屬於任何功能回空字串。"""
     try:
-        return getattr(request, ENTRY_ATTR, None) if request else None
+        value = getattr(request, ENTRY_ATTR, None) if request else None
     except RuntimeError:
         return None
+    # 只認我們自己記的值（字串）：測試用的假 request（MockRequest 是 Mock）讀任何屬性都會回一個真值的替身，
+    # 不擋掉的話「沒記入口」會被當成「從別的功能進來」而放寬
+    return value if isinstance(value, str) else None
+
+
+PHONE_ATTR = 'access_switch_phone'      # request 上記「這次請求對到手機路由總表的哪一格」：(功能 key, 動作)
+
+
+def mark_phone(feature_key, op):
+    """手機路由入口（construction_portal ir.http._pre_dispatch）：記下這條路由登記的那一格。
+
+    同時記成 ORM 把關的入口：從手機進來的寫入歸手機那一格管，不再被後台同一種資料的格子擋（後台、手機分開勾）。
+    """
+    setattr(request, PHONE_ATTR, (feature_key, op))
+    setattr(request, ENTRY_ATTR, feature_key)
+
+
+def phone_cell():
+    """這次請求登記的手機那一格 (功能 key, 動作)；不在請求裡、路由沒登記回 None。"""
+    try:
+        value = getattr(request, PHONE_ATTR, None) if request else None
+    except RuntimeError:
+        return None
+    return value if isinstance(value, tuple) else None      # 只認我們自己記的值，理由同 entry_feature
 
 
 def entry_denied(env, model_name, method, args=None, kwargs=None):

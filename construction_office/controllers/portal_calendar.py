@@ -151,7 +151,10 @@ class ConstructionCalendarPortal(http.Controller):
             'range_key': range_key,
             'mine_only': mine_only,
             'type_labels': dict(EVENT_TYPE_SELECTION),
-            'can_manage': request.env.user._portal_can_manage(),
+            # 權限開關表「行事曆」那一列（2026-12-10）：新增看「增」；改時間、替別人標完成看「改」
+            # （不受表管的帳號兩格的舊規則都是 _portal_can_manage）
+            'can_create': request.env.user._phone_can('p.calendar', 'create'),
+            'can_write': request.env.user._phone_can('p.calendar', 'write'),
             'flash_tone': tone,
             'flash_text': text,
             'project': False,
@@ -183,14 +186,14 @@ class ConstructionCalendarPortal(http.Controller):
 
     @http.route(['/construction/calendar/new'], type='http', auth='user', website=True)
     def calendar_new(self, **kw):
-        if not request.env.user._portal_can_manage():
+        if not request.env.user._phone_can('p.calendar', 'create'):
             return request.redirect('/construction/calendar?error=forbidden')
         return request.render('construction_office.portal_calendar_form', self._form_values(error=kw.get('error')))
 
     @http.route(['/construction/calendar/create'], type='http', auth='user', website=True,
                 methods=['POST'], csrf=True)
     def calendar_create(self, **post):
-        if not request.env.user._portal_can_manage():
+        if not request.env.user._phone_can('p.calendar', 'create'):
             raise AccessError(_('權限不足：新增行事曆事項限老闆或主管'))
         back = '/construction/calendar/new'
         name = (post.get('name') or '').strip()
@@ -232,7 +235,7 @@ class ConstructionCalendarPortal(http.Controller):
 
     @http.route(['/construction/calendar/<int:event_id>/reschedule'], type='http', auth='user', website=True)
     def calendar_reschedule(self, event_id, **kw):
-        if not request.env.user._portal_can_manage():
+        if not request.env.user._phone_can('p.calendar', 'write'):
             return request.redirect('/construction/calendar?error=forbidden')
         event = self._readable_event(event_id)
         if not event:
@@ -244,7 +247,7 @@ class ConstructionCalendarPortal(http.Controller):
                 methods=['POST'], csrf=True)
     def calendar_update(self, event_id, **post):
         """改時間（只改日期與起訖時間；其他內容在後台改）。"""
-        if not request.env.user._portal_can_manage():
+        if not request.env.user._phone_can('p.calendar', 'write'):
             raise AccessError(_('權限不足：改時間限老闆或主管'))
         event = self._readable_event(event_id)
         if not event:
@@ -272,7 +275,8 @@ class ConstructionCalendarPortal(http.Controller):
         if not event:
             return request.redirect('/construction/calendar')
         user = request.env.user
-        if not (user._portal_can_manage() or event.sudo().responsible_user_id == user):
+        # 權責人本人一定可以（跟「誰負責」有關的固定規則）；替別人標完成看開關表「行事曆」的「改」
+        if not (user._phone_can('p.calendar', 'write') or event.sudo().responsible_user_id == user):
             raise AccessError(_('權限不足：只有權責人本人或老闆／主管可以標為已完成'))
         if event.state == STATE_PLANNED:
             event.sudo().action_mark_done()     # event 已以本人身分確認讀得到

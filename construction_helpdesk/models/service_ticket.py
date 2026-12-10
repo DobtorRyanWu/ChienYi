@@ -87,8 +87,11 @@ class ConstructionServiceTicket(models.Model):
         3. 驗證：「問題已解決／仍有問題」（路由先以本人權限讀單，寫入由 _register_confirmation／_register_not_resolved 以 sudo 做）。
         「只限本人的單」靠讀取規則（construction_company_dashboard rule_scope ROLE_FEEDBACK_OWN：角色帳號只讀得到自己建的）：
         留言（本模型 _mail_post_access＝'read'）與驗證（check_access('read')）都先以本人權限讀單。"""
+        # 2026-12-10 權限開關表段 2（使用者：「意見回饋大家都要可以增加」）：不再只限監造方角色帳號——受限帳號
+        # （角色帳號、營造方的前台帳號…；ORM 寫入被公司儀表板的拒寫規則擋）能不能用，看開關表手機「意見回饋」的「增」。
+        # 不受表管的帳號（控台讀取、舊的營造廠主管、範圍不合格的角色帳號）照舊規則＝不行（res.users._phone_legacy）。
         user = self.env.user
-        return user._is_role_account() and user._portal_other_data_visible()
+        return user._dash_is_restricted() and user._phone_can('p.feedback', 'create')
 
     def _is_portal_commenter(self, model_name=None):
         """前台留言者（construction_portal models/mail_thread.py）：本模型另含能用意見回饋的角色帳號（_role_feedback_allowed）。

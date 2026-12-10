@@ -206,6 +206,11 @@ class RolePhoneCase(TransactionCase):
             req.params = {}
             req.render = lambda tpl, vals=None, **k: seen.update(tpl=tpl, vals=vals) or '<render>'
             try:
+                # 權限開關表段 2：真的請求在進路由前會先過 ir.http._pre_dispatch 的手機入口（照路由總表查表、記下那一格）；
+                # 直接呼叫路由函式不會經過，這裡用同一個函式補上（路由的網址樣式取 @http.route 的第一個）
+                routes = (getattr(method, 'original_routing', None) or {}).get('routes') or []
+                if routes:
+                    env['ir.http']._phone_access_gate(routes[0])
                 res = method(*args, **kw)
             except AccessError as exc:
                 return 'denied', str(exc)
@@ -1023,7 +1028,9 @@ class TestRoleLoginAndSwitchHttp(HttpCase):
 
 @tagged('post_install', '-at_install', MODULE)
 class TestRoleWaterLevelScope(RolePhoneCase):
-    """「其他」類的水位：監造方角色帳號後台讀得到範圍內工程的（唯讀），營造方角色帳號 0 筆；手機看得到的 ⊆ 後台。"""
+    """「其他」類的水位：監造方角色帳號後台讀得到範圍內工程的（唯讀）、手機看得到的＝後台讀得到的。
+    營造方角色帳號（2026-12-10 使用者：「水位也是大家都可以查」）：手機看得到自己進得去的工程的站；
+    後台這一段還是 0 筆（別家公司的人的後台範圍在權限開關表段 3 才補）。"""
 
     def test_water_level_scope(self):
         Device = self.env['water.level.device']
@@ -1047,6 +1054,8 @@ class TestRoleWaterLevelScope(RolePhoneCase):
             self.assertEqual({d['id'] for d in res['devices']}, seen, f'{user.login}：手機看得到的＝後台讀得到的')
         for pair in ((SIDE_CONTRACTOR, LEVEL_BOSS), (SIDE_CONTRACTOR, LEVEL_MANAGER)):
             user = self.new[pair]
-            self.assertFalse(Device.with_user(user).search_count([]), f'{user.login}：營造方照拒')
-            self.assertEqual(self._call(user, self.ctrl.portal_water_level_data, self.p.id)[1],
-                             {'error': 'Access denied'})
+            self.assertFalse(Device.with_user(user).search_count([]), f'{user.login}：營造方後台還讀不到（段 3 才補）')
+            status, res = self._call(user, self.ctrl.portal_water_level_data, self.p.id)
+            self.assertEqual({d['id'] for d in res['devices']}, {device_in.id}, f'{user.login}：手機看得到這個工程的站')
+            self.assertEqual(self._call(user, self.ctrl.portal_water_level_data, other_project.id)[1],
+                             {'error': 'Access denied'}, f'{user.login}：進不去的工程照拒')

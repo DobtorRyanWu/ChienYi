@@ -160,7 +160,10 @@ class ConstructionAccessSwitch(models.Model):
 
         安裝、升級本模組時由 data/access_switch_data.xml 呼叫；可重跑。回傳新建的列。
         """
-        existing = {(row.side, row.tier, row.feature) for row in self.sudo().search([])}
+        rows = self.sudo().search([])
+        # 功能清單上已經沒有的列（改名、拆列）：留著沒有作用，刪掉免得畫面與查表各看各的
+        rows.filtered(lambda row: row.feature not in af.FEATURE_BY_KEY).unlink()
+        existing = {(row.side, row.tier, row.feature) for row in rows.exists()}
         vals_list = []
         for feature in af.FEATURES:
             for tier in af.TIERS:
@@ -239,10 +242,12 @@ class ConstructionAccessSwitch(models.Model):
             return frozenset()
         side, tier = column
         denied = set()
+        phone_governed = user._phone_column() is not None    # 手機不受表管的帳號：手機那幾列對他不算（照舊規則）
 
         def governs(feature, op):
             return (feature is not None and (feature.surface, tier) in af.WIRED and op in feature.ops
-                    and not (feature.read_locked and op == af.OP_READ))
+                    and not (feature.read_locked and op == af.OP_READ)
+                    and (feature.surface != af.SURFACE_PHONE or phone_governed))
 
         rows = self.sudo().search([('side', '=', column_side(side, tier)), ('tier', '=', tier)])
         for row in rows:
@@ -259,16 +264,36 @@ class ConstructionAccessSwitch(models.Model):
                 denied.add(key)
             else:
                 denied.discard(key)
-        # 別家公司的人（後台的老闆、主管）：功能本身不能開給他們的動作，不管表與個人例外怎麼設都算關
-        if tier in af.LEVEL_TIERS:
-            for feature in af.FEATURES:
-                if feature.surface == af.SURFACE_BACKEND:
-                    denied.update((feature.key, op) for op in set(feature.ops) - af.partner_cap(feature)
-                                  if governs(feature, op))
+        # 固定規則（af.tier_cap：別家公司的人在後台、手機樣板庫的增改刪）：不管表與個人例外怎麼設都算關
+        for feature in af.FEATURES:
+            denied.update((feature.key, op) for op in set(feature.ops) - af.tier_cap(feature, tier)
+                          if governs(feature, op))
         # 「查」關掉的功能，其餘動作一併視為關掉（看不到就不能做；表上沒有增改刪的唯讀功能也一樣）
         for feature_key in {key for key, op in denied if op == af.OP_READ}:
             denied.update((feature_key, op) for op in af.OPS)
         return frozenset(denied)
+
+    # ── 手機（前台）──────────────────────────────────────────────────────
+    @api.model
+    @tools.ormcache('uid')
+    def _phone_column(self, uid):
+        """這個帳號的手機功能照表上哪一欄 (方別, 等級)；手機不受表管回 None（res.users._phone_column，這裡只是快取）。"""
+        user = self.env['res.users'].sudo().browse(uid)
+        return user._phone_column() if user.exists() else None
+
+    @api.model
+    def _phone_allowed(self, user, feature_key, op):
+        """表上 user 能不能對手機功能 feature_key 做 op：True／False；這個帳號的手機不受表管（或那一欄還沒接上）回 None。
+
+        功能代號、動作寫錯（清單上沒有）直接丟例外：那是程式寫錯，不能默默放行。
+        """
+        feature = af.FEATURE_BY_KEY[feature_key]
+        if feature.surface != af.SURFACE_PHONE or op not in feature.ops:
+            raise ValueError('手機功能「%s」沒有「%s」這個動作' % (feature_key, op))
+        column = self._phone_column(user.id)
+        if column is None or (af.SURFACE_PHONE, column[1]) not in af.WIRED:
+            return None
+        return (feature_key, op) not in self._denied_ops(user.id)
 
     # ── 請求入口（web call_kw／call_button、XML-RPC、JSON-RPC；由 access_gate.enter_rpc 呼叫）──────
     @api.model
@@ -389,14 +414,13 @@ class ConstructionAccessSwitch(models.Model):
     def _cell_state(self, rows, side, tier, feature):
         """一格裡每個動作的狀態；這個等級沒有這個入口回 None。
 
-        'on'／'off'：開、關（可以改）；'pin'：固定開；'lock'：目前不能開給別家公司的人；'none'：這個功能沒有這個動作。
+        'on'／'off'：開、關（可以改）；'pin'：固定開；'lock'：固定規則鎖住（af.tier_cap）；'none'：這個功能沒有這個動作。
         rows：{(方別, 等級, 功能 key): 列}。沒有列的格子視為全開。
         """
         if af.seed_ops(side, tier, feature) is None:
             return None
         row = rows.get((column_side(side, tier), tier, feature.key))
-        partner = feature.surface == af.SURFACE_BACKEND and tier in af.LEVEL_TIERS
-        cap = af.partner_cap(feature) if partner else frozenset(feature.ops)
+        cap = af.tier_cap(feature, tier)
         state = {}
         for op in af.OPS:
             if op not in feature.ops:
@@ -445,7 +469,7 @@ class ConstructionAccessSwitch(models.Model):
         row = self.search([('side', '=', column_side(side, tier)), ('tier', '=', tier), ('feature', '=', feature_key)])
         state = self._cell_state({(row.side, row.tier, row.feature): row} if row else {}, side, tier, feature)
         if state is None or state[op] not in ('on', 'off'):
-            raise UserError(_('這一格不能改（固定開、目前不能開給別家公司的人，或這個等級沒有這個入口）。'))
+            raise UserError(_('這一格不能改（固定開、固定規則鎖住，或這個等級沒有這個入口）。'))
         return feature
 
     @api.model

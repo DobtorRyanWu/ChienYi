@@ -552,6 +552,60 @@ class ResUsers(models.Model):
             return (af.SIDE_CONTRACTOR, af.TIER_MANAGER)    # 舊的「營造廠主管」算營造方的主管
         return None
 
+    def _phone_column(self):
+        """手機功能照權限開關表的帳號回 (方別, 等級)；手機上不受表管的回 None（照 _phone_legacy 寫死的舊規則）。
+
+        比 _access_column 多排除三種，換版當下每個人的手機權限才會都不變：
+        * 被判成受限的代操作員、公司員工（例：代操作員的主要公司是營造廠）——審核類照舊被擋；
+        * 範圍不合格的角色帳號（_dash_scope_ok 為否）——讀不到任何資料，也不能在手機寫入；
+        * 舊的「營造廠主管」（後台唯讀帳號）——手機照舊只能看。
+        """
+        self.ensure_one()
+        column = self._access_column()
+        if column is None:
+            return None
+        if self.sudo().share:
+            return column
+        if self._is_role_account():
+            return column if self._dash_scope_ok() else None
+        return column if self._is_company_staff() else None
+
+    def _phone_can(self, feature_key, op):
+        """手機上這個帳號能不能對某功能做某動作。**手機的權限判斷全系統只有這一份**（2026-12-10 權限開關表段 2）。
+
+        路由入口（construction_portal ir.http._pre_dispatch）、controller 的守衛、模板裡按鈕的顯示條件都呼叫這裡，
+        畫面與路由不會分岔。受表管的帳號看開關表（含個人例外）；不受表管的照寫死的舊規則（_phone_legacy）。
+        feature_key、op 的值見 access_features（手機功能是 p. 開頭的那些）。
+        """
+        self.ensure_one()
+        allowed = self.env['construction.access.switch']._phone_allowed(self, feature_key, op)
+        return self._phone_legacy(feature_key, op) if allowed is None else allowed
+
+    def _phone_legacy(self, feature_key, op):
+        """2026-12-10 以前寫死的手機規則對某一格的答案（就是下面那幾個 _portal_* 函式）。
+
+        不受開關表管的帳號（管理員、控台讀取、舊的營造廠主管…）照這個；開關表的起始值（access_features.seed_ops）
+        也是照這裡逐條對出來的——兩邊用同一組功能分類常數（af.PHONE_*），測試逐格比對兩者一致。
+        """
+        self.ensure_one()
+        if feature_key in af.PHONE_SUPERVISION_ONLY and not self._portal_other_data_visible():
+            return False                # 水位、意見回饋：營造方、控台讀取看不到
+        if op == af.OP_READ or feature_key in af.PHONE_OPEN_TO_ALL:
+            return True                 # 其餘頁面沒有等級之分（看得到哪些資料由紀錄規則管）
+        if feature_key in af.PHONE_BACKEND_STAFF_ONLY:
+            return self._portal_can_manage() and self._is_backend_staff()   # 樣板庫的增改刪
+        if feature_key in af.PHONE_REVIEW_GATED_WRITE:
+            return self._portal_review_visible()                            # 建工程、改工程資訊
+        if op == af.OP_APPROVE:
+            if feature_key in af.PHONE_MANAGE_APPROVE:
+                return self._portal_can_manage()                            # 主管確認類：不分方別
+            return self._portal_review_visible()                            # 審核類：限監造單位
+        if op == af.OP_UNLINK:
+            return self._portal_can_delete_others_photos()
+        if feature_key in af.PHONE_MANAGE_WRITE:
+            return self._portal_can_manage()                                # 行事曆的增改
+        return self._portal_can_write()
+
     def _construction_org_side(self):
         """組織方別 'supervision'／'contractor'／None（S1 只定義；S2 才接上缺失類型）。
 
