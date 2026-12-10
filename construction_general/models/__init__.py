@@ -6,5 +6,6 @@ from . import general_progress_report
 from . import general_realtime_profit
 from . import general_self_inspection
 from . import create_defect_wizard
+from . import self_inspection_stat  # 施工自主檢查統計表（2026-12-10 淞源）
 from . import profit_loss_entry
 from . import supervision_project

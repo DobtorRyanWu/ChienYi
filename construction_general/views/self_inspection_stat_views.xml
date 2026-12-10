@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 施工自主檢查統計表（2026-12-10 淞源吳宗駿書面需求第 3 項：表＋條形圖） -->
+
+    <record id="view_self_inspection_stat_wizard_form" model="ir.ui.view">
+        <field name="name">self.inspection.stat.wizard.form</field>
+        <field name="model">self.inspection.stat.wizard</field>
+        <field name="arch" type="xml">
+            <form string="施工自主檢查統計表">
+                <group>
+                    <field name="project_id" options="{'no_create': True, 'no_open': True}"/>
+                    <label for="date_from" string="檢查日期"/>
+                    <div class="o_row">
+                        <field name="date_from" placeholder="從第一張"/>
+                        <span>～</span>
+                        <field name="date_to" placeholder="到最後一張"/>
+                    </div>
+                </group>
+                <div class="text-muted">
+                    有結果（合格／條件合格／不合格）的自主檢查才會算進來；紙本檢查表要選「紙本檢查結果」。
+                    條件合格算進合格，備註會註明次數。
+                </div>
+                <footer>
+                    <button name="action_show_table" string="看統計表" type="object" class="btn-primary"/>
+                    <button name="action_show_chart" string="看條形圖" type="object" class="btn-primary"/>
+                    <button string="取消" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_self_inspection_stat_line_list" model="ir.ui.view">
+        <field name="name">self.inspection.stat.line.list</field>
+        <field name="model">self.inspection.stat.line</field>
+        <field name="arch" type="xml">
+            <list create="false" delete="false" edit="false">
+                <field name="sequence" column_invisible="1"/>
+                <field name="code" width="90px"/>
+                <field name="name"/>
+                <field name="inspection_count" sum="合計" width="90px"/>
+                <field name="pass_count" sum="合計" width="90px"/>
+                <field name="fail_count" sum="合計" width="100px" decoration-danger="fail_count &gt; 0"/>
+                <field name="note"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- 條形圖：畫統計表那幾列，每種施工項目一根；預設檢查次數，可從「量值」切成合格／不合格次數 -->
+    <record id="view_self_inspection_stat_line_graph" model="ir.ui.view">
+        <field name="name">self.inspection.stat.line.graph</field>
+        <field name="model">self.inspection.stat.line</field>
+        <field name="arch" type="xml">
+            <graph string="施工自主檢查統計圖" type="bar">
+                <field name="name"/>
+                <field name="inspection_count" type="measure"/>
+                <field name="sequence" invisible="1"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="action_self_inspection_stat_wizard" model="ir.actions.act_window">
+        <field name="name">施工自主檢查統計表</field>
+        <field name="res_model">self.inspection.stat.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_self_inspection_stat_wizard_form"/>
+        <field name="target">new</field>
+    </record>
+
+    <!-- 不合格追蹤：一般式缺失改善全部（監造、營造都列）；給「檢驗紀錄」選單用 -->
+    <record id="action_general_defect_tracking" model="ir.actions.act_window">
+        <field name="name">不合格追蹤</field>
+        <field name="res_model">general.defect.improvement</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="search_view_id" ref="view_general_defect_improvement_search"/>
+        <field name="context">{'search_default_group_project': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">還沒有缺失改善</p>
+            <p>自主檢查不合格時，在那張檢查單按「建立缺失改善」就會出現在這裡。</p>
+        </field>
+    </record>
+</odoo>

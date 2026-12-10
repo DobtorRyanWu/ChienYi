@@ -155,7 +155,10 @@
     #        換版不會自動轉任何帳號；仍受限的帳號（營造廠主管、角色帳號、控台讀取）行為不變。沒有資料庫欄位異動。
     # 2.28.1（2026-12-10，要搭配 construction_supervision_base 6.16.1）：「設為公司員工」不再勾組織旗標——公司員工兩種缺失單
     #        （監造／營造）都建得出來，後台從哪個選單進去就建哪一種（原本照公司類型強制成一種；使用者：「好修正」）。
-    "version": "18.0.2.28.1",
+    # 2.29.0（2026-12-10，淞源吳宗駿的編排）：「品質安全」最上面加「檢驗紀錄」選單，底下四項：施工檢驗（一般式自主檢查）、
+    #        材料檢驗（檢(試)驗管制記錄）、不合格追蹤（一般式缺失改善全部）、統計圖（施工自主檢查統計表）。原有選單一個不動。
+    #        放在本模組是因為只有它同時依賴 construction_general 與 construction_test。後台角色帳號的白名單（ROLE_MENU_XMLIDS）沒加。
+    "version": "18.0.2.29.0",
     "category": "Construction/Supervision",
     "summary": "公司儀表板：營造廠主管（唯讀）／監造主管／千溢內部各看各的；營造廠歸屬、工作天、指標",
     "description": """
@@ -220,6 +223,7 @@
         # 線 C：後台畫面（11-07 合約 §0b-33：看板換成雛型版三頁的 client action）
         "views/dashboard_page.xml",
         "views/menu.xml",
+        "views/inspection_record_menu.xml",
         # 「儀表板」App 的試算表儀表板（11-06；群組要在 security 之後、JSON 由 tools/dashboard 產生）
         "data/spreadsheet_dashboard.xml",
         "views/project_form_rest_days.xml",

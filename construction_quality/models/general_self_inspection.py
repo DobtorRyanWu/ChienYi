@@ -3,6 +3,11 @@
 from odoo import models, fields, api, Command
 from odoo.exceptions import UserError, ValidationError
 
+# 紙本檢查結果（值與 overall_result 的同名選項一致，才能直接帶過去）
+PAPER_PASS = 'pass'
+PAPER_FAIL = 'fail'
+PAPER_RESULTS = [(PAPER_PASS, '合格'), (PAPER_FAIL, '不合格')]
+
 
 def _check_type_change_without_items(records, before):
     """兩式共用：檢查單已經有檢查項目時不能換檢查類型（舊系統整包換掉會蓋掉已填的結果）。
@@ -197,24 +202,51 @@ class GeneralSelfInspection(models.Model):
     ], string='整體結果', compute='_compute_overall_result', store=True)
     result_layout = fields.Selection(related='inspection_type_id.result_layout', string='結果欄位')
 
-    @api.depends('checklist_ids.check_result', 'measure_line_ids.result')
+    # === 紙本檢查表 ===
+    # 2026-12-10 淞源（吳宗駿）：委員不都同意用電子表單（有人堅持手寫才代表親自檢查），
+    # 現階段人工填寫、掃描後上傳（連同查驗照片），系統負責撈資料與統計。
+    # 所以紙本的結果要能直接記，不必逐項勾；有填就以它為準（見 _compute_overall_result）。
+    paper_result = fields.Selection(
+        PAPER_RESULTS,
+        string='紙本檢查結果',
+        tracking=True,
+        help='手寫檢查表掃描上傳時，直接選這張表的結果。'
+             '有填就以它為準，不看下面逐項勾選；沒填則照逐項勾選算整體結果。')
+
+    scan_attachment_ids = fields.Many2many(
+        'ir.attachment',
+        'general_inspection_scan_attachment_rel',
+        'inspection_id', 'attachment_id',
+        string='手寫檢查表掃描檔',
+        help='手寫自主檢查表的掃描檔（PDF 或圖檔），可放多個')
+
+    def _attachment_field_names(self):
+        """掃描檔和「相關附件」一樣歸到同一個資料夾（supervision.attachment.mixin）"""
+        return super()._attachment_field_names() + ('scan_attachment_ids',)
+
+    @api.depends('checklist_ids.check_result', 'measure_line_ids.result', 'paper_result')
     def _compute_has_defect(self):
         # 量測列的「不合格」一併計入 —— 「這張表有沒有缺失」在語意上包含它。
         # ⚠️ 但缺失單精靈只從檢查項目建（量測列沒有項目名稱可當缺失描述），
         #    所以會有「has_defect 為真、精靈裡沒有可選項目」的情況，
         #    由 construction_general 的精靈給訊息說明，不要給空清單。
+        # 紙本檢查結果選「不合格」也算有缺失（defect_count 仍只數逐項與量測列）。
         for record in self:
             defect_items = record.checklist_ids.filtered(
                 lambda x: x.check_result == 'defect')
             failed_measures = record.measure_line_ids.filtered(
                 lambda x: x.result == 'fail')
             record.defect_count = len(defect_items) + len(failed_measures)
-            record.has_defect = record.defect_count > 0
+            record.has_defect = (record.defect_count > 0
+                                 or record.paper_result == PAPER_FAIL)
 
-    @api.depends('checklist_ids.check_result', 'measure_line_ids.result')
+    @api.depends('checklist_ids.check_result', 'measure_line_ids.result', 'paper_result')
     def _compute_overall_result(self):
         for record in self:
-            if not record.checklist_ids and not record.measure_line_ids:
+            if record.paper_result:
+                # 紙本結果是人看過手寫表後下的判斷，優先於逐項勾選
+                record.overall_result = record.paper_result
+            elif not record.checklist_ids and not record.measure_line_ids:
                 record.overall_result = False
             elif (any(item.check_result == 'defect' for item in record.checklist_ids)
                   or any(m.result == 'fail' for m in record.measure_line_ids)):

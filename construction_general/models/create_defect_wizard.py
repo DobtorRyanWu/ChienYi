@@ -2,6 +2,7 @@
 
 from odoo import models, fields, api, Command
 from odoo.exceptions import UserError
+from odoo.addons.construction_quality.models.general_self_inspection import PAPER_FAIL
 
 
 class CreateDefectImprovementWizard(models.TransientModel):
@@ -55,6 +56,11 @@ class CreateDefectImprovementWizard(models.TransientModel):
         defect_items = self.item_ids.filtered(
             lambda x: x.check_result == 'defect' and not x.defect_improvement_id)
 
+        if not defect_items and not self.item_ids and inspection.paper_result == PAPER_FAIL:
+            # 紙本檢查表不合格（2026-12-10 淞源：手寫、掃描上傳，沒有逐項勾選）→ 依這張檢查建一張，
+            # 打開給使用者補缺失內容
+            return self._open_improvements(self._create_from_paper(inspection))
+
         if not defect_items:
             # 量測列（表尾「丈量___位置…□合格□不合格」）的不合格也算缺失，
             # 會讓 has_defect 為真；但缺失單要帶入「檢查項目名稱」當描述，
@@ -92,7 +98,27 @@ class CreateDefectImprovementWizard(models.TransientModel):
             item.defect_improvement_id = improvement.id
             created_improvements |= improvement
 
-        # 返回建立的缺失改善單
+        return self._open_improvements(created_improvements)
+
+    def _create_from_paper(self, inspection):
+        """紙本檢查表不合格：一張檢查建一張缺失單，描述先寫「[分項工程] 紙本自主檢查表不合格」"""
+        return self.env['general.defect.improvement'].create({
+            'project_id': inspection.project_id.id,
+            'task_id': inspection.task_id.id if inspection.task_id else False,
+            'source_type': 'self_inspection',
+            'self_inspection_id': inspection.id,
+            'record_type': self.record_type,
+            'check_type': 'construction',
+            'defect_category': 'workmanship',
+            'defect_location': inspection.inspection_location,
+            'defect_description': f'[{inspection.sub_project_name}] 紙本自主檢查表不合格',
+            'discovery_user_id': inspection.inspector_id.id if inspection.inspector_id else self.env.uid,
+            'found_date': inspection.inspection_date,
+        })
+
+    @staticmethod
+    def _open_improvements(created_improvements):
+        """返回建立的缺失改善單"""
         if len(created_improvements) == 1:
             return {
                 'type': 'ir.actions.act_window',

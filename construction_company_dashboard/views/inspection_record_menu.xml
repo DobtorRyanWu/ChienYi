@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        「檢驗紀錄」選單（2026-12-10 淞源吳宗駿的編排：檢驗紀錄 ▼ 施工檢驗｜材料檢驗｜不合格追蹤｜統計圖）。
+        四項都指向既有的動作，原本「自主檢查」「缺失管理」「檢試驗管理」底下的選單一個不動。
+        放在本模組：只有它同時依賴 construction_general 與 construction_test（不改模組相依）。
+    -->
+    <menuitem id="menu_inspection_records"
+              name="檢驗紀錄"
+              parent="construction_supervision_base.menu_quality_safety_root"
+              sequence="5"/>
+
+    <menuitem id="menu_inspection_records_construction"
+              name="施工檢驗"
+              parent="menu_inspection_records"
+              action="construction_quality.action_general_self_inspection"
+              sequence="10"/>
+
+    <menuitem id="menu_inspection_records_material"
+              name="材料檢驗"
+              parent="menu_inspection_records"
+              action="construction_test.action_test_record"
+              sequence="20"/>
+
+    <menuitem id="menu_inspection_records_nonconformity"
+              name="不合格追蹤"
+              parent="menu_inspection_records"
+              action="construction_general.action_general_defect_tracking"
+              sequence="30"/>
+
+    <menuitem id="menu_inspection_records_statistics"
+              name="統計圖"
+              parent="menu_inspection_records"
+              action="construction_general.action_self_inspection_stat_wizard"
+              sequence="40"/>
+</odoo>

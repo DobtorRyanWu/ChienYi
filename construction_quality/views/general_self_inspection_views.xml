@@ -16,6 +16,7 @@
                 <field name="inspector_id"/>
                 <field name="has_defect"/>
                 <field name="defect_count"/>
+                <field name="paper_result" optional="hide"/>
                 <field name="overall_result"
                        decoration-success="overall_result == 'pass'"
                        decoration-warning="overall_result == 'conditional_pass'"
@@ -87,6 +88,15 @@
                             <field name="inspection_timing_ids" widget="many2many_checkboxes"
                                    options="{'no_create': True}"/>
                             <field name="inspection_location"/>
+                        </group>
+                    </group>
+                    <!-- 紙本檢查表（2026-12-10 淞源：手寫、掃描上傳；有填紙本結果就以它為準） -->
+                    <group string="紙本檢查表" name="paper">
+                        <group>
+                            <field name="scan_attachment_ids" widget="many2many_binary"/>
+                        </group>
+                        <group>
+                            <field name="paper_result" widget="radio" options="{'horizontal': true}"/>
                         </group>
                     </group>
                     <group>
@@ -219,6 +229,8 @@
                         domain="[('overall_result', '=', 'pass')]"/>
                 <filter string="不合格" name="fail"
                         domain="[('overall_result', '=', 'fail')]"/>
+                <filter string="紙本檢查表" name="paper"
+                        domain="['|', ('paper_result', '!=', False), ('scan_attachment_ids', '!=', False)]"/>
                 <separator/>
                 <filter string="本月" name="this_month"
                         domain="[('inspection_date', '&gt;=', (context_today() - relativedelta(day=1)).strftime('%Y-%m-%d'))]"/>

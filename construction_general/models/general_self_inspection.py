@@ -2,6 +2,7 @@
 
 from odoo import models, fields, api, Command
 from odoo.exceptions import UserError
+from odoo.addons.construction_quality.models.general_self_inspection import PAPER_FAIL
 
 
 class GeneralSelfInspectionExtend(models.Model):
@@ -56,7 +57,9 @@ class GeneralSelfInspectionExtend(models.Model):
         defect_items = self.checklist_ids.filtered(
             lambda x: x.check_result == 'defect' and not x.defect_improvement_id)
 
-        if not defect_items:
+        # 紙本檢查表（手寫、掃描上傳）選「不合格」時沒有逐項勾選可以帶：照樣開精靈選監造／營造，
+        # 精靈會改成依這張紙本檢查建一張缺失單（create_defect_wizard.py）。
+        if not defect_items and self.paper_result != PAPER_FAIL:
             raise UserError('所有缺失項目皆已建立缺失改善單')
 
         # 用 context 開啟（讓 wizard 的 default_get 自動帶入未建立的缺失項目）
