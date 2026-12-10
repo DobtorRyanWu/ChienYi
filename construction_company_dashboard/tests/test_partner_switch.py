@@ -8,6 +8,7 @@
 * 選單、存取權（ACL）跟著表出現、消失。
 起始值下（沒有人動表）和換版前一模一樣，見 test_access_baseline。
 """
+from odoo.api import call_kw
 from odoo.exceptions import AccessError
 from odoo.tests import tagged
 
@@ -678,10 +679,33 @@ class TestPartnerCalendarView(RoleMatrixCase, SwitchTools):
         if 'hr_calendar' not in self.env.registry._init_modules:
             self.skipTest('這個庫沒有裝 hr_calendar')
         attendees = (self.cb | self.sb | self.env.user).partner_id.ids     # 自己＋監造方的人＋管理員
+        args = [attendees, '2026-12-14', '2026-12-20']
+        # 走網頁呼叫的同一條路（call_kw 依 @api.model 決定第一個參數是不是單據 id；方法閘門也接在這條路上）
         for everybody in (False, True):
-            hours = Partner.with_user(self.cb).get_working_hours_for_all_attendees(
-                attendees, '2026-12-14', '2026-12-20', everybody=everybody)
+            hours = call_kw(Partner.with_user(self.cb), 'get_working_hours_for_all_attendees', args,
+                            {'everybody': everybody})
             self.assertEqual(hours, [], '受限帳號不畫灰底、也不報錯')
-        # 不受限的照核心算（管理員）：回的是清單、不是被短路的空清單也可以，重點是沒有被這個覆寫攔下
-        admin_hours = Partner.get_working_hours_for_all_attendees(attendees, '2026-12-14', '2026-12-20')
+        # 不受限的照核心算（管理員）：沒有被這個覆寫攔下、參數沒有錯位
+        admin_hours = call_kw(Partner, 'get_working_hours_for_all_attendees', args, {})
         self.assertIsInstance(admin_hours, list)
+
+    def test_event_form_unavailable_attendees_do_not_raise(self):
+        """開行程表單（含快速建立）會讀 unavailable_partner_ids（審查員 12-11 重現：受限帳號 AccessError）。"""
+        if 'unavailable_partner_ids' not in self.env['calendar.event']._fields:
+            self.skipTest('這個庫沒有裝 hr_calendar')
+        partners = (self.cb | self.sb | self.env.user).partner_id
+        Event = self.env['calendar.event']
+        timed = Event.create({'name': '段4 有時間', 'start': '2026-12-15 01:00:00', 'stop': '2026-12-15 02:00:00',
+                              'partner_ids': [(6, 0, partners.ids)]})
+        allday = Event.create({'name': '段4 整天', 'allday': True, 'start_date': '2026-12-16', 'stop_date': '2026-12-16',
+                               'partner_ids': [(6, 0, partners.ids)]})
+        events = timed | allday
+        seen = Event.with_user(self.cb).search([('id', 'in', events.ids)])
+        self.assertEqual(seen, events.with_user(self.cb), '前提：受邀的行程讀得到')
+        rows = call_kw(Event.with_user(self.cb), 'web_read', [events.ids], {'specification': {
+            'name': {}, 'unavailable_partner_ids': {}}})
+        self.assertEqual([row['unavailable_partner_ids'] for row in rows], [[], []], '受限帳號不標、也不報錯')
+        # 不受限的照核心算：沒有被攔下（值依工時而定，只確認讀得出來）
+        self.env.invalidate_all()
+        admin_rows = call_kw(Event, 'web_read', [events.ids], {'specification': {'unavailable_partner_ids': {}}})
+        self.assertEqual(len(admin_rows), 2)

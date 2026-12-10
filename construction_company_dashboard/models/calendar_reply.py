@@ -16,7 +16,7 @@
 
 不是別家公司的人（監造方、前台帳號、sudo）照核心原樣。
 """
-from odoo import models
+from odoo import api, models
 from odoo.exceptions import AccessError
 
 
@@ -48,17 +48,34 @@ class CalendarAttendee(models.Model):
         return super().do_decline() if target is None else super(CalendarAttendee, target).do_decline()
 
 
+
+# ── 系統行事曆畫面的「上班時間」（hr_calendar，裝了人事＋行事曆就自動裝）──────────────────
+# hr_calendar 用登入者身分讀出席者的員工資料、資源與公司工時；受限帳號（別家公司的人、控台讀取）讀不到
+# 別家的，整個畫面跳「存取錯誤」（2026-12-11 段 4 實際登入抓到；審查員再抓到開行程表單的另一個入口）。
+# 這類帳號不算上班時間：行事曆不畫灰底、行程表單不標「出席者那時不在班」。不放寬任何讀取範圍。
+# 本模組沒有相依 hr_calendar：模組依相依深度載入，本模組比它深，覆寫會蓋在它上面
+# （test_partner_switch TestPartnerCalendarView 走網頁同一條呼叫路徑，順序反過來會失敗）。
+
+def _skip_working_hours(env):
+    return not env.su and env.user._dash_is_restricted()
+
+
 class ResPartner(models.Model):
     _inherit = 'res.partner'
 
-    def get_working_hours_for_all_attendees(self, attendee_ids, date_from, date_to, everybody=False):
-        """系統行事曆畫面的「上班時間灰底」（hr_calendar，裝了人事＋行事曆就自動裝）。
-        核心用登入者身分讀出席者的員工資料與公司工時；受限帳號（別家公司的人、控台讀取）讀不到別家的
-        員工資料，整個畫面會跳「存取錯誤」（2026-12-11 段 4 實際登入抓到）。這類帳號不畫灰底（回核心
-        「沒有工時」時的空清單），不放寬任何讀取範圍。
-        本模組沒有相依 hr_calendar：模組載入依相依深度，本模組比 hr_calendar 深，這個覆寫會蓋在它上面
-        （test_partner_switch TestPartnerCalendarView 會抓到順序反過來的情況）。"""
-        if not self.env.su and self.env.user._dash_is_restricted():
-            return []
-        parent = getattr(super(), 'get_working_hours_for_all_attendees', None)
-        return parent(attendee_ids, date_from, date_to, everybody=everybody) if parent else []
+    def _get_schedule(self, start_period, stop_period, everybody=False, merge=True):
+        # 回空：核心 get_working_hours_for_all_attendees 見空就回 []（不畫灰底）
+        if _skip_working_hours(self.env):
+            return {}
+        return super()._get_schedule(start_period, stop_period, everybody=everybody, merge=merge)
+
+
+class CalendarEvent(models.Model):
+    _inherit = 'calendar.event'
+
+    def _compute_unavailable_partner_ids(self):
+        # 核心這裡還會讀公司工時（_get_events_interval），所以整個跳過，不只靠上面的 _get_schedule
+        if _skip_working_hours(self.env):
+            self.unavailable_partner_ids = False
+            return
+        return super()._compute_unavailable_partner_ids()
