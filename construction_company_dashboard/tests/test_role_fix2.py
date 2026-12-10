@@ -218,20 +218,35 @@ class TestRoleFeedback(RolePhoneCase):
             own.with_user(role).write({'subject': 'S2W 改'})
 
     @require_totp   # 範圍不合格的角色帳號（強制兩步驟驗證時沒開 TOTP 的）；S2 fix2-Z 起預設不強制
-    def test_contractor_and_blocked_roles_still_closed(self):
-        blocked = self._role('s2w_fresh_sb', SIDE_SUPERVISION, ROLE_BOSS, totp=False)
-        for user in (self.old[(SIDE_CONTRACTOR, LEVEL_BOSS)], self.new[(SIDE_CONTRACTOR, LEVEL_BOSS)],
-                     self.new[(SIDE_CONTRACTOR, LEVEL_MANAGER)], blocked):
+    def test_contractor_open_blocked_roles_still_closed(self):
+        """2026-12-10 使用者：「意見回饋大家都要可以增加」——營造方（舊前台帳號、角色帳號）照權限開關表手機「意見回饋」的
+        「增」（起始值開）建得了本人的單、只讀得到自己的；那一格關掉就建不了。範圍不合格的角色帳號手機不受表管，照舊建不了。
+        修前（S2 fix2-W）：營造方一律建不了。"""
+        contractors = (self.old[(SIDE_CONTRACTOR, LEVEL_BOSS)], self.new[(SIDE_CONTRACTOR, LEVEL_BOSS)],
+                       self.new[(SIDE_CONTRACTOR, LEVEL_MANAGER)])
+        for user in contractors:
             with self.subTest(login=user.login):
-                status, value, ticket = self._create(user, 'closed')
-                self.assertFalse(ticket, '營造方、沒開 TOTP 的角色帳號照舊建不了')
-                if user._is_role_account():
-                    # 角色帳號：建單路由一開頭就導回（帶 error=denied），不是讀到一半被讀取規則擋成 403
-                    # （mutation W2 第一輪存活：拿掉這道之後讀類別照樣被 rule_scope 擋，只有回應的樣子不同）
-                    self.assertEqual((status, 'error=denied' in value), ('redirect', True), f'{status} {value[:80]}')
-                else:
-                    # 舊的營造方前台帳號照舊在讀類別時被讀取規則擋（403）
-                    self.assertEqual(status, 'denied', value[:80])
+                status, value, ticket = self._create(user, 'open')
+                self.assertEqual((status, 'message=created' in value), ('redirect', True), f'建單成功：{value[:80]}')
+                self.assertEqual(ticket.create_uid, user, '擁有者是本人')
+                self.assertEqual(self.env[TICKET].with_user(user).search([]), ticket.with_user(user), '只讀得到自己的')
+        # 營造方老闆那一格的「增」關掉：老闆建不了（進路由前就被手機入口擋下、回權限開關表的拒絕訊息），主管不受影響
+        row = self.env['construction.access.switch'].search(
+            [('side', '=', SIDE_CONTRACTOR), ('tier', '=', 'boss'), ('feature', '=', 'p.feedback')])
+        self.assertEqual(len(row), 1, '表上應該有營造方老闆的意見回饋那一列')
+        row.perm_create = False
+        for user in contractors[:2]:
+            with self.subTest(login=user.login, switch='off'):
+                status, value, ticket = self._create(user, 'off')
+                self.assertFalse(ticket, '那一格關掉就建不了')
+                self.assertEqual((status, '權限開關表' in value), ('denied', True), f'{status} {value[:80]}')
+        self.assertTrue(self._create(contractors[2], 'manager-still')[2], '只關老闆那一欄，主管不受影響')
+        blocked = self._role('s2w_fresh_sb', SIDE_SUPERVISION, ROLE_BOSS, totp=False)
+        status, value, ticket = self._create(blocked, 'closed')
+        self.assertFalse(ticket, '沒開 TOTP 的角色帳號照舊建不了')
+        # 角色帳號：建單路由一開頭就導回（帶 error=denied），不是讀到一半被讀取規則擋成 403
+        # （mutation W2 第一輪存活：拿掉這道之後讀類別照樣被 rule_scope 擋，只有回應的樣子不同）
+        self.assertEqual((status, 'error=denied' in value), ('redirect', True), f'{status} {value[:80]}')
 
 
 # ── Z：先不強制兩步驟驗證（使用者 11-11 暫定）───────────────────────────────

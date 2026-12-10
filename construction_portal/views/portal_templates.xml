@@ -470,7 +470,7 @@
 
                     <!-- 本週進度（大卡：預定%/實際%/差異%）-->
                     <div class="cy-sec-divider"><span>本週進度</span></div>
-                    <a t-attf-href="/construction/#{project.id}/daily-log/new"
+                    <a t-attf-href="#{request.env.user._phone_can('p.daily_log', 'create') and '/construction/' + str(project.id) + '/daily-log/new' or '#'}"
                        class="cy-week-progress-card" style="text-decoration: none; color: inherit; display: block;">
                         <div style="font-size: 0.9rem; color: var(--wb-t2); margin-bottom: 8px;">
                             <t t-esc="week_display or ''"/>
@@ -530,7 +530,7 @@
                                         上傳施工照片 ≥3張
                                     </div>
                                 </div>
-                                <t t-if="today_photo_count &lt; 3">
+                                <t t-if="today_photo_count &lt; 3 and request.env.user._phone_can('p.photo', 'create')">
                                     <a t-attf-href="/construction/#{project.id}/photo/upload" class="cy-taskrow-action">前往 →</a>
                                 </t>
                             </div>
@@ -545,7 +545,7 @@
                                         上傳照片達 5 張
                                     </div>
                                 </div>
-                                <t t-if="today_photo_count &lt; 5">
+                                <t t-if="today_photo_count &lt; 5 and request.env.user._phone_can('p.photo', 'create')">
                                     <a t-attf-href="/construction/#{project.id}/photo/upload" class="cy-taskrow-action">前往 →</a>
                                 </t>
                             </div>
@@ -560,7 +560,7 @@
                                         填寫今日施工日誌
                                     </div>
                                 </div>
-                                <t t-if="not today_log">
+                                <t t-if="not today_log and request.env.user._phone_can('p.daily_log', 'create')">
                                     <a t-attf-href="/construction/#{project.id}/daily-log/new" class="cy-taskrow-action">前往 →</a>
                                 </t>
                             </div>
@@ -1083,7 +1083,7 @@
     <!-- 共用 FAB 相機快捷鍵（所有 cy-v10-app 頁面 t-call 即可拿到，
          portal_v10.js 內 path 黑名單排除表單/上傳頁避免重複處理檔案） -->
     <template id="portal_fab_camera_v10" name="Portal v10 FAB Camera">
-        <label class="cy-fab-camera" t-if="project">
+        <label class="cy-fab-camera" t-if="project and request.env.user._phone_can('p.photo', 'create')">
             <input type="file" accept="image/*" capture="environment" style="display: none;"
                    id="fab_camera_input"/>
             <div class="cy-fab-camera-btn">📷</div>

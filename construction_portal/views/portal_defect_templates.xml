@@ -19,13 +19,13 @@
                     <div class="cy-sec-divider"><span>缺失改善</span></div>
 
                     <!-- 全寬提報按鈕 -->
-                    <a t-attf-href="/construction/#{project.id}/defect/new"
+                    <a t-if="request.env.user._phone_can('p.defect', 'create')" t-attf-href="/construction/#{project.id}/defect/new"
                        class="cy-btn-gradient-full red" style="text-decoration: none; display: block;">
                         + 提報缺失
                     </a>
 
                     <!-- 批次匯入入口 -->
-                    <a t-attf-href="/construction/#{project.id}/defects/import"
+                    <a t-if="request.env.user._phone_can('p.defect', 'create')" t-attf-href="/construction/#{project.id}/defects/import"
                        class="cy-btn"
                        style="display: block; margin-top: 8px; padding: 10px; text-align: center; border: 1px solid rgba(255,255,255,0.18); color: var(--wb-t2); font-weight: 600; border-radius: 10px; text-decoration: none;">
                         <i class="fa fa-upload"/> 批次匯入總表單
@@ -39,7 +39,7 @@
                     </a>
 
                     <!-- 從 docx zip 直接建立（沒有彙總表時用） -->
-                    <a t-attf-href="/construction/#{project.id}/defects/import-docx"
+                    <a t-if="request.env.user._phone_can('p.defect', 'create')" t-attf-href="/construction/#{project.id}/defects/import-docx"
                        class="cy-btn"
                        style="display: block; margin-top: 8px; padding: 10px; text-align: center; border: 1px solid rgba(255,255,255,0.18); color: var(--wb-t2); font-weight: 600; border-radius: 10px; text-decoration: none;">
                         <i class="fa fa-file-word-o"/> 從 docx zip 建立

@@ -30,7 +30,7 @@
                                class="cy-btn cy-btn-outline" style="font-size: 0.85rem; padding: 8px 14px;">
                                 <i class="fa fa-map-marker"/> 地圖
                             </a>
-                            <a t-attf-href="/construction/#{project.id}/photo/upload"
+                            <a t-if="request.env.user._phone_can('p.photo', 'create')" t-attf-href="/construction/#{project.id}/photo/upload"
                                class="cy-btn cy-btn-primary" style="font-size: 0.85rem; padding: 8px 16px;">
                                 <i class="fa fa-upload"/> 上傳
                             </a>
@@ -63,7 +63,7 @@
                                 </t>
                             </div>
                         </t>
-                        <form t-attf-action="/construction/#{project.id}/signboard/photo/upload"
+                        <form t-if="request.env.user._phone_can('p.photo', 'create')" t-attf-action="/construction/#{project.id}/signboard/photo/upload"
                               method="post" enctype="multipart/form-data">
                             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                             <input type="file" name="photos" accept="image/*" multiple="multiple"

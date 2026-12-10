@@ -40,7 +40,6 @@ ROUTES = {
     '/construction/<int:project_id>/daily-log/new': ('p.daily_log', OP_CREATE),
     '/construction/<int:project_id>/daily-logs': ('p.daily_log', OP_READ),
     '/construction/<int:project_id>/daily-logs/import': ('p.daily_log', OP_CREATE),
-    '/construction/<int:project_id>/daily-logs/import': ('p.daily_log', OP_CREATE),
     '/construction/<int:project_id>/daily-logs/page/<int:page>': ('p.daily_log', OP_READ),
     '/construction/daily-log/<int:log_id>/photo/<int:att_id>/delete': ('p.daily_log', OP_WRITE),  # 刪別人上傳的另看 p.photo 的「刪」（_require_photo_deleter）
     '/construction/daily-log/<int:log_id>/photo/upload': ('p.daily_log', OP_WRITE),  # 單據上的照片算改那張單
@@ -52,10 +51,7 @@ ROUTES = {
     '/construction/<int:project_id>/defect/new': ('p.defect', OP_CREATE),
     '/construction/<int:project_id>/defects': ('p.defect', OP_READ),
     '/construction/<int:project_id>/defects/enrich': ('p.defect', OP_WRITE),
-    '/construction/<int:project_id>/defects/enrich': ('p.defect', OP_WRITE),
     '/construction/<int:project_id>/defects/import': ('p.defect', OP_CREATE),
-    '/construction/<int:project_id>/defects/import': ('p.defect', OP_CREATE),
-    '/construction/<int:project_id>/defects/import-docx': ('p.defect', OP_CREATE),
     '/construction/<int:project_id>/defects/import-docx': ('p.defect', OP_CREATE),
     '/construction/<int:project_id>/defects/page/<int:page>': ('p.defect', OP_READ),
     '/construction/defect/<int:defect_id>': ('p.defect', OP_READ),
@@ -89,7 +85,6 @@ ROUTES = {
     # p.inspection
     '/construction/<int:project_id>/inspection/new': ('p.inspection', OP_CREATE),
     '/construction/<int:project_id>/inspections': ('p.inspection', OP_READ),
-    '/construction/<int:project_id>/inspections/import': ('p.inspection', OP_CREATE),
     '/construction/<int:project_id>/inspections/import': ('p.inspection', OP_CREATE),
     '/construction/<int:project_id>/inspections/page/<int:page>': ('p.inspection', OP_READ),
     '/construction/<int:project_id>/reservation-inspection/new': ('p.inspection', OP_CREATE),

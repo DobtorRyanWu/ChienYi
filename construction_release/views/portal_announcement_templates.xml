@@ -18,7 +18,9 @@
             </div>
         </xpath>
         <xpath expr="//main" position="after">
-            <t t-set="cy_unread" t-value="request.env['construction.release']._unread_announcements()"/>
+            <!-- 權限開關表（2026-12-10 段 2 審查 3）：「更新公告」的「查」關掉的人不跳彈窗——
+                 按「知道了」打的 /construction/announcements/read 登記在同一格，會被擋，彈窗就永遠關不掉 -->
+            <t t-set="cy_unread" t-value="request.env.user._phone_can('p.release_note', 'read') and request.env['construction.release']._unread_announcements()"/>
             <t t-if="cy_unread">
                 <t t-set="cy_notices"
                    t-value="request.env['construction.release']._announcement_payload(cy_unread)"/>

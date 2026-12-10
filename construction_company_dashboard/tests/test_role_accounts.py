@@ -633,10 +633,9 @@ class TestRoleAccounts(RoleMatrixCase):
     # ── 2. 「其他」類 0 筆 ─────────────────────────────────────────────
     def test_other_models_all_zero(self):
         for user in self.roles:
-            # S2 fix2-W：監造方角色帳號讀得到意見回饋的類別、發生功能（設定資料）與自己的客服單——不算「其他」
-            allowed = ROLE_WHITELIST | EXPECT_FRAMEWORK
-            if user._role_side() == 'supervision':
-                allowed = allowed | {rule_scope.ROLE_FEEDBACK_OWN} | rule_scope.ROLE_FEEDBACK_REFERENCE
+            # S2 fix2-W：監造方角色帳號讀得到意見回饋的類別、發生功能（設定資料）與自己的客服單——不算「其他」。
+            # 2026-12-10 使用者「意見回饋大家都要可以增加」：營造方的角色帳號也一樣（rule_scope 營造方那一支）
+            allowed = ROLE_WHITELIST | EXPECT_FRAMEWORK | {rule_scope.ROLE_FEEDBACK_OWN} | rule_scope.ROLE_FEEDBACK_REFERENCE
             nonzero, errors = self._other_counts(user, allowed)
             self.assertEqual(errors, {}, f'{user.login}：列舉時不可出錯')
             self.assertEqual(nonzero, {}, f'{user.login}：「其他」類的模型必須一筆都看不到')

@@ -530,17 +530,24 @@ class TestRolePhoneMatrix(RolePhoneCase):
         self.assertEqual(self._attempt(lambda: self._cap_insp_inspect(boss)), {'entry': True, 'route': True, 'write': True})
 
     def test_defect_notify_with_deadline_uses_review_predicate(self):
-        """S2 fix1-S：帶期限的「通知改善」與按鈕、其他審核路由同一個判斷（res.users._portal_review_visible）——
-        判斷說不行就不寫期限、不通知（原本這個分支自己組兩道守衛）。"""
+        """S2 fix1-S：帶期限的「通知改善」與按鈕、其他審核路由同一個判斷——判斷說不行就不寫期限、不通知
+        （原本這個分支自己組兩道守衛）。2026-12-10 權限開關表段 2 起，受表管的帳號這個判斷＝表上「缺失改善」的「審」
+        （路由總表把 /notify 登記在那一格；修前這裡 patch 的是舊的 res.users._portal_review_visible）。"""
         user = self.new[(SIDE_SUPERVISION, LEVEL_BOSS)]
         defect = self._defect('draft', deadline=False)
         deadline = self.today + timedelta(days=5)
-        with patch.object(type(self.env['res.users']), '_portal_review_visible', lambda self: False):
-            status, _value = self._call(user, self.ctrl.portal_defect_notify, defect.id, deadline=deadline.isoformat())
+        row = self.env['construction.access.switch'].search(
+            [('side', '=', SIDE_SUPERVISION), ('tier', '=', 'boss'), ('feature', '=', 'p.defect')])
+        self.assertEqual(len(row), 1, '表上應該有監造方老闆的缺失改善那一列')
+        row.perm_approve = False
+        html = self._html(user, self.ctrl.portal_construction_defect_detail, defect.id)
+        self.assertNotIn(f'/construction/defect/{defect.id}/notify', html, '判斷說不行：按鈕不出現')
+        status, _value = self._call(user, self.ctrl.portal_defect_notify, defect.id, deadline=deadline.isoformat())
         self.env.invalidate_all()
         self.assertEqual(status, 'denied', '判斷說不行：路由擋')
         self.assertFalse(defect.deadline, '沒有先寫期限')
         self.assertEqual(defect.state, 'draft')
+        row.perm_approve = True
         status, _value = self._call(user, self.ctrl.portal_defect_notify, defect.id, deadline=deadline.isoformat())
         self.env.invalidate_all()
         self.assertEqual((defect.state, defect.deadline), ('notified', deadline), '反證：判斷照常時同一個呼叫成功')

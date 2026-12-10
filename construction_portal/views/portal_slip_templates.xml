@@ -384,7 +384,7 @@
                     <!-- 自主檢查 -->
                     <div class="cy-section-title">
                         <span>自主檢查</span>
-                        <a t-if="slip.state != 'cancelled'"
+                        <a t-if="slip.state != 'cancelled' and request.env.user._phone_can('p.inspection', 'create')"
                            t-attf-href="/construction/#{project.id}/reservation-inspection/new?slip_id=#{slip.id}"
                            class="cy-btn cy-btn-outline"
                            style="font-size: 0.8rem; padding: 4px 12px; min-height: 32px;">

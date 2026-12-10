@@ -358,9 +358,10 @@ class TestPortalApprovalButtons(PortalDashCase):
              (f'/construction/{pid}/schedule/extend', 'cy-quick-add-item'), False),
             ('右側抽屜：新增專案', self.portal.portal_construction_project_info, (pid,),
              ('/construction/project/new', 'cy-drawer-item'), False),
-            # 不是審核按鈕，但營造方點了一定 403（水位歸「其他」類），入口也藏（線 G）
+            # 不是審核按鈕。線 G 原本是「營造方點了一定 403（水位歸「其他」類），入口也藏」；2026-12-10 使用者：
+            # 「水位也是大家都可以查」——權限開關表起始值兩頁都開，營造方也看得到入口（表上關掉才藏，見 test_phone_access）
             ('右側抽屜：水位監測', self.portal.portal_construction_project_info, (pid,),
-             (f'/construction/{pid}/water-level', 'cy-drawer-item'), False),
+             (f'/construction/{pid}/water-level', 'cy-drawer-item'), True),
             ('工程資訊（草稿）：編輯', self.portal.portal_construction_project_info, (self.pn.id,),
              (f'/construction/{self.pn.id}/edit',), False),
         ]

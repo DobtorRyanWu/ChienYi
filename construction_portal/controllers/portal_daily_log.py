@@ -449,6 +449,12 @@ class DailyLogRoutesMixin:
         failed_details = []
         # 同一天已有（內容不同的）日誌時：另建一張（預設）或取代那天的日誌
         replace_mode = post.get('same_day') == SAME_DAY_REPLACE
+        # 取代＝改掉既有日誌：除了路由那一格（「施工日誌」的「增」），還要「改」（權限開關表段 2 審查 1；
+        # 手機不受表管的帳號照舊規則＝_portal_can_write，和這條路由原本的守衛同一個判斷）
+        if replace_mode and not request.env.user._phone_can('p.daily_log', 'write'):
+            request.session['daily_log_import_failed_details'] = [
+                {'filename': '', 'error': _('權限不足：用檔案取代既有日誌要有「施工日誌」的「改」；可以改選「另建一張」')}]
+            return request.redirect(f'/construction/{project_id}/daily-logs/import?failed=1')
 
         env = request.env
         DailyLog = env['daily.log.sheet'].sudo()

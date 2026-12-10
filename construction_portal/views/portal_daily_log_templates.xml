@@ -18,7 +18,7 @@
                 <div class="cy-content">
                     <!-- 批次匯入入口 -->
                     <div style="display: flex; justify-content: flex-end; margin-bottom: 12px;">
-                        <a t-attf-href="/construction/#{project.id}/daily-logs/import"
+                        <a t-if="request.env.user._phone_can('p.daily_log', 'create')" t-attf-href="/construction/#{project.id}/daily-logs/import"
                            class="cy-btn"
                            style="padding: 6px 14px; border: 1px solid var(--wb-blue); color: var(--wb-blue); font-weight: 700; font-size: 0.85rem; border-radius: 8px; text-decoration: none;">
                             <i class="fa fa-upload"/> 批次匯入 XLSM
@@ -91,7 +91,7 @@
                     <!-- 日曆式日卡（本週 7 天）-->
                     <t t-if="log_days">
                         <t t-foreach="log_days" t-as="day">
-                            <a t-attf-href="#{day['status'] != 'off' and '/construction/' + str(project.id) + '/daily-log/new?date=' + day['date_full'] or '#'}"
+                            <a t-attf-href="#{day['status'] != 'off' and request.env.user._phone_can('p.daily_log', 'create') and '/construction/' + str(project.id) + '/daily-log/new?date=' + day['date_full'] or '#'}"
                                class="cy-log-day-card" t-att-data-status="day['status']"
                                style="text-decoration: none; color: inherit; display: block;">
                                 <div class="cy-log-day-card-header">
@@ -934,7 +934,7 @@
                                            id="same_day_add" value="add" checked="checked"/>
                                     <label class="form-check-label" for="same_day_add">另建一張（兩張都保留）</label>
                                 </div>
-                                <div class="form-check">
+                                <div class="form-check" t-if="request.env.user._phone_can('p.daily_log', 'write')">
                                     <input class="form-check-input" type="radio" name="same_day"
                                            id="same_day_replace" value="replace"/>
                                     <label class="form-check-label" for="same_day_replace">用檔案內容取代那天的日誌</label>
