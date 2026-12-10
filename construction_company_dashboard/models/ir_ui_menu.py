@@ -20,6 +20,9 @@ ROLE_READ_BOTH = 'both'     # access_features：原本的角色帳號白名單�
 # 段 3b：儀表板（試算表那一列涵蓋的兩個儀表板模組）對別家公司的人維持擋（審查筆記 PARTNER_APP_spreadsheet.md），
 # 選單也不給
 PARTNER_MENU_EXCLUDED_ADDONS = frozenset({'spreadsheet_dashboard', 'spreadsheet_dashboard_oca'})
+# App 自己的「使用者」群組：選單限定這些群組時由權限開關表代替（別家公司的帳號不能帶其他群組，res_users_guard）；
+# 其他群組（系統管理、App 的管理群組、技術功能）照核心，本人沒有就不給（開發站實測 12-10：設定 › 技術、各 App 的設定與管理選單）
+PARTNER_APP_USER_GROUPS = ('spreadsheet_oca.group_user', 'dobtor_doc_editor.group_doc_editor')
 
 ALLOWED_MENU_XMLIDS = (
     'construction_company_dashboard.menu_company_dashboard',
@@ -137,11 +140,23 @@ class IrUiMenu(models.Model):
         Menu = self.sudo().with_context(**{'ir.ui.menu.full_list': True, 'active_test': False})
         modules = {data.res_id: (data.module, f'{data.module}.{data.name}') for data in self.env['ir.model.data'].sudo().search(
             [('model', '=', 'ir.ui.menu')])}
+        # 選單鏈上每一層限定的群組本人都要有；App 自己的使用者群組由表代替；技術功能（group_no_one）不給
+        no_one = self.env.ref('base.group_no_one', raise_if_not_found=False)
+        satisfied = set(user.groups_id.ids) - ({no_one.id} if no_one else set())
+        satisfied |= {group.id for group in (self.env.ref(xmlid, raise_if_not_found=False)
+                                             for xmlid in PARTNER_APP_USER_GROUPS) if group}
+        menus = Menu.search([])
+        groups_of = {menu.id: set(menu.groups_id.ids) for menu in menus}
+
+        def groups_ok(menu):
+            chain = (int(i) for i in (menu.parent_path or '').split('/') if i)
+            return all(not groups_of.get(mid) or groups_of[mid] & satisfied for mid in chain)
+
         ids = set()
-        for menu in Menu.search([]):
+        for menu in menus:
             module, xmlid = modules.get(menu.id, (None, None))
             action_model = getattr(menu.action, 'res_model', None) if menu.action else None
-            if not menu.active or module in PARTNER_MENU_EXCLUDED_ADDONS:
+            if not menu.active or module in PARTNER_MENU_EXCLUDED_ADDONS or not groups_ok(menu):
                 continue
             if action_model and not self._dash_can_read(user, action_model):
                 continue    # 打開的模型這個人讀不到（沒有存取權或範圍規則拒）：打開也是被拒，選單不給

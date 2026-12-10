@@ -16,6 +16,7 @@ from odoo.addons.construction_supervision_base.models import access_features as 
 from ..models.method_gate import gate_verdict
 from ..models.optional_access import MODULE as DASH_MODULE, SWITCH_ACL_PREFIX
 from .test_access_switch import SwitchTools
+from .switch_helpers import close_partner_defaults
 from .test_role_accounts import RoleMatrixCase
 
 SUP, CON = af.SIDE_SUPERVISION, af.SIDE_CONTRACTOR
@@ -24,6 +25,7 @@ LOG = 'daily.log.sheet'
 ESTIMATE = 'payment.estimate'
 APPROVE_METHOD = 'action_approve'
 HELPDESK_MODULE = 'construction_helpdesk'
+WATER_MODULE = 'water_level_core'
 TICKET = 'construction.service.ticket'
 
 
@@ -142,13 +144,47 @@ class TestPartnerSwitch(RoleMatrixCase, SwitchTools):
         visible = self.env['ir.ui.menu'].with_user(user)._visible_menu_ids()
         return set(data.mapped('res_id')) & set(visible)
 
+    def test_switch_menus_keep_admin_only_menus_hidden(self):
+        """開發站實測（12-10 20:30）：表上開的功能的選單沒看選單自己（含上層）限定的群組，「設定 › 技術 › 活動概覽」、
+        日曆「配置」、文件編輯器的範本、待辦的管理與設定都跑出來。選單鏈上每一層限定的群組本人都要有；只有 App 自己的
+        使用者群組（ir_ui_menu PARTNER_APP_USER_GROUPS）由表代替（別家公司的帳號不能帶其他群組）。"""
+        from ..models.ir_ui_menu import PARTNER_APP_USER_GROUPS
+        Menu = self.env['ir.ui.menu']
+        no_one = self.env.ref('base.group_no_one')
+        app_groups = self.env['res.groups'].browse(
+            [g.id for g in (self.env.ref(x, raise_if_not_found=False) for x in PARTNER_APP_USER_GROUPS) if g])
+        checked = 0
+        for user in self.roles:
+            satisfied = (user.groups_id - no_one) | app_groups
+            switch = Menu.with_user(user)._dash_switch_menu_ids(user.id)
+            checked += len(switch)
+            for menu in Menu.browse(sorted(Menu.with_user(user)._visible_menu_ids())):
+                chain = menu
+                while chain:
+                    self.assertTrue(not chain.groups_id or chain.groups_id & satisfied,
+                                    f'{user.login}：{menu.complete_name} 上層「{chain.name}」限 '
+                                    f'{chain.groups_id.mapped("full_name")}，本人沒有')
+                    chain = chain.parent_id
+        self.assertTrue(checked, '起始值五項全開：應該有表上開的選單可驗（否則上面恆真）')
+
     def test_menu_follows_read(self):
+        """水位的選單跟著「查」出現、消失（水位選單沒有限定群組）。"""
+        if 'water.level.device' not in self.env.registry:
+            self.skipTest('這個庫沒有水位模組')
+        close_partner_defaults(self.env)
+        self.assertEqual(self._module_menus(self.sb, WATER_MODULE), set(), '關著：角色帳號看不到水位的選單')
+        self._switch(SUP, BOSS, 'b.water', read=True)
+        self.assertTrue(self._module_menus(self.sb, WATER_MODULE), '「查」開了：看得到')
+        self.assertEqual(self._module_menus(self.sm, WATER_MODULE), set(), '主管那一欄沒開')
+        self._switch(SUP, BOSS, 'b.water', read=False)
+        self.assertEqual(self._module_menus(self.sb, WATER_MODULE), set(), '關回去就消失')
+
+    def test_helpdesk_agent_menus_stay_hidden(self):
+        """客服服務的後台選單限客服人員群組（千溢處理客服單的人）：表上開了「查」也不給別家公司的人
+        （自己提的單在手機的意見回饋）。"""
         self.assertEqual(self._module_menus(self.sb, HELPDESK_MODULE), set(), '起始值：角色帳號看不到客服服務的選單')
         self._switch(SUP, BOSS, 'b.helpdesk', read=True)
-        self.assertTrue(self._module_menus(self.sb, HELPDESK_MODULE), '「查」開了：看得到')
-        self.assertEqual(self._module_menus(self.sm, HELPDESK_MODULE), set(), '主管那一欄沒開')
-        self._switch(SUP, BOSS, 'b.helpdesk', read=False)
-        self.assertEqual(self._module_menus(self.sb, HELPDESK_MODULE), set(), '關回去就消失')
+        self.assertEqual(self._module_menus(self.sb, HELPDESK_MODULE), set(), '「查」開了：選單限客服人員，照樣不給')
 
     # ── 存取權跟著表 ────────────────────────────────────────────────────────
     def _switch_acl(self, model_name, code='role'):
