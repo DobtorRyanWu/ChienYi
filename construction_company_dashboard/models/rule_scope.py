@@ -381,6 +381,107 @@ ROLE_COST_ANALYSIS = {
     'cost.analysis.line': ('planning_id.source_project_id', 'planning_id.company_id'),
 }
 
+# 權限開關表段 3（2026-12-10）：表上替別家公司的人（後台角色帳號、舊的營造廠主管）開了增改刪時，寫得到的只有這幾類——
+# 讀取範圍本身就是「工程／營造廠／公司歸屬」的表，寫入範圍＝讀取範圍。參考資料（全域樣板、分類、標籤、人員機具設定、
+# 公式範本、文件樣板）、聯絡人與帳號、框架模型、受邀協作不在這裡：它們的讀取範圍含全站共用的，照讀取範圍放寫入會改到
+# 別人的（表上那幾列本來就鎖住：access_features.partner_cap，這裡再擋一次）。
+# 段 3b：表上開了「查」才有的讀取範圍——原本對別家公司的人一律拒的功能（使用者 12-10「大家都要能增刪改查」的五項、
+# 「水位也是大家都可以查」）。只給內部受限帳號（後台角色帳號、舊的營造廠主管）；前台帳號照舊（它們的讀取走另一套）。
+# 模型 → 型態：
+#   ('contractor', 到工程的欄位)：營造廠層級（營造方＝歸屬是範圍公司而且工程含範圍公司；監造方＝工程在範圍內）
+#   ('company', 到工程的欄位, 公司欄位)：自己公司的（營造方＝範圍公司、監造方＝監造公司）而且工程在範圍內
+#   ('project', 到工程的欄位)：工程在範圍內
+#   ('line', 父單欄位, 父單模型)：跟著父單
+#   ('own', 使用者欄位)：自己的
+#   ('mine', 使用者欄位, 到工程的欄位, 公司欄位)：自己的，或自己公司的而且工程在範圍內（沒掛工程的只有自己的）
+#   ('own_any', (使用者欄位, …))：任一欄是自己
+#   ('all',)：照核心值（全站共用的參考資料；一定列在 SWITCH_READ_ONLY）
+#   ('custom', 名稱)：_dash_switch_custom_<名稱>(prefix, user, kind)
+# 欄位逐一讀模型確認：construction_payment payment_claim.py（project_id、company_id＝請款公司）、work_acceptance.py
+# （project_id、contractor_company_id；明細 acceptance_id）；water_level 裝置 project_id、量測值 project_id（related store）。
+SWITCH_SHAPE_CONTRACTOR, SWITCH_SHAPE_COMPANY, SWITCH_SHAPE_PROJECT = 'contractor', 'company', 'project'
+SWITCH_SHAPE_LINE, SWITCH_SHAPE_OWN, SWITCH_SHAPE_MINE = 'line', 'own', 'mine'
+SWITCH_SHAPE_OWN_ANY, SWITCH_SHAPE_ALL, SWITCH_SHAPE_CUSTOM = 'own_any', 'all', 'custom'
+SWITCH_READ = {
+    'payment.claim': (SWITCH_SHAPE_COMPANY, 'project_id', 'company_id'),
+    'work.acceptance': (SWITCH_SHAPE_CONTRACTOR, 'project_id'),
+    'work.acceptance.line': (SWITCH_SHAPE_LINE, 'acceptance_id', 'work.acceptance'),
+    # 水位：監造方角色帳號本來就讀得到這兩個（ROLE_SUPERVISION_ONLY_PROJECT_LEVEL，先比對到）；這裡補營造方與舊的營造廠主管
+    'water.level.device': (SWITCH_SHAPE_PROJECT, 'project_id'),
+    'water.level.reading': (SWITCH_SHAPE_PROJECT, 'project_id'),
+    # 心智圖（3rd-party qy_mindmap：活頁簿 user_id 預設建立者、company_id、project_id；工作表 workbook_id；主題對任務
+    # sheet_id）。公司欄位使用者改得到，所以只拿來收窄（AND 工程在範圍內），不單獨放行；審查筆記 PARTNER_APP_mindmap.md
+    'qy.mindmap.workbook': (SWITCH_SHAPE_MINE, 'user_id', 'project_id', 'company_id'),
+    'qy.mindmap.sheet': (SWITCH_SHAPE_LINE, 'workbook_id', 'qy.mindmap.workbook'),
+    'qy.mindmap.topic.link': (SWITCH_SHAPE_LINE, 'sheet_id', 'qy.mindmap.sheet'),
+    # 待辦與行事曆（qy_todo、qy_todo_office、核心 calendar；審查筆記 PARTNER_APP_todo.md）。核心 calendar 對內部帳號
+    # 是全開的（calendar_event_rule_employee＝(1=1)、出席者全開），所以這裡一定要收窄：計畫寫的「只看到自己的和被邀請的」。
+    'mail.activity': (SWITCH_SHAPE_OWN_ANY, ('user_id', 'create_uid')),
+    'qy.todo.inbox': (SWITCH_SHAPE_OWN, 'user_id'),
+    'qy.todo.log': (SWITCH_SHAPE_OWN, 'user_id'),
+    'qy.todo.postpone.log': (SWITCH_SHAPE_OWN, 'user_id'),
+    'qy.weekly.report': (SWITCH_SHAPE_OWN, 'user_id'),
+    'qy.weekly.report.line': (SWITCH_SHAPE_LINE, 'report_id', 'qy.weekly.report'),
+    'calendar.event': (SWITCH_SHAPE_CUSTOM, 'calendar_event'),
+    'calendar.attendee': (SWITCH_SHAPE_CUSTOM, 'calendar_attendee'),
+    'calendar.recurrence': (SWITCH_SHAPE_LINE, 'base_event_id', 'calendar.event'),
+    'calendar.filters': (SWITCH_SHAPE_OWN, 'user_id'),
+    'calendar.alarm': (SWITCH_SHAPE_ALL,),
+    'calendar.event.type': (SWITCH_SHAPE_ALL,),
+    'mail.activity.type': (SWITCH_SHAPE_ALL,),
+    # 文件編輯器（dobtor_doc_editor；審查筆記 PARTNER_APP_doc_editor.md）：自己建的、被邀請協作的、自己公司的。
+    # 範本沒有公司欄位、全站共用 → 只能查（改範本會改到所有公司的文件）。匯出紀錄、遙測不開（照舊拒）。
+    'doc.document': (SWITCH_SHAPE_CUSTOM, 'doc_document'),
+    'doc.template': (SWITCH_SHAPE_ALL,),
+    'doc.template.field': (SWITCH_SHAPE_ALL,),
+    'doc.template.field.option': (SWITCH_SHAPE_ALL,),
+    'doc.template.signer': (SWITCH_SHAPE_ALL,),
+    # 試算表（spreadsheet_oca＋spreadsheet_workspace；審查筆記 PARTNER_APP_spreadsheet.md §1）。
+    # 試算表：自己建的、被點名分享的（使用者層級）、自己公司的（再 AND 核心的擁有者／分享規則）；公司空白、只靠群組分享的
+    # 別人的不給。資料夾、模板：只給自己公司的（公司空白＝全站共用，不給）。版本：跟著試算表看得到。
+    # 不放：spreadsheet.oca.revision（協作操作列：ACL 全開、無記錄規則，內容＝整份試算表；改由 spreadsheet_workspace 在
+    # 檢查權限之後用 sudo 讀寫）、標籤、儀表板系列、匯入／加入試算表的精靈。
+    'spreadsheet.spreadsheet': (SWITCH_SHAPE_CUSTOM, 'spreadsheet'),
+    'spreadsheet.workspace.folder': (SWITCH_SHAPE_CUSTOM, 'workspace_company'),
+    'spreadsheet.workspace.template': (SWITCH_SHAPE_CUSTOM, 'workspace_company'),
+    'spreadsheet.workspace.version': (SWITCH_SHAPE_CUSTOM, 'workspace_version'),
+}
+# 型態不是 all、但仍只能查的（版本列一律由程式以 sudo 建立，使用者只讀）
+SWITCH_READ_ONLY_EXTRA = frozenset({'spreadsheet.workspace.version',
+                                    # 待辦的完成紀錄、延期紀錄：qy_todo 對一般使用者只給讀（紀錄由 sudo 建）
+                                    'qy.todo.log', 'qy.todo.postpone.log'})
+# 只能查、增改刪照舊拒的（全站共用的參考資料）
+SWITCH_READ_ONLY = frozenset(model for model, spec in SWITCH_READ.items() if spec[0] == SWITCH_SHAPE_ALL) \
+    | SWITCH_READ_ONLY_EXTRA
+# 寫入範圍和讀取範圍不同的：行事曆只有主辦人改得到（被邀請的只看得到；回覆邀請改的是自己那一筆出席者）
+SWITCH_WRITE_SPEC = {
+    # 行程只有主辦人能改。被邀請的人回覆不了邀請（核心改出席者、回覆時的留言都要行程的「改」）：放寬「改」的話，
+    # 核心的待辦、追蹤者、留言都拿它當通行證（段 3 審查第 2 輪），所以不放寬，列為已知限制（HANDOFF 段 3）
+    'calendar.event': (SWITCH_SHAPE_OWN, 'user_id'),
+    'calendar.attendee': (SWITCH_SHAPE_CUSTOM, 'calendar_attendee_write'),
+    'calendar.recurrence': (SWITCH_SHAPE_OWN, 'base_event_id.user_id'),
+    'mail.activity': (SWITCH_SHAPE_OWN_ANY, ('user_id', 'create_uid')),
+    # 試算表照 OCA 的分享規則：改＝擁有者或可編輯的人；建、刪＝擁有者；唯讀分享的人只能看（審查 r4）
+    'spreadsheet.spreadsheet': (SWITCH_SHAPE_OWN, 'owner_id'),
+    ('spreadsheet.spreadsheet', 'write'): (SWITCH_SHAPE_CUSTOM, 'spreadsheet_write'),
+}
+# 別家公司的人可以建、寫的暫存精靈 → 要表上哪個功能的「查」（精靈裡真正的讀寫照常經過開關表與範圍規則）。
+# 指到哪一筆待辦、指派給誰，由 partner_guard 檢查寫進去的 id 本人讀得到（精靈的 related 欄位是 sudo 算的）。
+PARTNER_TRANSIENT = {
+    'qy.todo.create.wizard': 'b.todo',
+    'qy.todo.done.wizard': 'b.todo',
+    'qy.todo.postpone.wizard': 'b.todo',
+    'qy.todo.cancel.wizard': 'b.todo',
+    'calendar.popover.delete.wizard': 'b.todo',
+    # 試算表「存成版本」小視窗（沒有 sudo 欄位；指到哪份試算表由 partner_guard 檢查本人讀得到）
+    'spreadsheet.workspace.version.save': 'b.spreadsheet',
+}
+SWITCH_WRITABLE = frozenset().union(
+    CONTRACTOR_LEVEL, CONTRACTOR_LEVEL_LINES, PROJECT_LEVEL, COMPANY_OWNED_LEVEL, ROLE_PROJECT_LEVEL,
+    ROLE_CONTRACTOR_LEVEL_LINES, ROLE_OWN_COMPANY_LEVEL, ROLE_ESTIMATE_CHILD, ROLE_COST_ANALYSIS,
+    ROLE_SUPERVISION_ONLY_PROJECT_LEVEL, {ROLE_FEEDBACK_OWN}, SWITCH_READ) - SWITCH_READ_ONLY
+SWITCH_MODEL = 'construction.access.switch'
+
 # _dash_scope_kind() 的值
 KIND_CONSOLE = 'console'
 KIND_CONTRACTOR = 'contractor'
@@ -454,7 +555,8 @@ class IrRule(models.Model):
             # 又是 sudo 算的）；建寫刪只放帳號自助白名單（見 SELF_SERVICE_TRANSIENT），
             # 另外範圍合格的後台角色帳號可以建、寫下載精靈（見 ROLE_DOWNLOAD_TRANSIENT）
             if (mode != 'read' and model_name not in SELF_SERVICE_TRANSIENT
-                    and not self._dash_role_download_transient(model_name, mode)):
+                    and not self._dash_role_download_transient(model_name, mode)
+                    and not self._dash_partner_transient(model_name, mode)):
                 return list(DENY_DOMAIN)
             return self._dash_and(super()._compute_domain(model_name, mode), [('create_uid', '=', self.env.user.id)])
 
@@ -465,6 +567,9 @@ class IrRule(models.Model):
                     and user.share and user._dash_scope_ok()):
                 # 受邀協作：前台帳號只寫得到受邀的那幾份（建、刪照拒；內部營造方只讀，見 INVITED_COLLAB）
                 return self._dash_and(core, self._dash_invited_domain(model_name, user))
+            switch_domain = self._dash_switch_write_domain(model_name, mode, user, kind)
+            if switch_domain is not None:
+                return self._dash_and(core, switch_domain)
             if model_name not in USER_OWNED_STATE:
                 return list(DENY_DOMAIN)
             return self._dash_and(core, self._dash_framework_extra(model_name, mode, user))
@@ -482,6 +587,139 @@ class IrRule(models.Model):
             return list(DENY_DOMAIN)
         extra = self._dash_with_odoobot(model_name, user, extra)
         return expression.AND([core, extra]) if core else extra
+
+    @api.model
+    def _dash_partner_transient(self, model_name, mode):
+        """段 3b：別家公司的人可以建、寫的暫存精靈（PARTNER_TRANSIENT），表上那個功能的「查」有開才算。"""
+        feature = PARTNER_TRANSIENT.get(model_name)
+        user = self.env.user
+        if feature is None or mode not in ROLE_DOWNLOAD_TRANSIENT_MODES or user.share or not user._dash_scope_ok() \
+                or SWITCH_MODEL not in self.env.registry:
+            return False
+        return self.env[SWITCH_MODEL]._backend_allowed(user, feature, 'read')
+
+    @api.model
+    def _dash_switch_custom_calendar_event(self, prefix, user, kind):
+        """行事曆：自己主辦的、被邀請的。"""
+        return ['|', (f'{prefix}user_id', '=', user.id), (f'{prefix}partner_ids', 'in', [user.partner_id.id])]
+
+    @api.model
+    def _dash_switch_custom_calendar_attendee(self, prefix, user, kind):
+        """出席者：自己那一筆，以及看得到的行程上的出席者（行程頁要列出同場的人）。"""
+        return expression.OR([[(f'{prefix}partner_id', '=', user.partner_id.id)],
+                              self._dash_switch_custom_calendar_event(f'{prefix}event_id.', user, kind)])
+
+    @api.model
+    def _dash_switch_custom_calendar_attendee_write(self, prefix, user, kind):
+        """出席者的寫入：回覆自己的邀請，或自己主辦的行程上的出席者。"""
+        return ['|', (f'{prefix}partner_id', '=', user.partner_id.id), (f'{prefix}event_id.user_id', '=', user.id)]
+
+    @api.model
+    def _dash_switch_custom_doc_document(self, prefix, user, kind):
+        """線上文件：自己建的、被邀請協作的、自己公司的（營造方＝範圍公司、監造方＝監造公司；不用 company_ids——
+        營造方的允許公司含所承攬工程的監造公司）。公司與協作者寫進去的值由 partner_guard 檢查。"""
+        companies = ([user.sudo().dash_scope_company_id.id] if kind == KIND_CONTRACTOR
+                     else list(user._role_supervision_company_ids()))
+        return ['|', '|', (f'{prefix}create_uid', '=', user.id), (f'{prefix}collaborator_ids', 'in', [user.id]),
+                (f'{prefix}company_id', 'in', companies)]
+
+    @api.model
+    def _dash_switch_companies(self, user, kind):
+        """別家公司的人自己的公司（營造方＝範圍公司、監造方＝監造公司）。"""
+        return ([user.sudo().dash_scope_company_id.id] if kind == KIND_CONTRACTOR
+                else list(user._role_supervision_company_ids()))
+
+    @api.model
+    def _dash_switch_custom_spreadsheet(self, prefix, user, kind):
+        """試算表：自己擁有的、被點名可編輯／唯讀的、自己公司的（核心的擁有者／分享規則再 AND 上去）。
+        公司空白的別人的不給；只靠「群組」分享的別人的也不給（群組分享會是全站共用）。"""
+        return ['|', '|', '|', (f'{prefix}owner_id', '=', user.id), (f'{prefix}contributor_ids', 'in', [user.id]),
+                (f'{prefix}reader_ids', 'in', [user.id]),
+                (f'{prefix}company_id', 'in', self._dash_switch_companies(user, kind))]
+
+    @api.model
+    def _dash_switch_custom_spreadsheet_write(self, prefix, user, kind):
+        """試算表的「改」：擁有者、被點名可編輯的人（OCA spreadsheet_owner_rule、spreadsheet_contributor_rule；
+        不含唯讀分享與「自己公司的」，也不含群組分享——別家公司的帳號不帶其他群組）。"""
+        return ['|', (f'{prefix}owner_id', '=', user.id), (f'{prefix}contributor_ids', 'in', [user.id])]
+
+    @api.model
+    def _dash_switch_custom_workspace_company(self, prefix, user, kind):
+        """資料夾、模板：只給自己公司的（公司空白＝全站共用，不給）。"""
+        return [(f'{prefix}company_id', 'in', self._dash_switch_companies(user, kind))]
+
+    @api.model
+    def _dash_switch_custom_workspace_version(self, prefix, user, kind):
+        """試算表版本：所屬試算表看得到才看得到（any 會套試算表自己的記錄規則，路徑式不會）。"""
+        return [(f'{prefix}spreadsheet_id', 'any', [])]
+
+    @api.model
+    def _dash_switch_read_domain(self, model_name, user, kind):
+        """段 3b：表上開了「查」才有的讀取範圍（SWITCH_READ）；不是內部受限帳號、表上沒開、不在清單回 None（＝拒）。"""
+        spec = SWITCH_READ.get(model_name)
+        if (spec is None or user.share or kind not in (KIND_CONTRACTOR, KIND_SUPERVISION_ROLE)
+                or SWITCH_MODEL not in self.env.registry):
+            return None
+        Switch = self.env[SWITCH_MODEL]
+        feature = Switch._model_features().get(model_name)
+        if feature is None or not Switch._backend_allowed(user, feature, 'read'):
+            return None
+        return self._dash_switch_spec_domain(spec, '', user, kind)
+
+    @api.model
+    def _dash_switch_spec_domain(self, spec, prefix, user, kind):
+        """SWITCH_READ 的一個型態 → 條件（prefix＝從被查的模型走到這一層的路徑加點）。"""
+        shape = spec[0]
+        if shape == SWITCH_SHAPE_LINE:
+            return self._dash_switch_spec_domain(SWITCH_READ[spec[2]], f'{prefix}{spec[1]}.', user, kind)
+        if shape == SWITCH_SHAPE_OWN:
+            return [(f'{prefix}{spec[1]}', '=', user.id)]
+        if shape == SWITCH_SHAPE_OWN_ANY:
+            return expression.OR([[(f'{prefix}{name}', '=', user.id)] for name in spec[1]])
+        if shape == SWITCH_SHAPE_ALL:
+            return []
+        if shape == SWITCH_SHAPE_CUSTOM:
+            return getattr(self, f'_dash_switch_custom_{spec[1]}')(prefix, user, kind)
+        if shape == SWITCH_SHAPE_MINE:
+            return expression.OR([
+                [(f'{prefix}{spec[1]}', '=', user.id)],
+                self._dash_switch_spec_domain((SWITCH_SHAPE_COMPANY, spec[2], spec[3]), prefix, user, kind),
+            ])
+        project_prefix = f'{prefix}{spec[1]}.'
+        if shape == SWITCH_SHAPE_PROJECT:
+            return self._dash_project_condition(project_prefix, user, kind)
+        if shape == SWITCH_SHAPE_CONTRACTOR:
+            if kind == KIND_CONTRACTOR:
+                return self._dash_contractor_condition(
+                    prefix, spec[1], user.sudo().dash_scope_company_id.id, user, kind)
+            return self._dash_project_condition(project_prefix, user, kind)
+        if shape == SWITCH_SHAPE_COMPANY:
+            companies = ([user.sudo().dash_scope_company_id.id] if kind == KIND_CONTRACTOR
+                         else list(user._role_supervision_company_ids()))
+            return [(f'{prefix}{spec[2]}', 'in', companies)] + self._dash_project_condition(project_prefix, user, kind)
+        raise ValueError('SWITCH_READ 沒有這個型態：%s' % shape)
+
+    @api.model
+    def _dash_switch_write_domain(self, model_name, mode, user, kind):
+        """權限開關表段 3：別家公司的人對 model_name 做 mode（create／write／unlink）的範圍；不放行回 None（＝照舊拒）。
+
+        四個條件都要：內部帳號（前台帳號的寫入走路由與 sudo，不經這裡）、範圍合格、模型在 SWITCH_WRITABLE、
+        表上那一格有開（access_switch._backend_allowed：受表管、那一欄已接上、含個人例外、不超過固定規則）。
+        範圍＝讀取範圍（工程、營造廠、公司歸屬）；讀取範圍是空條件（＝不限）時也不放——寫入絕不能不限。
+        表或例外一改就清快取（access_switch._switch_changed），這個結果跟著 _compute_domain 快取沒問題。
+        """
+        if (user.share or kind not in (KIND_CONTRACTOR, KIND_SUPERVISION_ROLE) or model_name not in SWITCH_WRITABLE
+                or SWITCH_MODEL not in self.env.registry or not user._dash_scope_ok()):
+            return None
+        Switch = self.env[SWITCH_MODEL]
+        feature = Switch._model_features().get(model_name)
+        op = Switch._table_op(model_name, mode)
+        if feature is None or op is None or not Switch._backend_allowed(user, feature, op):
+            return None
+        spec = SWITCH_WRITE_SPEC.get((model_name, mode)) or SWITCH_WRITE_SPEC.get(model_name)
+        if spec:   # 寫入範圍和讀取範圍不同的（行事曆、待辦、試算表）；(模型, 動作) 優先
+            return self._dash_switch_spec_domain(spec, '', user, kind) or None
+        return self._dash_scope_read_domain(model_name, user, kind=kind) or None
 
     @api.model
     def _dash_role_download_transient(self, model_name, mode):
@@ -573,6 +811,11 @@ class IrRule(models.Model):
                 return self._dash_role_template_condition(INSPECTION_TEMPLATE_LEVEL[model_name], user, kind)
             return self._dash_inspection_template_condition(INSPECTION_TEMPLATE_LEVEL[model_name], scope_id)
         if model_name in INVITED_COLLAB or model_name in INVITED_COLLAB_SUPPORT_READ:
+            # 段 3b：別家公司的內部帳號在表上開了「文件編輯器」的查 → 照開關表的範圍（自己建的、被邀請的、自己公司的；
+            # 範本只讀）。前台帳號、表上沒開的照舊（下面兩條）
+            switch_domain = self._dash_switch_read_domain(model_name, user, kind)
+            if switch_domain is not None:
+                return switch_domain
             if role:
                 return None     # 角色帳號暫時沒有線上文件協作（S1 預設決定，之後再補）
             if model_name in INVITED_COLLAB:
@@ -597,7 +840,7 @@ class IrRule(models.Model):
                 ('company_id', '=', scope_id),
                 ('user_ids.dash_scope_company_id', '=', scope_id),
             ]
-        return None
+        return self._dash_switch_read_domain(model_name, user, kind)   # 段 3b：表上開了「查」的才有，否則拒
 
     @api.model
     def _dash_supervision_role_read_domain(self, model_name, user):
@@ -643,8 +886,8 @@ class IrRule(models.Model):
                 ('id', 'in', company_partners),
                 ('user_ids.company_ids', 'in', companies),
             ]
-        # 受邀協作（dobtor）與其範本：角色帳號拒（S1 預設決定）；其他一律拒
-        return None
+        # 受邀協作（dobtor）與其範本：角色帳號拒（S1 預設決定）；其他：表上開了「查」的（段 3b）才有，否則拒
+        return self._dash_switch_read_domain(model_name, user, kind)
 
     @api.model
     def _dash_role_template_condition(self, prefix, user, kind):

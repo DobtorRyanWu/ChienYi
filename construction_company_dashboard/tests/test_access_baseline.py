@@ -22,6 +22,7 @@ from .test_role_phone import (
     LEVEL_BOSS, LEVEL_MANAGER, P_VIEWER, SIDE_CONTRACTOR, SIDE_SUPERVISION, TestRolePhoneMatrix,
 )
 from .test_scope_rules import OPERATOR
+from ..models.rule_scope import SWITCH_READ, SWITCH_WRITABLE
 from odoo.addons.construction_portal.tests.dash_fixtures import SUPERVISION_USER_VALS, contractor_user_vals
 
 _logger = logging.getLogger(__name__)
@@ -40,6 +41,9 @@ BACKEND_FEEDBACK_MODELS = ('construction.service.ticket', 'construction.service.
 BACKEND_EXPECTED_CHANGES = {
     (account, 'models', model): 'ok/acl/acl/acl'
     for account in ('boss/contractor/role', 'manager/contractor/role') for model in BACKEND_FEEDBACK_MODELS}
+# 段 3：照表的後台老闆、主管（別家公司的人）
+PARTNER_ACCOUNTS = ('boss/contractor/role', 'manager/contractor/role', 'boss/supervision/role',
+                    'manager/supervision/role', 'manager/contractor/legacy')
 MODULE = 'construction_company_dashboard'
 COMPANY_STAFF = 'construction_supervision_base.group_company_staff'
 BASELINE_DIR_ENV = 'ACCESS_BASELINE_DIR'
@@ -50,14 +54,27 @@ BACKEND_FILE = 'backend.json'
 ORM_OPERATIONS = ('read', 'create', 'write', 'unlink')
 DENY_LEAF = ('id', '=', 0)
 VERDICT_OK, VERDICT_ACL, VERDICT_RULE = 'ok', 'acl', 'rule'
+VERDICT_SEP = '/'
+
+
+def can_do(value):
+    """比對用：'ok/acl/rule/acl' 這種判定只看准不准（acl、rule 都是不准）。段 3 起後台老闆主管照表，表上關著的格子
+    在表那一層（has_access）就擋，原本是範圍規則擋——擋的地方不同、使用者看到的一樣；其他型別原樣。"""
+    if isinstance(value, str) and VERDICT_SEP in value \
+            and set(value.split(VERDICT_SEP)) <= {VERDICT_OK, VERDICT_ACL, VERDICT_RULE}:
+        return VERDICT_SEP.join('ok' if part == VERDICT_OK else 'no' for part in value.split(VERDICT_SEP))
+    return value
 
 
 class BaselineFile:
     """錄製或比對一份對照檔。"""
 
-    def _baseline(self, filename, data, expected=None):
+    def _baseline(self, filename, data, expected=None, decided=None):
         """expected：{(帳號, 區塊, 鍵): 現在應該的值}——使用者決定要變的格子。這些格子一定要變成那個值，其餘必須和對照檔一模一樣。"""
         expected = dict(expected or {})
+        # decided：使用者的決定連帶的格子——一定要是這個值，但對照檔上原本可能就是（例：監造方原本就讀得到水位）。
+        # 清單型的區塊（選單）用 (帳號, 區塊) → 應該多出來的那一組，少了任何一個都算錯。
+        decided = dict(decided or {})
         base = os.environ.get(BASELINE_DIR_ENV)
         self.assertTrue(base, f'要給環境變數 {BASELINE_DIR_ENV}（對照檔資料夾）')
         path = pathlib.Path(base) / filename
@@ -77,14 +94,27 @@ class BaselineFile:
                 before, after = old.get(account, {}).get(part), new.get(account, {}).get(part)
                 if isinstance(before, dict) and isinstance(after, dict):
                     for key in sorted(set(before) | set(after)):
+                        if (account, part, key) in decided:
+                            want = decided.pop((account, part, key))
+                            want = want(before.get(key)) if callable(want) else want
+                            self.assertEqual(can_do(after.get(key)), can_do(want),
+                                             f'{account}｜{part}｜{key} 應該照使用者的決定')
+                            continue
                         if (account, part, key) in expected:
-                            self.assertEqual(after.get(key), expected.pop((account, part, key)),
+                            self.assertEqual(can_do(after.get(key)), can_do(expected.pop((account, part, key))),
                                              f'{account}｜{part}｜{key} 應該照使用者的決定改變')
-                            self.assertNotEqual(before.get(key), after.get(key),
+                            self.assertNotEqual(can_do(before.get(key)), can_do(after.get(key)),
                                                 f'{account}｜{part}｜{key} 對照檔上本來就是這個值，不該列在預期改變裡')
                             continue
-                        if before.get(key) != after.get(key):
+                        if can_do(before.get(key)) != can_do(after.get(key)):
                             diffs.append(f'{account}｜{part}｜{key}：原本 {before.get(key)} → 現在 {after.get(key)}')
+                elif (account, part) in decided:
+                    gone = sorted(set(before or []) - set(after or []))
+                    added = sorted(set(after or []) - set(before or []))
+                    check = decided.pop((account, part))
+                    self.assertEqual(gone, [], f'{account}｜{part}：不該少')
+                    bad = check(added)
+                    self.assertEqual(bad, [], f'{account}｜{part}：多出了使用者決定以外的')
                 elif before != after:
                     gone = sorted(set(before or []) - set(after or []))
                     added = sorted(set(after or []) - set(before or []))
@@ -94,6 +124,7 @@ class BaselineFile:
             _logger.info('ACCESS_BASELINE|diff|%s|%s', filename, diff)
         self.assertEqual(diffs, [], f'和對照檔不同（{len(diffs)} 處）')
         self.assertEqual(expected, {}, '預期改變的格子沒有量到')
+        self.assertEqual(decided, {}, '使用者決定的格子沒有量到')
 
 
 @tagged('-standard', 'post_install', '-at_install', BASELINE_TAG)
@@ -209,4 +240,50 @@ class TestAccessBaselineBackend(RoleMatrixCase, BaselineFile):
         self.assertNotIn('ok', data['boss/contractor/role']['models']['daily.log.sheet'].split('/')[1:])
         installed = {model for model in BACKEND_FEEDBACK_MODELS if model in model_map}
         self._baseline(BACKEND_FILE, data, expected={
-            key: value for key, value in BACKEND_EXPECTED_CHANGES.items() if key[2] in installed})
+            key: value for key, value in BACKEND_EXPECTED_CHANGES.items() if key[2] in installed},
+            decided=self._partner_decided(model_map))
+
+    def _partner_decided(self, model_map):
+        """段 3：後台老闆、主管（別家公司的人）照表之後，使用者 2026-12-10 決定開的格子——
+        af.OPEN_TO_ALL（「大家都要能增刪改查」）：有範圍的模型（rule_scope SWITCH_READ）查得到、可寫的（SWITCH_WRITABLE）
+        增改刪得到，其餘這些功能的模型照舊不准（例：試算表的操作列、匯出紀錄）；af.READ_OPEN_TO_ALL（「水位大家都可以查」）：
+        查得到、增改刪照舊不准。選單只能多出這幾個功能的選單（模組、動作的模型歸這幾個功能）與其上層。"""
+        decided_features = af.OPEN_TO_ALL | af.READ_OPEN_TO_ALL
+        decided = {}
+
+        def verdict(model, writable):
+            def want(before):
+                # 沒有範圍的模型（例：試算表操作列、水位警報通道）查照舊；增改刪照舊不准
+                before_read = (before or VERDICT_RULE).split(VERDICT_SEP)[0]
+                read = VERDICT_OK if model in SWITCH_READ else before_read
+                cud = VERDICT_OK if writable and model in SWITCH_WRITABLE else VERDICT_RULE
+                return VERDICT_SEP.join([read, cud, cud, cud])
+            return want
+        for account in PARTNER_ACCOUNTS:
+            for model, feature in model_map.items():
+                if feature in decided_features:
+                    decided[(account, 'models', model)] = verdict(model, feature in af.OPEN_TO_ALL)
+            decided[(account, 'menus')] = self._decided_menu_check(decided_features)
+        # 段 3b 把核心的 mail.activity 歸到「待辦與行事曆」（access_features b.todo），對照檔原本沒有這一格：
+        # 代操作員、公司員工全開＝和原本一樣能用（不受表管時核心本來就給內部帳號增改刪查）
+        for account in ('operator', 'staff/supervision', 'staff/contractor'):
+            decided[(account, 'models', 'mail.activity')] = VERDICT_SEP.join([VERDICT_OK] * 4)
+        return decided
+
+    def _decided_menu_check(self, features):
+        """多出來的選單（xmlid 清單）裡，不屬於 features 的那些（應該是空的）。屬於＝選單的模組在功能的 addons、
+        動作的模型歸那個功能，或是這種選單的上層。"""
+        model_features = self.env['construction.access.switch']._entry_features()
+        addons = {addon for key in features for addon in af.FEATURE_BY_KEY[key].addons}
+
+        def belongs(menu, xmlid):
+            action_model = getattr(menu.action, 'res_model', None) if menu.action else None
+            return xmlid.split('.')[0] in addons or model_features.get(action_model) in features
+
+        def check(added):
+            menus = {xmlid: self.env.ref(xmlid) for xmlid in added if not xmlid.startswith('id:')}
+            leaves = {xmlid for xmlid, menu in menus.items() if belongs(menu, xmlid)}
+            ancestors = {int(i) for xmlid in leaves for i in (menus[xmlid].parent_path or '').split('/') if i}
+            return sorted(xmlid for xmlid in added if xmlid not in leaves
+                          and (xmlid.startswith('id:') or menus[xmlid].id not in ancestors))
+        return check

@@ -253,10 +253,16 @@ class TestCompanyStaff(DashScopeCase):
                 self.assertTrue(self.env[model].with_user(self.staff_a).has_access('create'))
                 checked += 1
         self.assertGreaterEqual(checked, 1)
-        for model in ('spreadsheet.spreadsheet', 'doc.document'):
+        # 段 3（2026-12-10 使用者：試算表、文件編輯器「大家都要能增刪改查」）：角色帳號起始值也有新增權，範圍只限
+        # 自己的與自己公司的（test_partner_switch）；表上關掉就沒有
+        for model, feature in (('spreadsheet.spreadsheet', 'b.spreadsheet'), ('doc.document', 'b.doc_editor')):
             if model in self.env.registry:
-                self.assertFalse(self.env[model].with_user(self.role_cb).has_access('create'),
-                                 f'對照：角色帳號（後台唯讀）沒有 {model} 的新增權')
+                self.assertTrue(self.env[model].with_user(self.role_cb).has_access('create'),
+                                f'角色帳號起始值有 {model} 的新增權（使用者 12-10 決定）')
+                row = self.env['construction.access.switch'].search(
+                    [('side', '=', 'contractor'), ('tier', '=', 'boss'), ('feature', '=', feature)])
+                row.write({'perm_create': False})
+                self.assertFalse(self.env[model].with_user(self.role_cb).has_access('create'), '表上關掉就沒有')
 
     def test_menus_same_as_backend_staff(self):
         self.assertEqual(self._menus(self.staff_a), self._menus(self.operator),

@@ -10,7 +10,12 @@ security/ir.model.access.csv 只能引用本模組依賴範圍內的模型；白
 呼叫它，這時所有模組都載入完了。2026-11-25 以前沒有這一段，要等下次升級本模組才補；示範站與正式站都是
 公文模組（construction_office）後裝，營造廠主管與後台角色帳號的公文、行事曆因此整個無權限。
 """
+from collections import defaultdict
+
 from odoo import api, models
+
+from odoo.addons.construction_supervision_base.models import access_features as af
+from odoo.addons.construction_supervision_base.models.access_switch import OVERRIDE_ALLOW, PERM_FIELDS
 
 MODULE = 'construction_company_dashboard'
 MANAGER_GROUP_XMLID = f'{MODULE}.group_contractor_manager'
@@ -56,6 +61,19 @@ OPTIONAL_READ_ACCESS = (
     ('construction.visit.grant', 'access_role_visit_grant', ROLE_MANAGER_GROUP_XMLID),
 )
 
+# ── 權限開關表段 3（2026-12-10）：別家公司的人在表上開了的，群組的存取權跟著有 ─────────────────────────────
+# 群組 → (ACL xmlid 名稱裡的代號, 這個群組的人在表上是哪幾欄)。角色帳號兩方老闆主管共用一個群組，取四欄的聯集；
+# 真正的把關在表（construction_supervision_base access_gate._check_access）與範圍規則（rule_scope._dash_switch_write_domain），
+# 兩層都查表——這裡只是讓核心的存取權不先擋掉。
+SWITCH_ACL_PREFIX = 'access_switch_'
+SWITCH_ACL_GROUPS = {
+    ROLE_MANAGER_GROUP_XMLID: ('role', frozenset({
+        (af.SIDE_SUPERVISION, af.TIER_BOSS), (af.SIDE_SUPERVISION, af.TIER_MANAGER),
+        (af.SIDE_CONTRACTOR, af.TIER_BOSS), (af.SIDE_CONTRACTOR, af.TIER_MANAGER)})),
+    MANAGER_GROUP_XMLID: ('cm', frozenset({(af.SIDE_CONTRACTOR, af.TIER_MANAGER)})),
+}
+ROLE_READ_BOTH = 'both'     # access_features：原本的角色帳號白名單就讀得到的功能（讀取權照舊由 OPTIONAL_READ_ACCESS 等給）
+
 
 class IrModelAccess(models.Model):
     _inherit = 'ir.model.access'
@@ -86,6 +104,94 @@ class IrModelAccess(models.Model):
             return self.browse()
         return self.sudo()._load_records(data_list, update=True)
 
+    @api.model
+    def _access_switch_opened(self):
+        """{(群組 xmlid, 功能 key): 表上開了的動作}：兩個群組各自那幾欄的聯集＋群組裡帳號的「另外開啟」，都不超過固定規則。"""
+        Switch = self.env['construction.access.switch'].sudo()
+        rows = Switch.search([('tier', 'in', (af.TIER_BOSS, af.TIER_MANAGER))])
+        allows = self.env['construction.access.override'].sudo().search([('mode', '=', OVERRIDE_ALLOW)])
+        opened = defaultdict(set)
+        for group_xmlid, (_code, columns) in SWITCH_ACL_GROUPS.items():
+            for row in rows:
+                feature = af.FEATURE_BY_KEY.get(row.feature)
+                if (row.side, row.tier) not in columns or feature is None or feature.surface != af.SURFACE_BACKEND:
+                    continue
+                cap = af.tier_cap(feature, row.tier)
+                opened[(group_xmlid, row.feature)].update(
+                    op for op, field in PERM_FIELDS.items() if row[field] and op in cap)
+            for override in allows:
+                feature = af.FEATURE_BY_KEY.get(override.feature)
+                user = override.user_id
+                if feature is None or feature.surface != af.SURFACE_BACKEND or not user.has_group(group_xmlid):
+                    continue
+                column = user._access_column()
+                if column in columns and override.operation in af.tier_cap(feature, column[1]):
+                    opened[(group_xmlid, override.feature)].add(override.operation)
+        # 「查」沒開的，其餘動作也不算（表上也是這樣算：看不到就不能做）
+        return {key: ops for key, ops in opened.items() if af.OP_READ in ops}
+
+    @api.model
+    def _access_switch_desired(self):
+        """{ACL xmlid 名稱: (模型名, 群組 xmlid, {perm_*: bool})}——表上開了才有，全關的不列（＝要刪）。
+
+        明細列的增、刪跟著「改」（與表的算法同一套：access_switch._table_op）。「查」只替原本白名單設計外的功能補
+        （role_read 是 both 的功能，角色帳號讀得到哪些模型本來就有一套；不在這裡多給，換版前後讀取權才不變）。
+        """
+        Switch = self.env['construction.access.switch'].sudo()
+        children = Switch._child_models()
+        opened = self._access_switch_opened()
+        desired = {}
+        for model_name, feature_key in Switch._model_features().items():
+            feature = af.FEATURE_BY_KEY[feature_key]
+            for group_xmlid, (code, _columns) in SWITCH_ACL_GROUPS.items():
+                ops = opened.get((group_xmlid, feature_key))
+                if not ops:
+                    continue
+                write = af.OP_WRITE in ops
+                perms = {
+                    'perm_read': feature.role_read != ROLE_READ_BOTH,
+                    'perm_create': write if model_name in children else af.OP_CREATE in ops,
+                    'perm_write': write,
+                    'perm_unlink': write if model_name in children else af.OP_UNLINK in ops,
+                }
+                if any(perms.values()):
+                    desired[f"{SWITCH_ACL_PREFIX}{code}_{model_name.replace('.', '_')}"] = (
+                        model_name, group_xmlid, perms)
+        return desired
+
+    @api.model
+    def _access_switch_sync(self):
+        """讓 access_switch_* 這批 ACL 和表一致：多的刪、少的建、值不同的改。可重跑。
+
+        xmlid 標成 noupdate：模組升級收尾（_process_end）只清 noupdate 為否、這次沒載入的紀錄，這批是程式依表建的，不能被當成過時資料刪掉。
+        """
+        result = super()._access_switch_sync()
+        desired = self._access_switch_desired()
+        Data = self.env['ir.model.data'].sudo()
+        existing = {data.name: data for data in Data.search([
+            ('module', '=', MODULE), ('model', '=', 'ir.model.access'), ('name', '=like', SWITCH_ACL_PREFIX + '%')])}
+        stale = self.sudo().browse([data.res_id for name, data in existing.items() if name not in desired]).exists()
+        if stale:
+            stale.unlink()      # 核心刪紀錄時連 xmlid 一起刪
+        for name, (model_name, group_xmlid, perms) in desired.items():
+            acl = self.sudo().browse(existing[name].res_id).exists() if name in existing else self.browse()
+            if acl:
+                if any(acl[field] != value for field, value in perms.items()):
+                    acl.write(perms)
+                continue
+            model = self.env['ir.model']._get(model_name)
+            group = self.env.ref(group_xmlid, raise_if_not_found=False)
+            if not model or not group:
+                continue
+            acl = self.sudo().create(dict(perms, name=f'權限開關表：{GROUP_LABELS[group_xmlid]} {model.name}',
+                                          model_id=model.id, group_id=group.id))
+            if name in existing:
+                existing[name].write({'res_id': acl.id})
+            else:
+                Data.create({'module': MODULE, 'name': name, 'model': 'ir.model.access', 'res_id': acl.id,
+                             'noupdate': True})
+        return result
+
 
 class IrModelData(models.Model):
     _inherit = 'ir.model.data'
@@ -96,4 +202,5 @@ class IrModelData(models.Model):
         result = super()._process_end(modules)
         if modules:
             self.env['ir.model.access']._dash_sync_optional_manager_access()
+            self.env['ir.model.access']._access_switch_sync()   # 權限開關表段 3（模型、功能歸屬可能因這次安裝而變）
         return result

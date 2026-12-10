@@ -1061,7 +1061,11 @@ class TestRoleWaterLevelScope(RolePhoneCase):
             self.assertEqual({d['id'] for d in res['devices']}, seen, f'{user.login}：手機看得到的＝後台讀得到的')
         for pair in ((SIDE_CONTRACTOR, LEVEL_BOSS), (SIDE_CONTRACTOR, LEVEL_MANAGER)):
             user = self.new[pair]
-            self.assertFalse(Device.with_user(user).search_count([]), f'{user.login}：營造方後台還讀不到（段 3 才補）')
+            # 段 3：水位「大家都可以查」（2026-12-10 使用者），營造方後台也照範圍讀得到；改不了
+            seen = set(Device.with_user(user).search([('id', 'in', (device_in | device_out).ids)]).ids)
+            self.assertEqual(seen, {device_in.id}, f'{user.login}：營造方後台只讀得到自己工程的站')
+            with self.assertRaises(AccessError):
+                device_in.with_user(user).write({'name': 'S2 改'})
             status, res = self._call(user, self.ctrl.portal_water_level_data, self.p.id)
             self.assertEqual({d['id'] for d in res['devices']}, {device_in.id}, f'{user.login}：手機看得到這個工程的站')
             self.assertEqual(self._call(user, self.ctrl.portal_water_level_data, other_project.id)[1],

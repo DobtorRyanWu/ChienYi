@@ -15,6 +15,7 @@ from odoo.exceptions import AccessError
 from odoo.osv import expression
 from odoo.tests import tagged
 
+from .switch_helpers import close_partner_defaults
 from .test_scope_rules import DENIED, DashScopeCase
 
 DOC = 'doc.document'
@@ -131,6 +132,9 @@ class TestInvitedDocs(DashScopeCase):
         self.assertEqual(env['ir.rule']._compute_domain(DOC, 'write'), DENIED)
 
     def test_manager_and_console_cannot_read_invited(self):
+        # 段 3（使用者 12-10「文件編輯器大家都要能增刪改查」）：表上開著時舊的營造廠主管讀得到被邀請的文件
+        self._env_of(self.mgr_a)[DOC].browse(self.doc_invited.id).check_access('read')
+        close_partner_defaults(self.env)    # 表上關掉 → 回到原本：被列為協作者也讀不到
         for user in (self.mgr_a, self.console):
             with self.assertRaises(AccessError, msg=f'{user.login}：被列為協作者也讀不到'):
                 self._env_of(user)[DOC].browse(self.doc_invited.id).check_access('read')

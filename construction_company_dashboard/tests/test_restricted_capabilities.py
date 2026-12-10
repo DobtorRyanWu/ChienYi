@@ -31,6 +31,7 @@ from odoo.addons.construction_company_dashboard.models.method_gate import (
 from odoo.addons.construction_company_dashboard.models.rule_scope import DENY_NOTE_CONSOLE, DENY_NOTE_CONTRACTOR
 from odoo.addons.construction_portal.controllers.portal import ConstructionPortal
 
+from .switch_helpers import close_partner_defaults
 from .test_scope_rules import DENIED, MANAGER_GROUP, PNG_B64, SUPERVISOR_ADMIN, DashScopeCase
 
 # 帳號自助精靈（測試這邊獨立寫一份；合約 §0b-24）
@@ -77,6 +78,7 @@ class TestRestrictedCapabilities(DashScopeCase):
     # ── 1. 精靈 ───────────────────────────────────────────────────────────
     def test_business_wizards_denied_self_service_kept(self):
         """有建立 ACL 的每個暫存模型：業務精靈規則拒，帳號自助四種不拒；監造方對照不受影響。"""
+        close_partner_defaults(self.env)    # 表上替老闆主管開的功能會放行它的精靈（段 3 PARTNER_TRANSIENT），另見 test_partner_switch
         Access = self.env['ir.model.access']
         transient = [n for n in sorted(self.env.registry) if self.env[n]._transient and not self.env[n]._abstract]
         for user in self.restricted:

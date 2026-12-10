@@ -19,6 +19,8 @@ from odoo.modules.module import get_module_path
 from odoo.osv import expression
 from odoo.tests import TransactionCase, tagged
 
+from .switch_helpers import close_partner_defaults
+
 from odoo.addons.construction_company_dashboard.models.rule_scope import (
     CORE_PARENT_CTX, CORE_PARENT_TOKEN, DENY_NOTE_CONSOLE, DENY_NOTE_CONTRACTOR,
 )
@@ -427,6 +429,7 @@ class TestScopeRules(DashScopeCase):
 
     # ── 「其他」類：列舉 registry 全部非抽象、非暫存模型（_other_counts 在 DashScopeCase）─────
     def test_manager_other_models_all_zero(self):
+        close_partner_defaults(self.env)    # 表上替老闆主管開的（段 3）另見 test_partner_switch；這裡驗原本的「其他」類
         nonzero, errors = self._other_counts(self.mgr_a, WHITELIST | EXPECT_FRAMEWORK)
         self.assertEqual(errors, {}, '列舉時不可出錯')
         self.assertEqual(nonzero, {}, '營造廠主管在「其他」類的模型必須一筆都看不到')
@@ -522,6 +525,7 @@ class TestScopeRules(DashScopeCase):
         self.assertEqual(no_own_check, set(), '被規則擋下的寫入，訊息要說明是公司儀表板範圍規則')
 
     def test_manager_write_create_unlink_denied(self):
+        close_partner_defaults(self.env)    # 表上替老闆主管開的（段 3）寫入範圍另見 test_partner_switch
         self._assert_write_denied(self.mgr_a, DENY_NOTE_CONTRACTOR)
 
     def test_console_write_create_unlink_denied(self):

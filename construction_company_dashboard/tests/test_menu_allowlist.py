@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from odoo.tests import tagged
 
+from .switch_helpers import close_partner_defaults
 from ..models.ir_ui_menu import IrUiMenu as DashIrUiMenu
 from .test_scope_rules import DashScopeCase
 
@@ -47,6 +48,7 @@ class TestMenuAllowlist(DashScopeCase):
             return self._visible(user)
 
     def test_manager_sees_only_allowlist_and_ancestors(self):
+        close_partner_defaults(self.env)    # 驗白名單這一層；表上開的另見 test_partner_switch
         visible = self._visible(self.mgr_a)
         allowed = _ancestors_and_self(self.progress_menu) | _ancestors_and_self(self.dash_menu)
         # 獨立算（沿 parent_id 往上走）：不能多

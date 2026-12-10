@@ -80,3 +80,5 @@ from . import test_access_switch
 from . import test_access_switch_review
 from . import test_phone_access
 from . import test_phone_access_review
+from . import test_partner_switch
+from . import test_review_stage3

@@ -1,0 +1,524 @@
+# -*- coding: utf-8 -*-
+"""權限開關表段 3（2026-12-10）：共用站上別家公司的人——後台的老闆、主管（後台角色帳號兩方、舊的營造廠主管）。
+
+表上替他們開了增改刪、審、查之後：
+* 寫得到的只有自己範圍內的（範圍＝讀取範圍：工程、營造廠、公司歸屬），別家的照樣寫不到；關回去又寫不到。
+* 全站共用的參考資料（樣板等）怎麼開都寫不到；前台帳號（手機）不受後台那幾格影響。
+* 審核方法：「審」開了才放行，而且要審的單都要在範圍內。
+* 選單、存取權（ACL）跟著表出現、消失。
+起始值下（沒有人動表）和換版前一模一樣，見 test_access_baseline。
+"""
+from odoo.exceptions import AccessError
+from odoo.tests import tagged
+
+from odoo.addons.construction_supervision_base.models import access_features as af
+
+from ..models.method_gate import gate_verdict
+from ..models.optional_access import MODULE as DASH_MODULE, SWITCH_ACL_PREFIX
+from .test_access_switch import SwitchTools
+from .test_role_accounts import RoleMatrixCase
+
+SUP, CON = af.SIDE_SUPERVISION, af.SIDE_CONTRACTOR
+BOSS, MANAGER = af.TIER_BOSS, af.TIER_MANAGER
+LOG = 'daily.log.sheet'
+ESTIMATE = 'payment.estimate'
+APPROVE_METHOD = 'action_approve'
+HELPDESK_MODULE = 'construction_helpdesk'
+TICKET = 'construction.service.ticket'
+
+
+@tagged('post_install', '-at_install', 'access_switch', 'partner_switch')
+class TestPartnerSwitch(RoleMatrixCase, SwitchTools):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # 監造方角色帳號範圍外的日誌：S2 監造公司的工程（sb 只看得到 S1 的）
+        cls.log_s2 = cls._make_doc(LOG, cls.p_s2, cls.co_a)
+
+    def setUp(self):
+        super().setUp()
+        # 表一律用現在的起始值重建（測試庫裡可能留著舊的列）
+        Switch = self.env['construction.access.switch']
+        Switch.search([]).unlink()
+        Switch._seed_missing()
+
+    def _write_log(self, user, log):
+        log.with_user(user).write({'important_matters': f'段3 {user.login}'})
+
+    def _can_write_log(self, user, log):
+        try:
+            with self.env.cr.savepoint():
+                self._write_log(user, log)
+        except AccessError:
+            return False
+        return True
+
+    # ── 增改刪：只在自己範圍內 ─────────────────────────────────────────────────
+    def test_write_opens_only_within_scope(self):
+        log_a, log_b = self.docs[(LOG, self.co_a)][:1], self.docs[(LOG, self.co_b)][:1]
+        self.assertTrue(log_a and log_b, '前提：營造 A、B 各有一張日誌')
+        self.assertFalse(self._can_write_log(self.cb, log_a), '起始值：營造方角色老闆改不了日誌')
+        self._switch(CON, BOSS, 'b.daily_log', write=True)
+        self.assertTrue(self._can_write_log(self.cb, log_a), '「改」開了：改得到自己公司的日誌')
+        self.assertFalse(self._can_write_log(self.cb, log_b), '別家營造廠的日誌照樣改不到')
+        self.assertFalse(self._can_write_log(self.cm, log_a), '只開了老闆那一欄：主管不受影響')
+        self._switch(CON, BOSS, 'b.daily_log', write=False)
+        self.assertFalse(self._can_write_log(self.cb, log_a), '關回去就改不了')
+
+    def test_supervision_role_scope(self):
+        log_b = self.docs[(LOG, self.co_b)][:1]
+        self._switch(SUP, BOSS, 'b.daily_log', write=True)
+        self.assertTrue(self._can_write_log(self.sb, log_b), '監造方角色老闆：自己監造公司工程上的日誌改得到')
+        self.assertFalse(self._can_write_log(self.sb, self.log_s2), '別的監造公司的工程改不到')
+
+    def test_personal_override_opens_and_closes(self):
+        log_a = self.docs[(LOG, self.co_a)][:1]
+        self._override(self.cb, 'b.daily_log', af.OP_WRITE, 'allow')
+        self.assertTrue(self._can_write_log(self.cb, log_a), '個人另外開啟：改得到')
+        self.assertFalse(self._can_write_log(self.cm, log_a), '例外只給那一個人')
+        self._switch(CON, BOSS, 'b.daily_log', write=True)
+        self.env['construction.access.override'].search([('user_id', '=', self.cb.id)]).unlink()
+        self._override(self.cb, 'b.daily_log', af.OP_WRITE, 'deny')
+        self.assertFalse(self._can_write_log(self.cb, log_a), '表上開著、個人另外關閉：改不了')
+
+    def test_reference_data_never_writable(self):
+        """全站共用的樣板：表上鎖住（固定規則），個人另外開啟也開不過去；範圍規則也不放。"""
+        self.assertNotIn(af.OP_WRITE, af.tier_cap(af.FEATURE_BY_KEY['b.inspection_type'], BOSS))
+        self._override(self.sb, 'b.inspection_type', af.OP_WRITE, 'allow')
+        self.assertFalse(self.env['construction.access.switch']._backend_allowed(self.sb, 'b.inspection_type',
+                                                                                 af.OP_WRITE))
+        self.assertIsNone(self.env['ir.rule'].with_user(self.sb)._dash_switch_write_domain(
+            'self.inspection.type', 'write', self.sb, 'supervision_role'))
+        with self.assertRaises(AccessError):
+            self.itype.with_user(self.sb).write({'name': '段3 改樣板'})
+
+    def test_phone_accounts_not_affected(self):
+        """前台帳號（手機）的寫入走路由與 sudo：後台那幾格開了也不經範圍規則放行。"""
+        self._switch(CON, BOSS, 'b.daily_log', write=True)
+        log_a = self.docs[(LOG, self.co_a)][:1]
+        self.assertIsNone(self.env['ir.rule'].with_user(self.portal_a)._dash_switch_write_domain(
+            LOG, 'write', self.portal_a, 'contractor'))
+        self.assertFalse(self._can_write_log(self.portal_a, log_a))
+
+    def test_never_unbounded(self):
+        """開了的格子，寫入範圍一定是有條件的（空條件＝不限，絕不能出現）。"""
+        Rule = self.env['ir.rule']
+        for feature in af.FEATURES:
+            if feature.surface != af.SURFACE_BACKEND:
+                continue
+            for tier in (BOSS, MANAGER):
+                for side in (SUP, CON):
+                    self._switch(side, tier, feature.key, **{op: True for op in feature.ops
+                                                             if op in af.tier_cap(feature, tier)})
+        Switch = self.env['construction.access.switch']
+        for user, kind in ((self.cb, 'contractor'), (self.cm, 'contractor'), (self.sb, 'supervision_role'),
+                           (self.sm, 'supervision_role'), (self.mgr_a, 'contractor')):
+            for model_name in Switch._model_features():
+                for mode in ('create', 'write', 'unlink'):
+                    domain = Rule.with_user(user)._dash_switch_write_domain(model_name, mode, user, kind)
+                    self.assertTrue(domain is None or domain, f'{user.login} {model_name} {mode}：不可以是空條件')
+
+    # ── 審 ─────────────────────────────────────────────────────────────────
+    def test_approve_method_follows_switch_and_scope(self):
+        inside = self.estimates.filtered(lambda e: e.project_id == self.p_a)[:1]
+        outside = self.extra_estimates.filtered(lambda e: e.project_id == self.p_s2)[:1]
+        self.assertTrue(inside and outside, '前提：範圍內、外各一張估驗')
+        env = self.env(user=self.sb)
+        self.assertTrue(gate_verdict(env, ESTIMATE, APPROVE_METHOD, [inside.ids]), '起始值：審核方法被擋')
+        self.assertTrue(gate_verdict(env, ESTIMATE, APPROVE_METHOD), '起始值：按鈕也不出現')
+        self._switch(SUP, BOSS, 'b.payment', approve=True)
+        self.assertEqual(gate_verdict(env, ESTIMATE, APPROVE_METHOD, [inside.ids]), [], '「審」開了：範圍內的可以審')
+        self.assertEqual(gate_verdict(env, ESTIMATE, APPROVE_METHOD), [], '按鈕出現')
+        self.assertTrue(gate_verdict(env, ESTIMATE, APPROVE_METHOD, [outside.ids]), '範圍外的照擋')
+        self.assertTrue(gate_verdict(env, ESTIMATE, APPROVE_METHOD, [(inside | outside).ids]), '混一張範圍外的也擋')
+        self.assertTrue(gate_verdict(env, ESTIMATE, APPROVE_METHOD, []), '認不出要審哪幾張：擋')
+        self.assertTrue(gate_verdict(self.env(user=self.sm), ESTIMATE, APPROVE_METHOD, [inside.ids]),
+                        '只開了老闆那一欄：主管照擋')
+
+    # ── 查：選單 ────────────────────────────────────────────────────────────
+    def _module_menus(self, user, module):
+        data = self.env['ir.model.data'].sudo().search([('model', '=', 'ir.ui.menu'), ('module', '=', module)])
+        visible = self.env['ir.ui.menu'].with_user(user)._visible_menu_ids()
+        return set(data.mapped('res_id')) & set(visible)
+
+    def test_menu_follows_read(self):
+        self.assertEqual(self._module_menus(self.sb, HELPDESK_MODULE), set(), '起始值：角色帳號看不到客服服務的選單')
+        self._switch(SUP, BOSS, 'b.helpdesk', read=True)
+        self.assertTrue(self._module_menus(self.sb, HELPDESK_MODULE), '「查」開了：看得到')
+        self.assertEqual(self._module_menus(self.sm, HELPDESK_MODULE), set(), '主管那一欄沒開')
+        self._switch(SUP, BOSS, 'b.helpdesk', read=False)
+        self.assertEqual(self._module_menus(self.sb, HELPDESK_MODULE), set(), '關回去就消失')
+
+    # ── 存取權跟著表 ────────────────────────────────────────────────────────
+    def _switch_acl(self, model_name, code='role'):
+        return self.env.ref(f"{DASH_MODULE}.{SWITCH_ACL_PREFIX}{code}_{model_name.replace('.', '_')}",
+                            raise_if_not_found=False)
+
+    def test_acl_follows_switch(self):
+        self.assertFalse(self._switch_acl(TICKET), '起始值：沒有這張 ACL')
+        self._switch(SUP, BOSS, 'b.helpdesk', read=True, create=True)
+        acl = self._switch_acl(TICKET)
+        self.assertTrue(acl, '開了就建')
+        self.assertEqual((acl.perm_read, acl.perm_create, acl.perm_write, acl.perm_unlink), (True, True, False, False))
+        self._switch(SUP, BOSS, 'b.helpdesk', create=False)
+        self.assertEqual(self._switch_acl(TICKET).perm_create, False, '關掉一格就改')
+        self._switch(SUP, BOSS, 'b.helpdesk', read=False)
+        self.assertFalse(self._switch_acl(TICKET), '全關就刪')
+        self._override(self.sm, 'b.helpdesk', af.OP_READ, 'allow')
+        self.assertTrue(self._switch_acl(TICKET), '個人另外開啟也算')
+
+
+@tagged('post_install', '-at_install', 'access_switch', 'partner_switch')
+class TestPartnerSwitchApps(RoleMatrixCase, SwitchTools):
+    """段 3b：使用者 12-10 說「大家都要能增刪改查」的功能、「水位大家都可以查」——對別家公司的人的資料範圍。"""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        env = cls.env
+        cls.claims = {}
+        if 'payment.claim' in env.registry:
+            for key, project, company in (('a', cls.p_a, cls.co_a), ('b', cls.p_b, cls.co_b), ('s', cls.p_a, cls.co_s)):
+                cls.claims[key] = env['payment.claim'].create({
+                    'project_id': project.id, 'company_id': company.id, 'claim_amount': 100})
+            cls.acceptances = {key: env['work.acceptance'].create({
+                'project_id': project.id, 'contractor_company_id': company.id})
+                for key, project, company in (('a', cls.p_a, cls.co_a), ('b', cls.p_b, cls.co_b))}
+        cls.devices = {}
+        if 'water.level.site' in env.registry and 'project_id' in env['water.level.site']._fields:
+            for key, project in (('a', cls.p_a), ('b', cls.p_b)):
+                site = env['water.level.site'].create({'name': f'段3 場域 {key}', 'site_type': 'project',
+                                                       'project_id': project.id})
+                cls.devices[key] = env['water.level.device'].create({
+                    'name': f'段3 站 {key}', 'site_id': site.id, 'device_uid': f'PARTNER-SWITCH-{key}'})
+        cls.workbooks = {}
+        if 'qy.mindmap.workbook' in env.registry:
+            Workbook = env['qy.mindmap.workbook']
+            cls.workbooks = {
+                'a': Workbook.create({'name': '段3 A 的圖', 'company_id': cls.co_a.id, 'project_id': cls.p_a.id}),
+                'b': Workbook.create({'name': '段3 B 的圖', 'company_id': cls.co_b.id, 'project_id': cls.p_b.id}),
+                # 公司填 A、工程是 B 的：工程不在 cb 範圍內，看不到
+                'a_on_b': Workbook.create({'name': '段3 掛別家工程', 'company_id': cls.co_a.id,
+                                           'project_id': cls.p_b.id}),
+            }
+
+    def setUp(self):
+        super().setUp()
+        Switch = self.env['construction.access.switch']
+        Switch.search([]).unlink()
+        Switch._seed_missing()
+
+    def _visible(self, user, records):
+        return records.with_user(user).search([('id', 'in', records.ids)])
+
+    def _need(self, mapping, what):
+        if not mapping:
+            self.skipTest(f'這個庫沒裝{what}')
+
+    def test_claim_scope(self):
+        self._need(self.claims, '請款模組')
+        a, b, s = self.claims['a'], self.claims['b'], self.claims['s']
+        everything = a | b | s
+        self.assertEqual(self._visible(self.cb, everything), a, '營造方老闆：只看得到自己營造廠的請款')
+        self.assertEqual(self._visible(self.sb, everything), s, '監造方老闆：只看得到自己監造公司的請款')
+        a.with_user(self.cb).write({'claim_amount': 200})
+        with self.assertRaises(AccessError):
+            b.with_user(self.cb).write({'claim_amount': 200})
+        with self.assertRaises(AccessError):
+            self.env['payment.claim'].with_user(self.cb).create(
+                {'project_id': self.p_b.id, 'company_id': self.co_b.id, 'claim_amount': 1})
+        mine = self.env['payment.claim'].with_user(self.cb).create(
+            {'project_id': self.p_a.id, 'company_id': self.co_a.id, 'claim_amount': 1})
+        self.assertTrue(mine.exists())
+        self._switch(CON, BOSS, 'b.claim', read=False)
+        self.assertFalse(self._visible(self.cb, everything), '「查」關掉：什麼都看不到')
+
+    def test_acceptance_scope(self):
+        self._need(self.claims, '請款模組')
+        both = self.acceptances['a'] | self.acceptances['b']
+        self.assertEqual(self._visible(self.cb, both), self.acceptances['a'], '營造方：只看自己營造廠的驗收單')
+        self.assertEqual(self._visible(self.sb, both), both, '監造方：自己工程上各營造廠的都看得到')
+        line_model = self.env['work.acceptance.line']
+        self.assertFalse(line_model.with_user(self.cb).search([('acceptance_id', '=', self.acceptances['b'].id)]))
+
+    def test_claim_submit_method(self):
+        self._need(self.claims, '請款模組')
+        env = self.env(user=self.cb)
+        a, b = self.claims['a'], self.claims['b']
+        self.assertEqual(gate_verdict(env, 'payment.claim', 'action_submit', [a.ids]), [], '「改」開著：可以提送自己的')
+        self.assertTrue(gate_verdict(env, 'payment.claim', 'action_submit', [b.ids]), '別家的照擋')
+        self.assertTrue(gate_verdict(env, 'payment.claim', 'action_approve', [a.ids]), '起始值「審」沒開：核准照擋')
+        self._switch(CON, BOSS, 'b.claim', write=False)
+        self.assertTrue(gate_verdict(env, 'payment.claim', 'action_submit', [a.ids]), '「改」關掉：提送也擋')
+
+    def test_water_read(self):
+        self._need(self.devices, '水位模組')
+        both = self.devices['a'] | self.devices['b']
+        self.assertEqual(self._visible(self.cb, both), self.devices['a'], '營造方（使用者 12-10「水位大家都可以查」）')
+        self.assertEqual(self._visible(self.mgr_a, both), self.devices['a'], '舊的營造廠主管也一樣')
+        with self.assertRaises(AccessError):
+            self.devices['a'].with_user(self.cb).write({'name': '段3 改名'})
+        self._switch(CON, BOSS, 'b.water', read=False)
+        self.assertFalse(self._visible(self.cb, both))
+
+    def test_mindmap_scope(self):
+        self._need(self.workbooks, '心智圖模組')
+        everything = self.workbooks['a'] | self.workbooks['b'] | self.workbooks['a_on_b']
+        Workbook = self.env['qy.mindmap.workbook'].with_user(self.cb)
+        own = Workbook.create({'name': '段3 cb 自己的'})
+        self.assertEqual(own.user_id, self.cb)
+        self.assertEqual(self._visible(self.cb, everything | own), self.workbooks['a'] | own,
+                         '自己的＋自己公司在範圍內工程上的')
+        sheets = self.env['qy.mindmap.sheet'].with_user(self.cb).search(
+            [('workbook_id', 'in', everything.ids)])
+        self.assertEqual(sheets.workbook_id, self.workbooks['a'], '工作表跟著活頁簿')
+        with self.assertRaises(AccessError):
+            self.workbooks['b'].with_user(self.cb).write({'name': '段3 改別家的'})
+        env = self.env(user=self.cb)
+        sheet_a = self.workbooks['a'].sheet_ids[:1]
+        self.assertEqual(gate_verdict(env, 'qy.mindmap.sheet', 'qy_mindmap_load', [sheet_a.ids]), [])
+        self.assertTrue(gate_verdict(env, 'qy.mindmap.sheet', 'qy_mindmap_load',
+                                     [self.workbooks['b'].sheet_ids[:1].ids]), '別家的圖打不開')
+        self.assertEqual(gate_verdict(env, 'project.project', 'qy_mindmap_open_for_project', [self.p_a.id]), [])
+        self.assertTrue(gate_verdict(env, 'project.project', 'qy_mindmap_open_for_project', [self.p_b.id]))
+
+    def test_mindmap_sync_cannot_reach_other_project(self):
+        """審查 U1：活頁簿的工程欄位 qy_mindmap 自己沒有檢查。擋法：自己填別家工程，建立時 partner_guard 就擋；
+        活頁簿已經掛著工程（別人建的、舊資料）再「同步到專案」，建任務被拒——核心規定沒有「專案使用者」群組的帳號
+        只能建不掛工程的私人任務（別家公司的帳號不能帶其他群組），所以別家公司的人連自己範圍內的工程也同步不了
+        （已知限制，HANDOFF 段 3b）。"""
+        self._need(self.workbooks, '心智圖模組')
+        from odoo.addons.qy_mindmap.models.mindmap_tree import dump_document, empty_document, make_node
+        self._switch(CON, BOSS, 'b.project', read=True, create=True, write=True)
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                self.env['qy.mindmap.workbook'].with_user(self.cb).create({'name': '段3 填別家', 'project_id': self.p_b.id})
+        for project in (self.p_b, self.p_a):
+            workbook = self.env['qy.mindmap.workbook'].create(
+                {'name': f'段3 同步 {project.name}', 'project_id': project.id, 'user_id': self.cb.id}).with_user(self.cb)
+            doc = empty_document(project.name)
+            doc['root']['children'].append(make_node(f'段3 任務 {project.name}'))
+            sheet = workbook.sheet_ids[:1]
+            sheet.data = dump_document(doc)
+            before = self.env['project.task'].search_count([('project_id', '=', project.id)])
+            with self.assertRaises(AccessError):
+                with self.env.cr.savepoint():
+                    sheet.qy_mindmap_sync_to_project()
+            self.assertEqual(self.env['project.task'].search_count([('project_id', '=', project.id)]), before,
+                             project.name)
+
+@tagged('post_install', '-at_install', 'access_switch', 'partner_switch')
+class TestPartnerGuard(RoleMatrixCase, SwitchTools):
+    """段 3b：待辦與行事曆、文件編輯器的範圍，與 partner_guard 的兩道把關（對象要看得到、改完還在範圍內）。"""
+
+    def setUp(self):
+        super().setUp()
+        Switch = self.env['construction.access.switch']
+        Switch.search([]).unlink()
+        Switch._seed_missing()
+
+    def _need(self, model):
+        if model not in self.env.registry:
+            self.skipTest(f'這個庫沒有 {model}')
+
+    def _claim(self, project, company):
+        return self.env['payment.claim'].create({'project_id': project.id, 'company_id': company.id,
+                                                 'claim_amount': 100})
+
+    def test_cannot_move_record_out_of_scope(self):
+        """修前：核心只在改之前查規則，「改」開著就能把自己的單改掛到別家的工程（改完自己也看不到了）。"""
+        self._need('payment.claim')
+        claim = self._claim(self.p_a, self.co_a)
+        claim.with_user(self.cb).write({'claim_amount': 300})
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                claim.with_user(self.cb).write({'project_id': self.p_b.id})
+        self.assertEqual(claim.project_id, self.p_a)
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                claim.with_user(self.cb).write({'company_id': self.co_b.id})
+        self.assertEqual(claim.company_id, self.co_a)
+
+    def test_company_defaults_to_own(self):
+        """營造方角色帳號的目前公司是監造公司：沒填公司時帶範圍公司，不是監造公司。"""
+        self._need('payment.claim')
+        self.assertNotEqual(self.cb.company_id, self.co_a, '前提：cb 的目前公司不是範圍公司')
+        claim = self.env['payment.claim'].with_user(self.cb).create(
+            {'project_id': self.p_a.id, 'claim_amount': 1})
+        self.assertEqual(claim.company_id, self.co_a)
+
+    def test_activity_scope_and_assignee(self):
+        self._need('mail.activity')
+        claim = self._claim(self.p_a, self.co_a)
+        Activity = self.env['mail.activity']
+        base = {'res_model_id': self.env['ir.model']._get_id('payment.claim'), 'res_id': claim.id}
+        mine = Activity.with_user(self.cb).create(dict(base, summary='段3 自己的', user_id=self.cb.id))
+        others = Activity.create(dict(base, summary='段3 別人的', user_id=self.sb.id))
+        self.assertEqual(Activity.with_user(self.cb).search([('id', 'in', (mine | others).ids)]), mine,
+                         '只看得到自己的待辦')
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                Activity.with_user(self.cb).create(dict(base, summary='段3 指派給別家', user_id=self.sb.id))
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                mine.with_user(self.cb).write({'user_id': self.sb.id})
+        self.assertEqual(mine.user_id, self.cb)
+
+    def test_todo_wizard_cannot_point_to_others(self):
+        """審查 2-B：精靈的摘要是 sudo 算的，指到別人的待辦就讀得到別人的摘要——建精靈時就擋。"""
+        self._need('qy.todo.done.wizard')
+        claim = self._claim(self.p_a, self.co_a)
+        others = self.env['mail.activity'].create({
+            'res_model_id': self.env['ir.model']._get_id('payment.claim'), 'res_id': claim.id,
+            'summary': '段3 別人的祕密', 'user_id': self.sb.id})
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                self.env['qy.todo.done.wizard'].with_user(self.cb).create({'activity_id': others.id})
+
+    def test_calendar_scope(self):
+        self._need('calendar.event')
+        Event = self.env['calendar.event']
+        start = '2026-12-11 01:00:00'
+        stop = '2026-12-11 02:00:00'
+        invited = Event.create({'name': '段3 邀請 cb', 'start': start, 'stop': stop,
+                                'partner_ids': [(6, 0, self.cb.partner_id.ids)]})
+        public = Event.create({'name': '段3 別人的公開行程', 'start': start, 'stop': stop, 'privacy': 'public',
+                               'partner_ids': [(6, 0, self.sb.partner_id.ids)]})
+        Mine = Event.with_user(self.cb)
+        self.assertEqual(Mine.search([('id', 'in', (invited | public).ids)]), invited, '只有自己的和被邀請的')
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                invited.with_user(self.cb).write({'name': '段3 被邀請的人改名'})
+        own = Mine.create({'name': '段3 cb 自己的', 'start': start, 'stop': stop,
+                           'partner_ids': [(6, 0, self.cb.partner_id.ids)]})
+        self.assertEqual(own.user_id, self.cb)
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                own.write({'partner_ids': [(4, self.sb.partner_id.id)]})
+
+    def test_doc_document_scope(self):
+        self._need('doc.document')
+        Doc = self.env['doc.document']
+        other = Doc.create({'name': '段3 B 的文件', 'company_id': self.co_b.id})
+        shared = Doc.create({'name': '段3 邀請 cb', 'company_id': self.co_b.id,
+                             'collaborator_ids': [(6, 0, self.cb.ids)]})
+        self.assertEqual(Doc.with_user(self.cb).search([('id', 'in', (other | shared).ids)]), shared,
+                         '別家公司的看不到；被邀請協作的看得到')
+        mine = Doc.with_user(self.cb).create({'name': '段3 cb 的文件'})
+        self.assertEqual(mine.company_id, self.co_a, '沒填公司：帶範圍公司')
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                Doc.with_user(self.cb).create({'name': '段3 塞進別家', 'company_id': self.co_b.id})
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                mine.write({'collaborator_ids': [(4, self.sb.id)]})
+        template = self.env['doc.template'].search([], limit=1)
+        if template:
+            with self.assertRaises(AccessError):
+                template.with_user(self.cb).write({'name': '段3 改共用範本'})
+
+
+@tagged('post_install', '-at_install', 'access_switch', 'partner_switch')
+class TestPartnerSpreadsheet(RoleMatrixCase, SwitchTools):
+    """段 3b：試算表（審查筆記 PARTNER_APP_spreadsheet.md）——別家公司的人只看得到自己的、自己公司的；
+    協作操作列（內容＝整份試算表）絕不能直接讀，編輯器路徑改成檢查權限後 sudo。"""
+
+    def setUp(self):
+        super().setUp()
+        Switch = self.env['construction.access.switch']
+        Switch.search([]).unlink()
+        Switch._seed_missing()
+        for model in ('spreadsheet.spreadsheet', 'spreadsheet.workspace.folder', 'spreadsheet.oca.revision'):
+            if model not in self.env.registry:
+                self.skipTest(f'這個庫沒有 {model}')
+        # 別家公司的帳號不能帶試算表的使用者群組（res_users_guard）：存取權來自開關表的 ACL 同步（optional_access），
+        # 選單見 ir_ui_menu _dash_switch_menu_ids；這裡照正式的帳號原樣測
+        Sheet = self.env['spreadsheet.spreadsheet']
+        self.sheet_a = Sheet.create({'name': '段3 A 的', 'company_id': self.co_a.id, 'owner_id': self.sb.id})
+        self.sheet_b = Sheet.create({'name': '段3 B 的', 'company_id': self.co_b.id, 'owner_id': self.sb.id})
+        self.sheet_blank = Sheet.create({'name': '段3 公司空白', 'owner_id': self.sb.id})
+        for sheet in (self.sheet_a, self.sheet_b):
+            self.env['spreadsheet.oca.revision'].create({
+                'model': sheet._name, 'res_id': sheet.id, 'type': 'REMOTE_REVISION', 'client_id': 'c',
+                'server_revision_id': 's', 'next_revision_id': 'n', 'commands': '{"secret": "%s"}' % sheet.name})
+
+    def test_read_scope(self):
+        Sheet = self.env['spreadsheet.spreadsheet'].with_user(self.cb)
+        mine = Sheet.create({'name': '段3 cb 自己建的'})
+        self.assertEqual(mine.company_id, self.co_a, '沒填公司：帶範圍公司')
+        ids = (self.sheet_a | self.sheet_b | self.sheet_blank | mine).ids
+        seen = Sheet.search([('id', 'in', ids)])
+        self.assertIn(self.sheet_a.id, seen.ids, '自己公司的看得到')
+        self.assertIn(mine.id, seen.ids)
+        self.assertNotIn(self.sheet_b.id, seen.ids, '別家公司的看不到')
+        self.assertNotIn(self.sheet_blank.id, seen.ids, '公司空白別人的看不到')
+
+    def test_revisions_not_readable_directly(self):
+        """操作列的內容＝整份試算表：別家的與自己公司的都不能直接讀（要走編輯器的 sudo 路徑）。"""
+        Revision = self.env['spreadsheet.oca.revision'].with_user(self.cb)
+        try:
+            rows = Revision.search_read([('res_id', 'in', (self.sheet_a | self.sheet_b).ids)], ['commands'])
+        except AccessError:
+            return      # 連 ACL 都沒有：也算擋住
+        self.assertEqual(rows, [], '規則把操作列全部擋掉（回空）')
+
+    def test_editor_path_reads_own_revisions_only(self):
+        data = self.sheet_a.with_user(self.cb).get_spreadsheet_data()
+        self.assertEqual(len(data['revisions']), 1, '自己公司的試算表：未合併的操作要帶出來')
+        with self.assertRaises(AccessError):
+            self.sheet_b.with_user(self.cb).get_spreadsheet_data()
+        message = {'type': 'CLIENT_JOINED'}
+        with self.assertRaises(AccessError):
+            self.sheet_b.with_user(self.cb).send_spreadsheet_message(message)
+
+    def test_save_own_and_reject_other(self):
+        Sheet = self.env['spreadsheet.spreadsheet'].with_user(self.cb)
+        mine = Sheet.create({'name': '段3 cb 的表'})
+        message = {'type': 'REMOTE_REVISION', 'clientId': 'c', 'serverRevisionId': 's', 'nextRevisionId': 'n2',
+                   'commands': []}
+        mine.send_spreadsheet_message(message)
+        count = self.env['spreadsheet.oca.revision'].search_count([('model', '=', mine._name), ('res_id', '=', mine.id)])
+        self.assertEqual(count, 1, '送出的操作列有存進去（sudo 建）')
+        raw = mine.get_spreadsheet_data()['spreadsheet_raw']
+        mine.write({'spreadsheet_raw': raw, 'name': '段3 cb 改名'})
+        self.assertEqual(mine.name, '段3 cb 改名')
+        count = self.env['spreadsheet.oca.revision'].search_count([('model', '=', mine._name), ('res_id', '=', mine.id)])
+        self.assertEqual(count, 0, '存檔後未合併的操作列要清掉（受限帳號自己讀不到，要 sudo 清）')
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                self.sheet_b.with_user(self.cb).send_spreadsheet_message(message)
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                self.sheet_b.with_user(self.cb).write({'name': '段3 偷改'})
+
+    def test_cannot_move_to_other_company_or_group_share(self):
+        Sheet = self.env['spreadsheet.spreadsheet'].with_user(self.cb)
+        mine = Sheet.create({'name': '段3 cb 的表'})
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                mine.write({'company_id': self.co_b.id})
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                mine.write({'company_id': False})
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                mine.write({'reader_group_ids': [(4, self.env.ref('base.group_user').id)]})
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                mine.write({'contributor_ids': [(4, self.env['res.users'].create(
+                    {'name': '段3 別家的人', 'login': 'ss_other_user', 'company_id': self.co_b.id,
+                     'company_ids': [(6, 0, self.co_b.ids)]}).id)]})
+        self.assertEqual(mine.company_id, self.co_a)
+
+    def test_folder_scope_and_refs(self):
+        Folder = self.env['spreadsheet.workspace.folder']
+        mine = Folder.create({'name': '段3 A 夾', 'company_id': self.co_a.id})
+        other = Folder.create({'name': '段3 B 夾', 'company_id': self.co_b.id})
+        shared = Folder.create({'name': '段3 共用夾', 'company_id': False})
+        seen = Folder.with_user(self.cb).search([('id', 'in', (mine | other | shared).ids)])
+        self.assertEqual(seen, mine, '只看得到自己公司的資料夾（公司空白的共用夾也不給）')
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                self.env['spreadsheet.spreadsheet'].with_user(self.cb).create(
+                    {'name': '段3 塞別家夾', 'folder_id': other.id})

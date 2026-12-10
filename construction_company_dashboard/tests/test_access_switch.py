@@ -328,8 +328,10 @@ class TestAccessSwitch(DashScopeCase, SwitchTools):
         for user in (self.engineer, self.console, self.env.ref('base.user_admin')):
             self.assertEqual(self._denied(user), frozenset(), f'{user.login} 不受表管')
         self.assertTrue(self.env['general.defect.improvement'].with_user(self.engineer).has_access('unlink'))
-        # 舊的營造廠主管：後台欄段 3 才接、手機不受表管（照舊規則）→ 表上的值對他不生效
-        self.assertEqual(self._denied(self.mgr_a), frozenset())
+        # 舊的營造廠主管：段 3 起後台照表（營造方的主管那一欄）、手機不受表管（照舊規則）→ 只會有後台的列被關
+        mgr_denied = self._denied(self.mgr_a)
+        self.assertTrue(mgr_denied, '段 3 起舊的營造廠主管後台照表')
+        self.assertTrue(all(key.startswith('b.') for key, _op in mgr_denied), '舊的營造廠主管手機不受表管')
         # 前台帳號（營造方主管）：段 2 起手機那幾列生效；沒有後台，不會有後台的列
         portal_denied = self._denied(self.portal_a)
         self.assertTrue(portal_denied, '全部關掉後前台帳號的手機功能應該被關')

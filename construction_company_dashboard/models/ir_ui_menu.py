@@ -10,7 +10,16 @@
   判斷排在營造廠主管之前（營造方角色帳號也帶營造廠主管群組）。
 選單 xmlid 先定成常數：沒裝的模組（成本分析是選裝）或還沒建的選單略過。
 """
-from odoo import api, models
+from odoo import api, models, tools
+
+from odoo.addons.construction_supervision_base.models import access_features as af
+from .rule_scope import DENY_DOMAIN
+
+SWITCH_MODEL = 'construction.access.switch'
+ROLE_READ_BOTH = 'both'     # access_features：原本的角色帳號白名單就讀得到的功能
+# 段 3b：儀表板（試算表那一列涵蓋的兩個儀表板模組）對別家公司的人維持擋（審查筆記 PARTNER_APP_spreadsheet.md），
+# 選單也不給
+PARTNER_MENU_EXCLUDED_ADDONS = frozenset({'spreadsheet_dashboard', 'spreadsheet_dashboard_oca'})
 
 ALLOWED_MENU_XMLIDS = (
     'construction_company_dashboard.menu_company_dashboard',
@@ -108,13 +117,61 @@ class IrUiMenu(models.Model):
         return ids
 
     @api.model
+    @tools.ormcache('uid')
+    def _dash_switch_menu_ids(self, uid):
+        """權限開關表段 3：表上替這個帳號開了「查」、但不在原本白名單設計裡（role_read 不是 both）的後台功能，它們的選單
+        ＋上層（frozenset）。選單屬於哪個功能：選單 xmlid 的模組在功能的 addons、動作的模型歸那個功能、或列在功能的 menus。
+        表一改就清快取（access_switch._switch_changed）；群組變動核心自己會清。"""
+        if SWITCH_MODEL not in self.env.registry:
+            return frozenset()
+        Switch = self.env[SWITCH_MODEL]
+        user = self.env['res.users'].sudo().browse(uid)
+        wanted = {feature.key: feature for feature in af.FEATURES
+                  if feature.surface == af.SURFACE_BACKEND and feature.role_read != ROLE_READ_BOTH
+                  and Switch._backend_allowed(user, feature.key, af.OP_READ)}
+        if not wanted:
+            return frozenset()
+        model_features = Switch._entry_features()
+        by_menu_xmlid = {xmlid: key for key, feature in wanted.items() for xmlid in feature.menus}
+        by_module = {addon: key for key, feature in wanted.items() for addon in feature.addons}
+        Menu = self.sudo().with_context(**{'ir.ui.menu.full_list': True, 'active_test': False})
+        modules = {data.res_id: (data.module, f'{data.module}.{data.name}') for data in self.env['ir.model.data'].sudo().search(
+            [('model', '=', 'ir.ui.menu')])}
+        ids = set()
+        for menu in Menu.search([]):
+            module, xmlid = modules.get(menu.id, (None, None))
+            action_model = getattr(menu.action, 'res_model', None) if menu.action else None
+            if not menu.active or module in PARTNER_MENU_EXCLUDED_ADDONS:
+                continue
+            if action_model and not self._dash_can_read(user, action_model):
+                continue    # 打開的模型這個人讀不到（沒有存取權或範圍規則拒）：打開也是被拒，選單不給
+            if menu.action and getattr(menu.action, 'groups_id', False) and not (menu.action.groups_id & user.groups_id):
+                continue    # 動作本身限群組：核心載入動作時會拒
+            if (xmlid in by_menu_xmlid or module in by_module
+                    or (action_model and model_features.get(action_model) in wanted)):
+                ids.update(int(i) for i in (menu.parent_path or '').split('/') if i)
+        return frozenset(ids)
+
+    def _dash_can_read(self, user, model_name):
+        """user 讀得到 model_name 的紀錄嗎：模型存取權有讀，而且範圍規則不是「全拒」。"""
+        if model_name not in self.env:
+            return False
+        if not self.env['ir.model.access'].with_user(user).check(model_name, 'read', raise_exception=False):
+            return False
+        domain = self.env['ir.rule'].with_user(user)._compute_domain(model_name, 'read')
+        return [tuple(leaf) for leaf in (domain or []) if not isinstance(leaf, str)] != list(DENY_DOMAIN)
+
+    @api.model
     def _visible_menu_ids(self, debug=False):
         visible = super()._visible_menu_ids(debug)
         user = self.env.user
         if not user or user._is_public():
             return visible
+        # 表上開了的功能的選單（_dash_switch_menu_ids）不再和核心的群組過濾取交集：別家公司的帳號不能帶其他群組
+        # （res_users_guard），而試算表等 App 的頂層選單綁了 App 自己的使用者群組。改由 _dash_switch_menu_ids 自己判斷
+        # （選單有效、動作沒限群組、打開的模型讀得到）；紀錄的讀寫照常由存取權與範圍規則把關。
         if user._is_role_account():
-            return visible & self._dash_allowed_menu_ids(ROLE_MENU_XMLIDS)
+            return (visible & self._dash_allowed_menu_ids(ROLE_MENU_XMLIDS)) | self._dash_switch_menu_ids(user.id)
         if user._dash_is_contractor_manager():
-            return visible & self._dash_allowed_menu_ids()
+            return (visible & self._dash_allowed_menu_ids()) | self._dash_switch_menu_ids(user.id)
         return visible

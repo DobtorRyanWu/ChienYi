@@ -28,6 +28,7 @@ from odoo.addons.construction_company_dashboard.models.method_gate import gate_v
 
 from .test_role_accounts import MODULE, RoleMatrixCase
 from .test_scope_rules import DENIED
+from .switch_helpers import close_partner_defaults
 
 # 六個下載入口用的精靈與預覽頁（測試獨立寫一份；與 rule_scope.ROLE_DOWNLOAD_TRANSIENT 逐項對帳）
 EXPECT_DOWNLOAD_WIZARDS = {
@@ -156,6 +157,7 @@ class TestRoleDownloads(RoleMatrixCase):
 
     def test_every_other_wizard_stays_closed(self):
         """registry 裡其他所有暫存模型（含四支只會寫入的精靈）：四種角色帳號的建、寫、刪規則都是「一律拒絕」。"""
+        close_partner_defaults(self.env)    # 表上替老闆主管開的功能會放行它的精靈（段 3 PARTNER_TRANSIENT），另見 test_partner_switch
         allowed = EXPECT_DOWNLOAD_WIZARDS | SELF_SERVICE_WIZARDS
         others = [name for name in sorted(self.env.registry)
                   if self.env[name]._transient and not self.env[name]._abstract and name not in allowed]

@@ -24,8 +24,10 @@ import logging
 import os
 
 import odoo
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, MissingError
 from odoo.modules.module import get_module_path
+
+from odoo.addons.construction_supervision_base.models.access_features import FEATURE_BY_KEY
 
 _logger = logging.getLogger(__name__)
 
@@ -220,8 +222,142 @@ ROLE_LINKED_DOC_METHODS = frozenset((model, 'action_open_linked_doc') for model 
     'construction.meeting.record', 'supervision.review.application'))
 
 
-def gate_verdict(env, model_name, method):
-    """env.user 呼叫 model_name.method 會不會被閘門拒：拒回自訂實作的模組清單，放行回空清單。"""
+# gate_verdict 的 args 預設值：畫面上判斷按鈕要不要顯示，不知道是哪幾筆
+FOR_BUTTON = object()
+SWITCH_MODEL = 'construction.access.switch'
+OP_APPROVE = 'approve'
+
+OP_READ, OP_CREATE, OP_WRITE = 'read', 'create', 'write'
+# 段 3b：表上某一格有開就放行的自訂方法（不是審核；審核類列在 access_features 各功能的 approve，看「審」那一格）。
+# (模型, 方法) → (功能, 要哪一格)。逐一讀過原始碼才列：只用呼叫者本人的權限讀寫（沒有 sudo、沒有 SQL），
+# 方法裡的讀寫照常經過核心的存取權、開關表、範圍規則；入口另外先確認要動的那幾筆在範圍內（approve_targets_in_scope）。
+SWITCH_METHODS = {
+    # 請款與工程驗收單（construction_payment payment_claim.py、work_acceptance.py）
+    ('payment.claim', 'action_submit'): ('b.claim', OP_WRITE),            # 驗證後 self.write 狀態
+    ('payment.claim', 'action_print_claim'): ('b.claim', OP_READ),        # 只回一個關視窗的動作
+    ('work.acceptance', 'action_start_inspection'): ('b.claim', OP_WRITE),  # 檢查有明細後 self.write 狀態
+    ('work.acceptance', 'action_create_estimate'): ('b.claim', OP_READ),  # 只回開估驗表單的動作（建估驗照「估驗計價」）
+    # 心智圖（3rd-party qy_mindmap；審查筆記 PARTNER_APP_mindmap.md）。同步到工程建任務時，任務的建立照「工程主檔
+    # 與工項」那一列與範圍規則（核心 _create 建完會再查一次規則），指到別家工程建不出來。
+    ('qy.mindmap.sheet', 'action_open_editor'): ('b.mindmap', OP_READ),
+    ('qy.mindmap.sheet', 'qy_mindmap_load'): ('b.mindmap', OP_READ),
+    ('qy.mindmap.sheet', 'qy_mindmap_save'): ('b.mindmap', OP_WRITE),
+    ('qy.mindmap.sheet', 'qy_mindmap_sync_from_project'): ('b.mindmap', OP_WRITE),
+    ('qy.mindmap.sheet', 'qy_mindmap_sync_to_project'): ('b.mindmap', OP_WRITE),
+    ('qy.mindmap.workbook', 'action_open_editor'): ('b.mindmap', OP_READ),
+    ('qy.mindmap.workbook', 'action_add_sheet'): ('b.mindmap', OP_CREATE),
+    ('project.project', 'action_qy_mindmap_open'): ('b.mindmap', OP_READ),       # 沒有活頁簿時會建一本（照「增」）
+    ('project.project', 'qy_mindmap_open_for_project'): ('b.mindmap', OP_READ),  # @api.model，args[0]＝工程 id
+    # 待辦與行事曆（qy_todo、qy_todo_office；審查筆記 PARTNER_APP_todo.md）。看板與日曆資料都以 user_id＝本人搜尋；
+    # 精靈指到哪一筆待辦、指派給誰由 partner_guard 檢查。只被其他 Python 呼叫的（qy_todo_calendar_items、qy_todo_cancel、
+    # qy_todo_postpone、qy_todo_week_meetings）不列＝照擋。
+    ('mail.activity', 'qy_todo_calendar_data'): ('b.todo', OP_READ),
+    ('mail.activity', 'qy_todo_overdue_action'): ('b.todo', OP_READ),
+    ('mail.activity', 'qy_todo_week_info'): ('b.todo', OP_READ),
+    ('mail.activity', 'qy_todo_month_info'): ('b.todo', OP_READ),
+    ('mail.activity', 'qy_todo_carry_over'): ('b.todo', OP_WRITE),
+    ('mail.activity', 'qy_todo_month_carry_over'): ('b.todo', OP_WRITE),
+    ('mail.activity', 'action_qy_done_wizard'): ('b.todo', OP_READ),
+    ('mail.activity', 'action_qy_postpone_wizard'): ('b.todo', OP_READ),
+    ('mail.activity', 'action_qy_cancel_wizard'): ('b.todo', OP_READ),
+    ('qy.weekly.report', 'action_open_for_week'): ('b.todo', OP_READ),
+    ('qy.weekly.report', 'action_generate'): ('b.todo', OP_WRITE),
+    ('qy.weekly.report', 'action_confirm'): ('b.todo', OP_WRITE),
+    ('qy.weekly.report', 'action_reset_draft'): ('b.todo', OP_WRITE),
+    ('qy.todo.log', 'action_open_document'): ('b.todo', OP_READ),
+    ('qy.todo.create.wizard', 'action_create'): ('b.todo', OP_CREATE),
+    ('qy.todo.done.wizard', 'action_done'): ('b.todo', OP_WRITE),
+    ('qy.todo.postpone.wizard', 'action_postpone'): ('b.todo', OP_WRITE),
+    ('qy.todo.cancel.wizard', 'action_cancel'): ('b.todo', OP_WRITE),
+    # 文件編輯器（dobtor_doc_editor doc_document.py；審查筆記 PARTNER_APP_doc_editor.md）。編輯器本身全走
+    # /dobtor_doc/* 路由（每條都先對呼叫者 check_access_rule），這裡只有表單上的四顆按鈕。
+    ('doc.document', 'action_open_editor'): ('b.doc_editor', OP_READ),
+    ('doc.document', 'action_quick_preview'): ('b.doc_editor', OP_READ),
+    ('doc.document', 'action_reapply_template'): ('b.doc_editor', OP_WRITE),
+    ('doc.document', 'action_save_version'): ('b.doc_editor', OP_WRITE),
+    # 試算表（spreadsheet_oca、spreadsheet_workspace；審查筆記 PARTNER_APP_spreadsheet.md §2、§4）。協作操作列的讀寫在
+    # spreadsheet_workspace 內「先對試算表本身檢查權限、再 sudo」。維持擋的：匯入 xlsx（create_document_from_attachment）、
+    # 「加入試算表」精靈、加入儀表板、公開分享、儀表板。
+    ('spreadsheet.spreadsheet', 'get_spreadsheet_data'): ('b.spreadsheet', OP_READ),
+    ('spreadsheet.spreadsheet', 'open_spreadsheet'): ('b.spreadsheet', OP_READ),
+    ('spreadsheet.spreadsheet', 'action_edit_metadata'): ('b.spreadsheet', OP_READ),
+    ('spreadsheet.spreadsheet', 'action_view_versions'): ('b.spreadsheet', OP_READ),
+    ('spreadsheet.spreadsheet', 'action_export_xlsx'): ('b.spreadsheet', OP_READ),
+    ('spreadsheet.spreadsheet', 'action_open_save_version'): ('b.spreadsheet', OP_WRITE),
+    ('spreadsheet.spreadsheet', 'action_save_version'): ('b.spreadsheet', OP_WRITE),
+    ('spreadsheet.spreadsheet', 'action_create_blank'): ('b.spreadsheet', OP_CREATE),
+    ('spreadsheet.spreadsheet', 'action_promote_to_template'): ('b.spreadsheet', OP_CREATE),
+    # 編輯器的協作訊息：送操作列（要寫入權）或游標（讀取權），方法本身再各自檢查；表上要有「改」才放（唯讀者開檔只會用到讀的那幾種，
+    # 但編輯器一律先送一則 CLIENT_JOINED，所以用 read 放行，寫入由方法內的 check_access('write') 把關）
+    ('spreadsheet.spreadsheet', 'send_spreadsheet_message'): ('b.spreadsheet', OP_READ),
+    ('spreadsheet.workspace.template', 'get_spreadsheet_data'): ('b.spreadsheet', OP_READ),
+    ('spreadsheet.workspace.template', 'open_spreadsheet'): ('b.spreadsheet', OP_READ),
+    ('spreadsheet.workspace.template', 'action_preview'): ('b.spreadsheet', OP_READ),
+    ('spreadsheet.workspace.template', 'action_create_spreadsheet'): ('b.spreadsheet', OP_CREATE),
+    ('spreadsheet.workspace.template', 'send_spreadsheet_message'): ('b.spreadsheet', OP_READ),
+    ('spreadsheet.workspace.folder', 'action_view_spreadsheets'): ('b.spreadsheet', OP_READ),
+    ('spreadsheet.workspace.version', 'action_compare_with_latest'): ('b.spreadsheet', OP_READ),
+    ('spreadsheet.workspace.version', 'get_compare_payload'): ('b.spreadsheet', OP_READ),
+    ('spreadsheet.workspace.version.save', 'action_confirm'): ('b.spreadsheet', OP_WRITE),
+    ('ir.model', 'has_parent_relation'): ('b.spreadsheet', OP_READ),   # @api.model，全域篩選設定畫面
+}
+# 上面那些裡的 @api.model 方法：參數不是單據 id，只以本人（user_id＝自己）讀寫——不做「要動的單據在範圍內」的檢查
+SWITCH_MODEL_LEVEL_METHODS = frozenset({
+    ('mail.activity', 'qy_todo_calendar_data'), ('mail.activity', 'qy_todo_overdue_action'),
+    ('mail.activity', 'qy_todo_week_info'), ('mail.activity', 'qy_todo_month_info'),
+    ('mail.activity', 'qy_todo_carry_over'), ('mail.activity', 'qy_todo_month_carry_over'),
+    ('qy.weekly.report', 'action_open_for_week'),
+    ('spreadsheet.spreadsheet', 'action_create_blank'), ('ir.model', 'has_parent_relation'),
+})
+
+
+def switch_method_op(env, model_name, method):
+    """權限開關表段 3：這個方法要表上哪一列哪一格：(功能, 動作)；不是開關表管的方法回 None。"""
+    if SWITCH_MODEL not in env.registry:
+        return None
+    feature_key = env[SWITCH_MODEL]._model_features().get(model_name)
+    feature = FEATURE_BY_KEY.get(feature_key)
+    if feature is not None and method in feature.approve.get(model_name, ()):
+        return feature_key, OP_APPROVE
+    return SWITCH_METHODS.get((model_name, method))
+
+
+def switch_approve_method(env, model_name, method):
+    """權限開關表段 3：表上那一格（審核方法看「審」、SWITCH_METHODS 看登記的那一格）有開的方法。
+
+    只看別家公司的人（內部受限帳號：後台角色帳號、舊的營造廠主管，範圍合格）；前台帳號、控台讀取、不受表管的一律否。
+    """
+    user = env.user
+    if user.share or SWITCH_MODEL not in env.registry or not user._dash_scope_ok():
+        return False
+    hit = switch_method_op(env, model_name, method)
+    return hit is not None and env[SWITCH_MODEL]._backend_allowed(user, *hit)
+
+
+def approve_targets_in_scope(env, model_name, args):
+    """審核方法要動的那幾筆都在這個帳號讀得到的範圍內（args[0] 是 id 或 id 清單）；認不出來、讀不到一律否。"""
+    ids = args[0] if args else None
+    if isinstance(ids, int) and not isinstance(ids, bool):
+        ids = [ids]
+    if not isinstance(ids, (list, tuple)) or not ids \
+            or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+        return False
+    try:
+        records = env[model_name].browse(ids)
+        if len(records.exists()) != len(set(ids)):
+            return False
+        records.check_access('read')
+    except (AccessError, MissingError, ValueError):
+        return False
+    return True
+
+
+def gate_verdict(env, model_name, method, args=FOR_BUTTON):
+    """env.user 呼叫 model_name.method 會不會被閘門拒：拒回自訂實作的模組清單，放行回空清單。
+
+    args：實際呼叫的參數（入口傳進來）；畫面判斷按鈕時不傳（FOR_BUTTON）。只有表上「審」開了的審核方法會用到它——
+    要動的那幾筆都在範圍內才放行（畫面判斷時只看表）。
+    """
     if env.su or not isinstance(model_name, str) or not isinstance(method, str):
         return []
     if not env.user or not env.user._dash_is_restricted():
@@ -238,12 +374,17 @@ def gate_verdict(env, model_name, method):
     model_class = env.registry.get(model_name)
     if model_class is None:
         return []                       # 模型不存在：交給核心報錯
-    return custom_implementations(model_class, method)
+    modules = custom_implementations(model_class, method)
+    if modules and switch_approve_method(env, model_name, method) \
+            and (args is FOR_BUTTON or (model_name, method) in SWITCH_MODEL_LEVEL_METHODS
+                 or approve_targets_in_scope(env, model_name, args)):
+        return []                       # 權限開關表段 3：「審」有開、要審的都在範圍內
+    return modules
 
 
-def check_method_call(env, model_name, method, via):
-    """閘門：受限帳號呼叫自訂實作的方法 → 記 WARNING 並丟 AccessError；其他情況不做事。"""
-    modules = gate_verdict(env, model_name, method)
+def check_method_call(env, model_name, method, via, args=()):
+    """閘門：受限帳號呼叫自訂實作的方法 → 記 WARNING 並丟 AccessError；其他情況不做事。args＝實際呼叫的參數。"""
+    modules = gate_verdict(env, model_name, method, args)
     if not modules:
         return
     user = env.user

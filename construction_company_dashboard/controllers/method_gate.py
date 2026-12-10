@@ -70,13 +70,13 @@ def gate_object_rpc(rpc_method, params, via):
         if not env['res.users'].sudo().browse(uid).exists():
             return                      # 核心會拒（帳號不存在）
         call_args, call_kwargs = object_call_args(rpc_method, params)
-        if not gate_verdict(env, model, method) and not entry_denied(env, model, method, call_args, call_kwargs):
+        if not gate_verdict(env, model, method, call_args) and not entry_denied(env, model, method, call_args, call_kwargs):
             mark_entry(env, model, method)      # 放行：記下這次請求從哪個功能進來
             return
     security.check(db, uid, passwd)     # 帳密錯 → AccessDenied（與核心相同的回應）
     with registry.cursor(readonly=True) as cr:
         env = api.Environment(cr, uid, {})
-        check_method_call(env, model, method, via)
+        check_method_call(env, model, method, via, call_args)
         enter_rpc(env, model, method, call_args, call_kwargs)
 
 
@@ -84,13 +84,13 @@ class DashDataSet(DataSet):
 
     @http.route()
     def call_kw(self, model, method, args, kwargs, path=None):
-        check_method_call(request.env, model, method, '/web/dataset/call_kw')
+        check_method_call(request.env, model, method, '/web/dataset/call_kw', args)
         enter_rpc(request.env, model, method, args, kwargs)
         return super().call_kw(model, method, args, kwargs, path=path)
 
     @http.route()
     def call_button(self, model, method, args, kwargs, path=None):
-        check_method_call(request.env, model, method, '/web/dataset/call_button')
+        check_method_call(request.env, model, method, '/web/dataset/call_button', args)
         enter_rpc(request.env, model, method, args, kwargs)
         return super().call_button(model, method, args, kwargs, path=path)
 

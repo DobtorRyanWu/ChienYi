@@ -46,6 +46,9 @@ WIRED = frozenset({
     (SURFACE_BACKEND, TIER_OPERATOR), (SURFACE_BACKEND, TIER_STAFF),                       # 段 1
     (SURFACE_PHONE, TIER_OPERATOR), (SURFACE_PHONE, TIER_STAFF), (SURFACE_PHONE, TIER_BOSS),  # 段 2：手機六欄
     (SURFACE_PHONE, TIER_MANAGER), (SURFACE_PHONE, TIER_FIELD), (SURFACE_PHONE, TIER_OBSERVER),
+    # 段 3：後台的老闆、主管（共用站上別家公司的人＝後台角色帳號、舊的營造廠主管）。表只能再收窄；要放寬還得
+    # 範圍規則與存取權跟著開（construction_company_dashboard rule_scope._dash_switch_write_domain、optional_access）
+    (SURFACE_BACKEND, TIER_BOSS), (SURFACE_BACKEND, TIER_MANAGER),
 })
 
 # 別家公司的人（後台的老闆、主管）對這個功能能開到哪裡
@@ -144,11 +147,15 @@ FEATURES = (
        approve={'payment.estimate': ('action_approve_with_check', 'action_approve')}),
     _f('b.claim', _B, '計價請款', '請款與工程驗收單', CRUD_APPROVE,
        models=('payment.claim', 'work.acceptance', 'work.acceptance.line'),
-       approve={'payment.claim': ('action_approve', 'action_reject'), 'work.acceptance': ('action_reject',)}),
+       # 段 3（2026-12-10）：標記已付款、作廢、退回草稿會改掉已核准的結果，算「審」；驗收通過、要求改善也是
+       approve={'payment.claim': ('action_approve', 'action_reject', 'action_mark_paid', 'action_cancel',
+                                  'action_reset_to_draft'),
+                'work.acceptance': ('action_accept', 'action_request_fix', 'action_reject', 'action_reset_to_draft')}),
     _f('b.template', _B, '系統設定', '文件樣板', role_read='both', addons=('construction_template',),
        partner=PARTNER_REFERENCE),
     _f('b.audit', _B, '系統設定', '稽核紀錄', READ_ONLY, addons=('construction_audit',), partner=PARTNER_LOCKED),
-    _f('b.todo', _B, '其他', '待辦與行事曆', addons=('qy_todo', 'qy_todo_office', 'calendar')),
+    # 待辦就是核心 mail.activity（qy_todo 擴充它）；不歸進來的話它不屬於任何功能，表管不到、別家公司的人也開不了（段 3b）
+    _f('b.todo', _B, '其他', '待辦與行事曆', addons=('qy_todo', 'qy_todo_office', 'calendar'), models=('mail.activity',)),
     _f('b.spreadsheet', _B, '其他', '試算表',
        addons=('spreadsheet_oca', 'spreadsheet_workspace', 'spreadsheet_dashboard', 'spreadsheet_dashboard_oca')),
     _f('b.doc_editor', _B, '其他', '文件編輯器', addons=('dobtor_doc_editor', 'dobtor_doc_editor_chienyi')),

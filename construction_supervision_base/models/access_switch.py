@@ -140,18 +140,25 @@ class ConstructionAccessSwitch(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         rows = super().create(vals_list)
-        self.env.registry.clear_cache()
+        self._switch_changed()
         return rows
 
     def write(self, vals):
         result = super().write(vals)
-        self.env.registry.clear_cache()
+        self._switch_changed()
         return result
 
     def unlink(self):
         result = super().unlink()
-        self.env.registry.clear_cache()
+        self._switch_changed()
         return result
+
+    @api.model
+    def _switch_changed(self):
+        """表或個人例外改了：清快取（查表結果、範圍規則都快取著），再讓存取權跟上（段 3：別家公司的人在表上開了
+        增改刪，群組的存取權要跟著有；construction_company_dashboard 覆寫 _access_switch_sync，這裡沒裝它就什麼都不做）。"""
+        self.env.registry.clear_cache()
+        self.env['ir.model.access'].sudo()._access_switch_sync()
 
     # ── 起始值 ──────────────────────────────────────────────────────
     @api.model
@@ -243,11 +250,13 @@ class ConstructionAccessSwitch(models.Model):
         side, tier = column
         denied = set()
         phone_governed = user._phone_column() is not None    # 手機不受表管的帳號：手機那幾列對他不算（照舊規則）
+        backend_governed = not user.share                     # 前台帳號沒有後台：後台那幾列對他不算（段 3 起老闆主管欄接上）
 
         def governs(feature, op):
             return (feature is not None and (feature.surface, tier) in af.WIRED and op in feature.ops
                     and not (feature.read_locked and op == af.OP_READ)
-                    and (feature.surface != af.SURFACE_PHONE or phone_governed))
+                    and (feature.surface != af.SURFACE_PHONE or phone_governed)
+                    and (feature.surface != af.SURFACE_BACKEND or backend_governed))
 
         rows = self.sudo().search([('side', '=', column_side(side, tier)), ('tier', '=', tier)])
         for row in rows:
@@ -565,6 +574,23 @@ class ConstructionAccessSwitch(models.Model):
         return True
 
     @api.model
+    def _backend_allowed(self, user, feature_key, op):
+        """後台：表上 user 對 feature_key 的 op 是開的——受表管、那一欄已接上、那一格開（含個人例外）、不超過固定規則。
+
+        給「額外放行」用（段 3：範圍規則開寫入、方法閘門放審核方法、選單多開）：不受表管、那一欄還沒接上、
+        功能或動作不存在都回 False——寧可不放。不能拿它當「被擋」的判斷（那個看 _denied_ops）。
+        """
+        feature = af.FEATURE_BY_KEY.get(feature_key)
+        if feature is None or feature.surface != af.SURFACE_BACKEND or op not in feature.ops or user.share:
+            return False
+        column = user._access_column()
+        if column is None or (af.SURFACE_BACKEND, column[1]) not in af.WIRED:
+            return False
+        if op not in af.tier_cap(feature, column[1]):
+            return False
+        return (feature_key, op) not in self._denied_ops(user.id)
+
+    @api.model
     def _user_denied(self, feature_key, op, user=None):
         """user（預設目前登入者）對某功能的某動作是否被關掉。"""
         uid = user.id if user else self.env.uid
@@ -607,15 +633,25 @@ class ConstructionAccessOverride(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         rows = super().create(vals_list)
-        self.env.registry.clear_cache()
+        self.env['construction.access.switch']._switch_changed()
         return rows
 
     def write(self, vals):
         result = super().write(vals)
-        self.env.registry.clear_cache()
+        self.env['construction.access.switch']._switch_changed()
         return result
 
     def unlink(self):
         result = super().unlink()
-        self.env.registry.clear_cache()
+        self.env['construction.access.switch']._switch_changed()
         return result
+
+
+class IrModelAccess(models.Model):
+    _inherit = 'ir.model.access'
+
+    @api.model
+    def _access_switch_sync(self):
+        """開關表改了之後讓存取權跟上。本模組沒有要補的（代操作員、公司員工的群組本來就全開）；
+        construction_company_dashboard 覆寫：替別家公司的人（後台角色帳號、舊的營造廠主管）的群組補上表上開了的那幾種。"""
+        return self.browse()

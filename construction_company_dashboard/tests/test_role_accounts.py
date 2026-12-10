@@ -32,6 +32,7 @@ from odoo.addons.construction_company_dashboard.models.method_gate import GATE_N
 from odoo.addons.construction_company_dashboard.models.restricted_mail import DENY_AUTHOR_NOTE, DENY_POST_NOTE
 from odoo.addons.construction_company_dashboard.models.rule_scope import DENY_NOTE_ROLE
 
+from .switch_helpers import close_partner_defaults
 from . import test_scope_rules as scope_tests
 from .test_scope_rules import (
     CONSOLE_GROUP, DENIED, EXPECT_CONTRACTOR_LEVEL, EXPECT_FRAMEWORK, EXPECT_LINES, EXPECT_PROJECT_LEVEL,
@@ -632,6 +633,7 @@ class TestRoleAccounts(RoleMatrixCase):
 
     # ── 2. 「其他」類 0 筆 ─────────────────────────────────────────────
     def test_other_models_all_zero(self):
+        close_partner_defaults(self.env)    # 表上替老闆主管開的（段 3）另見 test_partner_switch
         for user in self.roles:
             # S2 fix2-W：監造方角色帳號讀得到意見回饋的類別、發生功能（設定資料）與自己的客服單——不算「其他」。
             # 2026-12-10 使用者「意見回饋大家都要可以增加」：營造方的角色帳號也一樣（rule_scope 營造方那一支）
@@ -642,6 +644,7 @@ class TestRoleAccounts(RoleMatrixCase):
 
     # ── 3. 寫入全拒 ───────────────────────────────────────────────────
     def test_write_create_unlink_denied(self):
+        close_partner_defaults(self.env)    # 表上替老闆主管開的（段 3）寫入範圍另見 test_partner_switch
         for user in self.roles:
             self._assert_write_denied(user, DENY_NOTE_ROLE)
 
@@ -807,6 +810,7 @@ class TestRoleAccounts(RoleMatrixCase):
         must_not_see = [menu.id for menu in (self.env.ref(x, raise_if_not_found=False) for x in EXPECT_WRITE_ONLY_MENUS)
                         if menu]
         self.assertTrue(must_not_see, '前提：至少有一個只會寫入的入口選單存在')
+        close_partner_defaults(self.env)    # 驗白名單這一層；表上開的另見 test_partner_switch
         for user in self.roles:
             env = self.env(user=user)
             self.assertFalse(env.su)
@@ -970,6 +974,7 @@ class TestRoleAccounts(RoleMatrixCase):
     def test_role_acl_models_all_categorized(self):
         """角色群組可讀的每個模型都在 rule_scope 的某個分類或框架照舊裡（否則畫面會報無權限）；反過來，
         角色帳號的新分類都有讀取 ACL；角色群組沒有任何寫建刪 ACL。（刻意拿實作的分類常數與 ACL 資料對帳）"""
+        close_partner_defaults(self.env)    # 表上開了才補的 ACL（optional_access 的 access_switch_*）另見 test_partner_switch
         groups = self.env.ref(ROLE_MANAGER) | self.env.ref(ROLE_BOSS) | self.env.ref(ROLE_SUPERVISION)
         acls = self.env['ir.model.access'].sudo().search([('group_id', 'in', groups.ids)])
         readable = set(acls.filtered('perm_read').model_id.mapped('model'))
