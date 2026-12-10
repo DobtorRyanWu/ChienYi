@@ -190,9 +190,14 @@ export class MapRenderer extends Component {
             marker = L.marker(latlng, markerOptions);
             const popup = L.popup().setContent(this.preparePopUpData(record));
 
-            marker.bindPopup(popup).on("popupopen", () => {
-                const selector = document.querySelector(".o_map_selector");
-                if (selector) {
+            marker.bindPopup(popup).on("popupopen", (event) => {
+                // 只在「這一次打開的這個小框」裡找內容來掛點擊事件。
+                // 原本用 document.querySelector 找「整頁第一個」：開著甲的小框直接點乙的標記時，
+                // 甲的小框還在收起來的動畫裡、還在頁面上，事件就掛到甲那個快消失的元素上，
+                // 乙的小框點下去沒反應（2026-12-09 實測）。同一個元素只掛一次，點一下只開一次表單。
+                const selector = event.popup.getElement()?.querySelector(".o_map_selector");
+                if (selector && !selector.dataset.clickBound) {
+                    selector.dataset.clickBound = "1";
                     selector.addEventListener("click", (ev) => {
                         ev.preventDefault();
                         this.onClickLeafletPopup(record);
