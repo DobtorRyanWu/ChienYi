@@ -57,10 +57,15 @@ class GeneralSelfInspectionExtend(models.Model):
         defect_items = self.checklist_ids.filtered(
             lambda x: x.check_result == 'defect' and not x.defect_improvement_id)
 
-        # 紙本檢查表（手寫、掃描上傳）選「不合格」時沒有逐項勾選可以帶：照樣開精靈選監造／營造，
-        # 精靈會改成依這張紙本檢查建一張缺失單（create_defect_wizard.py）。
-        if not defect_items and self.paper_result != PAPER_FAIL:
-            raise UserError('所有缺失項目皆已建立缺失改善單')
+        if not defect_items:
+            if self.paper_result != PAPER_FAIL:
+                raise UserError('所有缺失項目皆已建立缺失改善單')
+            # 紙本檢查表（手寫、掃描上傳）選「不合格」時沒有逐項勾選可以帶：照樣開精靈選監造／營造，
+            # 精靈會改成依這張紙本檢查建一張缺失單（create_defect_wizard.py）。
+            # 已經有缺失單就打開既有的，不再新建（審查 12-10：每按一次多一張）。
+            if self.defect_improvement_ids:
+                return self.env['create.defect.improvement.wizard']._open_improvements(
+                    self.defect_improvement_ids)
 
         # 用 context 開啟（讓 wizard 的 default_get 自動帶入未建立的缺失項目）
         return {

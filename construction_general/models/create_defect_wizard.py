@@ -58,7 +58,9 @@ class CreateDefectImprovementWizard(models.TransientModel):
 
         if not defect_items and not self.item_ids and inspection.paper_result == PAPER_FAIL:
             # 紙本檢查表不合格（2026-12-10 淞源：手寫、掃描上傳，沒有逐項勾選）→ 依這張檢查建一張，
-            # 打開給使用者補缺失內容
+            # 打開給使用者補缺失內容；這張檢查已經有缺失單就打開既有的（精靈開兩次也不會多一張）
+            if inspection.defect_improvement_ids:
+                return self._open_improvements(inspection.defect_improvement_ids)
             return self._open_improvements(self._create_from_paper(inspection))
 
         if not defect_items:

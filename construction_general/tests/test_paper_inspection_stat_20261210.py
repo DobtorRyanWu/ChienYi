@@ -111,6 +111,31 @@ class TestPaperInspectionStat(TransactionCase):
         defect = self._paper_defect(insp)
         self.assertEqual(defect.self_inspection_item_id, item)
 
+    def test_paper_fail_second_click_opens_existing(self):
+        """審查 12-10 重現（修前會失敗）：紙本不合格每按一次「建立缺失改善」就多一張"""
+        insp = self._insp(self.t_rebar, date(2026, 12, 3), paper='fail')
+        first = self._paper_defect(insp)
+        again = insp.action_create_defect_improvement()
+        self.assertEqual((again['res_model'], again.get('res_id')), ('general.defect.improvement', first.id))
+        self.assertEqual(len(insp.defect_improvement_ids), 1)
+
+    def test_paper_fail_wizard_opened_twice_creates_one(self):
+        insp = self._insp(self.t_rebar, date(2026, 12, 3), paper='fail')
+        action = insp.action_create_defect_improvement()
+        Wizard = self.env[action['res_model']].with_context(**action['context'])
+        w1, w2 = Wizard.create({'record_type': 'contractor'}), Wizard.create({'record_type': 'contractor'})
+        w1.action_confirm()
+        w2.action_confirm()
+        self.assertEqual(len(insp.defect_improvement_ids), 1)
+
+    def test_paper_fail_after_item_defects_converted_adds_none(self):
+        insp = self._insp(self.t_rebar, date(2026, 12, 3), paper='fail')
+        self._item(insp, 'defect')
+        from_item = self._paper_defect(insp)
+        again = insp.action_create_defect_improvement()
+        self.assertEqual(again.get('res_id'), from_item.id)
+        self.assertEqual(len(insp.defect_improvement_ids), 1)
+
     def test_passed_paper_has_nothing_to_create(self):
         insp = self._insp(self.t_rebar, date(2026, 12, 3), paper='pass')
         with self.assertRaises(UserError):
@@ -142,7 +167,9 @@ class TestPaperInspectionStat(TransactionCase):
     def test_stat_improvement_pending_when_any_defect_open(self):
         insp = self._insp(self.t_form, date(2026, 7, 4), paper='fail')
         self._paper_defect(insp, improvement_date=date(2026, 7, 6))
-        self._paper_defect(insp)                                     # 第二張還沒改善
+        self.env['general.defect.improvement'].create({              # 第二張（從缺失改善清單手動加）還沒改善
+            'project_id': self.project.id, 'self_inspection_id': insp.id, 'source_type': 'self_inspection',
+            'found_date': date(2026, 7, 4), 'defect_description': '第二處不合格'})
         by_code, _lines = self._lines(self._wizard())
         self.assertIn('改善完成日期：改善中', by_code['E-02'].note)
 
