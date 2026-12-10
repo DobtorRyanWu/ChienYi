@@ -530,8 +530,9 @@ class ResUsers(models.Model):
           範圍公司留著當「自家公司是營造廠」的耐久標記（主要公司使用者自己改得到）：營造方判定已在開頭放行，
           留著不會讓它變營造方；日後群組被拿掉，帳號會因為它回到營造方＝唯讀（fail-closed）。
         * 自家公司是監造公司：主要公司、允許公司不動，範圍公司清空。
-        * 組織旗標照自家公司的類型（只影響缺失單類型，_construction_org_side）：營造廠員工建的是營造缺失單，
-          監造公司員工建的是監造缺失單——和轉換前的手機帳號同一個規則。
+        * 組織旗標兩個都清掉（2026-12-10 使用者定：兩種缺失單都要能建）：旗標只影響缺失單類型
+          （_construction_org_side；勾了單一方別就強制成那一種）。清掉＝和代操作員一樣，後台從哪個選單進去就建哪一種；
+          手機單筆新增沒有選種類的地方，照模型的預設建成監造缺失單。
         * 轉換前的設定存進 dash_role_origin（帳號上還沒有紀錄時才存，保住最早的原值），供日後照紀錄還原。
         拒絕：自己、系統內建帳號（BUILTIN_ACCOUNT_XMLIDS：超級使用者、訪客、兩個範本帳號）、帶系統設定的帳號
         （工程管理者要先降級）、控台讀取帳號（機器用）。
@@ -555,8 +556,8 @@ class ResUsers(models.Model):
             contractor = self._dash_company_is_contractor(own)
             vals = {
                 'groups_id': [(6, 0, groups.ids)],
-                'is_contractor_org': contractor,
-                'is_supervision_org': not contractor,
+                'is_contractor_org': False,
+                'is_supervision_org': False,
                 'dash_scope_company_id': own.id if contractor else False,
                 'company_id': own.id,
             }

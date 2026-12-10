@@ -4,8 +4,8 @@
 使用者定案：「公司普通員工應該是大家都可以操作整個系統，當初設定代操作只是因為是不同公司的人所以要多設代操作」；
 普通員工在手機審核＝「可以，跟後台一致」。
 
-* 公司員工＝群組 construction_supervision_base.group_company_staff（隱含工程後台使用者）。帶了它的內部帳號，
-  主要公司／範圍公司是營造廠也不算營造方——後台業務資料能改、手機能審核。
+* 公司員工＝群組 construction_supervision_base.group_company_staff（隱含工程後台使用者＋和代操作員同一組的專案使用者、建品項）。
+  帶了它的內部帳號，主要公司／範圍公司是營造廠也不算營造方——後台業務資料能改、手機能審核；兩種缺失單都建得出來（2026-12-10）。
 * 同樣的公司設定、沒有這個群組的帳號照舊是營造方（後台唯讀）；群組被拿掉就回到唯讀（fail-closed）。
 * 伺服器動作「設為公司員工」：五種來源各轉一次；拒絕的情形；營造廠員工看不到本庫主公司、新增公司自動補上。
 * 手機：不受限、帶工程後台使用者的內部帳號（含監造公司既有的後台人員）有管理權；仍受限的帳號照舊。
@@ -114,8 +114,9 @@ class TestCompanyStaff(DashScopeCase):
                          f'{label}：群組只剩公司員工＋站內通知與它們隱含的（載體群組、代操作員、前台群組都拿掉）')
         self.assertEqual(su.notification_type, 'inbox', f'{label}：站內通知')
         self.assertEqual(su.company_id, own, f'{label}：主要公司＝自家公司')
-        self.assertEqual(su.is_contractor_org, contractor, f'{label}：營造組織旗標照公司類型')
-        self.assertEqual(su.is_supervision_org, not contractor, f'{label}：監造組織旗標照公司類型')
+        self.assertFalse(su.is_contractor_org or su.is_supervision_org,
+                         f'{label}：兩個組織旗標都清掉（勾了會把缺失單強制成單一種類）')
+        self.assertIsNone(user._construction_org_side(), f'{label}：缺失單種類不強制')
         self.assertEqual(user._dash_is_contractor_company_staff(), contractor, label)
         if contractor:
             self.assertEqual(su.dash_scope_company_id, own, f'{label}：範圍公司＝自家營造廠')
@@ -258,12 +259,70 @@ class TestCompanyStaff(DashScopeCase):
                                  f'對照：角色帳號（後台唯讀）沒有 {model} 的新增權')
 
     def test_menus_same_as_backend_staff(self):
-        self.assertEqual(self._menus(self.staff_a), self._menus(self.sup2),
-                         '營造廠的公司員工：選單和監造公司的後台人員完全相同')
-        self.assertEqual(self._root_menus(self.staff_a), self._root_menus(self.operator),
-                         '第一層模組和代操作員相同')
+        self.assertEqual(self._menus(self.staff_a), self._menus(self.operator),
+                         '營造廠的公司員工：選單（每一層）和代操作員完全相同')
+        # 只帶工程後台使用者的監造公司後台人員少「專案使用者」的三個報表選單（工項分析等），其餘相同
+        self.assertLessEqual(self._menus(self.sup2), self._menus(self.staff_a),
+                             '監造公司的後台人員看得到的，營造廠的公司員工都看得到')
+        self.assertEqual(self._root_menus(self.staff_a), self._root_menus(self.sup2),
+                         '第一層模組和監造公司的後台人員相同')
         self.assertGreater(len(self._root_menus(self.staff_a)), len(self._root_menus(self.role_cb)),
                            '比角色帳號（後台唯讀）多')
+
+    def test_same_business_access_as_operator(self):
+        """公司員工的模型存取權、選單和代操作員完全相同（使用者：公司員工能操作整個系統）。
+
+        2026-12-10 實測：群組少了代操作員帶的「專案使用者」「建品項」時差 71 項（標單匯入建不了品項、甘特圖連線建不了）。
+        代操作員的隱含群組以後有增減，這支會提醒公司員工那一份要跟著改。"""
+        operator, differences = self.operator, []
+        for staff in (self.staff_a, self.staff_s):
+            for name in sorted(self.env.registry.models):
+                model = self.env[name]
+                if model._abstract:
+                    continue
+                for operation in ('read',) + WRITE_OPERATIONS:
+                    expected = model.with_user(operator).has_access(operation)
+                    if model.with_user(staff).has_access(operation) != expected:
+                        differences.append('%s %s:%s（代操作員 %s）' % (staff.login, name, operation, expected))
+        self.assertTrue(self.env['product.product'].with_user(operator).has_access('create'),
+                        '前提：代操作員建得了品項（量法不是恆假）')
+        self.assertEqual(differences, [], '公司員工和代操作員的模型存取權要完全相同')
+        self.assertEqual(self._menus(self.staff_a), self._menus(operator), '選單（每一層）和代操作員完全相同')
+
+    def test_both_defect_kinds_creatable_after_action(self):
+        """「設為公司員工」之後兩種缺失單（監造／營造）都建得出來：後台從哪個選單進去就建哪一種（2026-12-10 使用者定）。
+
+        修前（動作照公司類型勾組織旗標）：營造廠員工只建得出營造缺失單、監造公司員工只建得出監造缺失單。"""
+        self._convert(self.plain_a | self.sup2)      # 營造廠 A 的人、監造公司 S 的人
+        created = 0
+        for user in (self.plain_a, self.sup2):
+            staff = self._fresh(user)
+            self.assertTrue(staff._is_company_staff())
+            for model in ('general.defect.improvement', 'reservation.defect.improvement'):
+                if model not in self.env.registry:
+                    continue
+                for kind in ('supervision', 'contractor'):
+                    for how in ('選單（default_record_type）', '表單值'):
+                        # 預約式缺失單要掛在預約式工程的通報單底下
+                        project = self.r_shared if model.startswith('reservation.') else self.p_a
+                        vals = self._doc_vals(model, project)
+                        vals.pop('record_type')
+                        context = {}
+                        if how == '表單值':
+                            vals['record_type'] = kind
+                        else:
+                            context['default_record_type'] = kind
+                        with self.subTest(user=staff.login, model=model, kind=kind, how=how):
+                            self.env.flush_all()
+                            savepoint = self.env.cr.savepoint()
+                            try:
+                                record = self.env[model].with_user(staff).with_context(**context).create(vals)
+                                self.assertEqual(record.record_type, kind)
+                                created += 1
+                            finally:
+                                savepoint.close(rollback=True)
+                                self.env.invalidate_all()
+        self.assertGreaterEqual(created, 8, '前提：真的建了兩個帳號 × 兩種缺失單 × 兩種帶法')
 
     def test_code_power_models_stay_admin_only(self):
         """改程式的入口：公司員工一樣改不到（使用者：不是千溢的人不能改程式）。"""

@@ -43,10 +43,13 @@
         <!-- 帶了它的內部帳號，就算主要公司／範圍公司是營造廠，也不算營造方（res.users._dash_is_contractor_side 開頭放行）。         -->
         <!-- 不設分類：不出現在使用者表單，只能用伺服器動作「設為公司員工」指派（construction_company_dashboard，限工程管理者）。   -->
         <!-- category_id 必須寫 eval="False"（同上一個群組的理由）。                                                              -->
+        <!-- 隱含的群組和代操作員（security/portal_groups.xml 的 group_operator）同一組：專案使用者、建品項——標單匯入要建品項、         -->
+        <!-- 甘特圖的連線與基準線要專案使用者；少了這兩個，公司員工比代操作員少 71 項模型存取權（2026-12-10 實測）。                  -->
+        <!-- 代操作員那一份改了，這裡要跟著改（測試 test_company_staff 的 test_same_business_access_as_operator 鎖住）。            -->
         <record id="group_company_staff" model="res.groups">
             <field name="name">公司員工</field>
             <field name="category_id" eval="False"/>
-            <field name="implied_ids" eval="[(4, ref('construction_supervision_base.group_supervisor_admin'))]"/>
+            <field name="implied_ids" eval="[(4, ref('construction_supervision_base.group_supervisor_admin')), (4, ref('project.group_project_user')), (4, ref('product.group_product_manager'))]"/>
             <field name="comment">這個站自家公司的員工（含老闆、主管、文書）：能使用工程系統後台的全部業務資料、手機上能審核；不含系統設定、帳號管理。公司是營造廠也適用。由工程管理者用「設為公司員工」指派。</field>
         </record>
 
