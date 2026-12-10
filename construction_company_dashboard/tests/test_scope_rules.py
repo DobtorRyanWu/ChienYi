@@ -22,6 +22,7 @@ from odoo.tests import TransactionCase, tagged
 from .switch_helpers import close_partner_defaults
 
 from odoo.addons.construction_company_dashboard.models.rule_scope import (
+    PARTNER_ATTACHMENT,
     CORE_PARENT_CTX, CORE_PARENT_TOKEN, DENY_NOTE_CONSOLE, DENY_NOTE_CONTRACTOR,
 )
 
@@ -495,6 +496,17 @@ class TestScopeRules(DashScopeCase):
             if name in EXPECT_USER_OWNED:
                 self.assertNotEqual(rule_domain, DENIED, f'{name} {op}：使用者自有狀態不可被拒')
                 allowed.append(name)
+                continue
+            Rule = env['ir.rule']
+            if name == PARTNER_ATTACHMENT and Rule._dash_partner_attachment_domain(
+                    name, user, Rule._dash_kind_of(user)) is not None:
+                # 2026-12-11：別家公司的人能動自己建的、不公開的附件（rule_scope PARTNER_ATTACHMENT；
+                # 細節見 test_partner_switch TestPartnerAttachment）。別人建的照擋
+                leaves = [tuple(leaf) for leaf in rule_domain if not isinstance(leaf, str)]
+                self.assertIn(('create_uid', '=', user.id), leaves, f'{name} {op}：只能動自己建的')
+                theirs = self.env[name].sudo().search([('create_uid', '!=', user.id)], limit=1)
+                if theirs:
+                    self.assertTrue(env[name].browse(theirs.id)._check_access(op), f'{name} {op}：別人的附件應被拒')
                 continue
             self.assertEqual(rule_domain, DENIED, f'{name} {op}：規則應拒絕')
             rec_id = self.env[name].sudo().with_context(active_test=False).search([], limit=1).id
