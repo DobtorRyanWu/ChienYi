@@ -467,6 +467,14 @@ SWITCH_WRITE_SPEC = {
 }
 # 別家公司的人可以建、寫的暫存精靈 → 要表上哪個功能的「查」（精靈裡真正的讀寫照常經過開關表與範圍規則）。
 # 指到哪一筆待辦、指派給誰，由 partner_guard 檢查寫進去的 id 本人讀得到（精靈的 related 欄位是 sudo 算的）。
+# 2026-12-11（使用者對已知限制 4、5 的回覆「解決既有問題」）：別家公司的人建、改、刪附件。
+# 只能動自己建的、不公開的附件；掛的單據只能是「表上可寫的模型」（SWITCH_WRITABLE）或不掛單據（上傳後再交給方法處理，
+# 例如試算表匯入 xlsx）。掛的那一筆單據要「改」得動，由核心 ir.attachment.check 查（建、改、刪都查掛的單據的 write，
+# 改的時候連新掛的單據一起查）；改完還要符合這個條件由 partner_guard 再查一次（例如不能事後改成公開）。
+# 用到的地方：試算表匯入 xlsx、插圖片（/web/binary/upload_attachment＋generate_access_token），
+# 文件表單上的匯出 PDF／DOCX（建附件掛在文件上）。讀取照舊（FRAMEWORK_READ：核心依掛的單據判定）。
+PARTNER_ATTACHMENT = 'ir.attachment'
+
 PARTNER_TRANSIENT = {
     'qy.todo.create.wizard': 'b.todo',
     'qy.todo.done.wizard': 'b.todo',
@@ -570,6 +578,9 @@ class IrRule(models.Model):
             switch_domain = self._dash_switch_write_domain(model_name, mode, user, kind)
             if switch_domain is not None:
                 return self._dash_and(core, switch_domain)
+            attachment_domain = self._dash_partner_attachment_domain(model_name, user, kind)
+            if attachment_domain is not None:
+                return self._dash_and(core, attachment_domain)
             if model_name not in USER_OWNED_STATE:
                 return list(DENY_DOMAIN)
             return self._dash_and(core, self._dash_framework_extra(model_name, mode, user))
@@ -720,6 +731,15 @@ class IrRule(models.Model):
         if spec:   # 寫入範圍和讀取範圍不同的（行事曆、待辦、試算表）；(模型, 動作) 優先
             return self._dash_switch_spec_domain(spec, '', user, kind) or None
         return self._dash_scope_read_domain(model_name, user, kind=kind) or None
+
+    @api.model
+    def _dash_partner_attachment_domain(self, model_name, user, kind):
+        """別家公司的人建、改、刪附件的條件（見 PARTNER_ATTACHMENT）；不是這種情況回 None（＝照舊拒）。"""
+        if (model_name != PARTNER_ATTACHMENT or user.share or kind not in (KIND_CONTRACTOR, KIND_SUPERVISION_ROLE)
+                or not user._dash_scope_ok()):
+            return None
+        return ['&', '&', ('create_uid', '=', user.id), ('public', '=', False),
+                '|', ('res_model', '=', False), ('res_model', 'in', sorted(SWITCH_WRITABLE))]
 
     @api.model
     def _dash_role_download_transient(self, model_name, mode):

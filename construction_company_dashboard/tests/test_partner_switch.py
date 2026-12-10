@@ -558,3 +558,110 @@ class TestPartnerSpreadsheet(RoleMatrixCase, SwitchTools):
             with self.env.cr.savepoint():
                 self.env['spreadsheet.spreadsheet'].with_user(self.cb).create(
                     {'name': '段3 塞別家夾', 'folder_id': other.id})
+
+
+@tagged('post_install', '-at_install', 'access_switch', 'partner_switch')
+class TestPartnerAttachment(RoleMatrixCase, SwitchTools):
+    """2026-12-11（使用者對已知限制 4、5「解決既有問題」）：別家公司的人建、改、刪附件（rule_scope PARTNER_ATTACHMENT）。
+
+    只能動自己建的、不公開的；掛的單據只能是自己改得動的（核心 ir.attachment.check 查掛的那一筆的 write）或不掛單據。
+    用到的畫面：試算表匯入 xlsx、插圖片，文件表單上的匯出 PDF／DOCX。"""
+
+    def setUp(self):
+        super().setUp()
+        Switch = self.env['construction.access.switch']
+        Switch.search([]).unlink()
+        Switch._seed_missing()
+        if 'spreadsheet.spreadsheet' not in self.env.registry:
+            self.skipTest('這個庫沒有試算表')
+        self.Att = self.env['ir.attachment'].with_user(self.cb)
+        Sheet = self.env['spreadsheet.spreadsheet']
+        self.mine = Sheet.with_user(self.cb).create({'name': '段3 附件 cb 的表'})
+        self.others = Sheet.create({'name': '段3 附件 A 公司別人的', 'company_id': self.co_a.id, 'owner_id': self.sb.id})
+        self.other_company = Sheet.create({'name': '段3 附件 B 的', 'company_id': self.co_b.id, 'owner_id': self.sb.id})
+
+    def _attach(self, record=None, **vals):
+        values = {'name': '段3.png', 'raw': b'\x89PNG'}
+        if record is not None:
+            values.update(res_model=record._name, res_id=record.id)
+        values.update(vals)
+        return self.Att.create(values)
+
+    def _denied(self, func):
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                func()
+
+    def test_attach_to_own_writable_record_or_nothing(self):
+        loose = self._attach()
+        self.assertEqual(loose.create_uid, self.cb)
+        on_mine = self._attach(self.mine)
+        token = on_mine.generate_access_token()       # 插圖片：產生圖片網址的金鑰（寫自己的附件）
+        self.assertTrue(token and token[0])
+        self.assertEqual(self.Att.search([('id', 'in', (loose | on_mine).ids)]), loose | on_mine)
+        on_mine.unlink()
+        loose.unlink()
+
+    def test_cannot_attach_to_records_not_writable(self):
+        self.assertTrue(self.others.with_user(self.cb).search([('id', '=', self.others.id)]), '前提：看得到別人的表')
+        self._denied(lambda: self._attach(self.others))           # 看得到、改不動
+        self._denied(lambda: self._attach(self.other_company))    # 別家公司的
+        self._denied(lambda: self._attach(self.p_a))              # 工程：不是表上可寫的模型
+
+    def test_cannot_publish_or_move_or_touch_others(self):
+        self._denied(lambda: self._attach(self.mine, public=True))
+        own = self._attach(self.mine)
+        self._denied(lambda: own.write({'public': True}))
+        self._denied(lambda: own.write({'res_id': self.other_company.id}))
+        self._denied(lambda: own.write({'res_model': 'project.project', 'res_id': self.p_a.id}))
+        self.assertEqual((own.public, own.res_model, own.res_id), (False, self.mine._name, self.mine.id))
+        theirs = self.env['ir.attachment'].create({'name': '段3 別人放的.png', 'raw': b'x',
+                                                   'res_model': self.mine._name, 'res_id': self.mine.id})
+        self._denied(lambda: theirs.with_user(self.cb).unlink())
+        self._denied(lambda: theirs.with_user(self.cb).write({'name': '段3 改別人的'}))
+        self.assertTrue(theirs.exists())
+
+    def test_switch_closed_blocks_attaching(self):
+        self._switch(CON, BOSS, 'b.spreadsheet', write=False)
+        self._denied(lambda: self._attach(self.mine))
+        self._attach()      # 不掛單據的照樣可以（只有自己讀得到）
+
+    def test_portal_account_still_cannot_create(self):
+        field = self.env['res.users'].with_context(no_reset_password=True).create({
+            'name': '段3 前台', 'login': 'p3_att_portal', 'company_id': self.co_a.id, 'company_ids': [(6, 0, self.co_a.ids)],
+            'groups_id': [(6, 0, [self.env.ref('base.group_portal').id])]})
+        self.assertTrue(field.share, '前提：前台帳號')
+        self._denied(lambda: self.env['ir.attachment'].with_user(field).create({'name': '段3 前台.png', 'raw': b'x'}))
+
+    def test_import_xlsx(self):
+        import io
+        import xlsxwriter
+        buf = io.BytesIO()
+        book = xlsxwriter.Workbook(buf, {'in_memory': True})
+        book.add_worksheet('工作表1').write(0, 0, '段3 匯入')
+        book.close()
+        upload = self._attach(name='段3 匯入.xlsx', raw=buf.getvalue(),
+                              mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        env = self.env(user=self.cb)
+        self.assertEqual(gate_verdict(env, 'spreadsheet.spreadsheet', 'create_document_from_attachment',
+                                      ['', [upload.id]]), [], '匯入的方法放行')
+        before = self.env['spreadsheet.spreadsheet'].search_count([])
+        self.env['spreadsheet.spreadsheet'].with_user(self.cb).create_document_from_attachment([upload.id])
+        self.assertEqual(self.env['spreadsheet.spreadsheet'].search_count([]), before + 1)
+        created = self.env['spreadsheet.spreadsheet'].search([('name', '=', '段3 匯入.xlsx')])
+        self.assertEqual((created.owner_id, created.company_id), (self.cb, self.co_a))
+        self.assertFalse(upload.exists(), '上傳的檔案用完刪掉')
+        self._switch(CON, BOSS, 'b.spreadsheet', create=False)
+        self.assertTrue(gate_verdict(env, 'spreadsheet.spreadsheet', 'create_document_from_attachment', ['', []]),
+                        '表上「增」關掉：匯入擋')
+
+    def test_doc_export_buttons_allowed_and_can_attach_to_own_doc(self):
+        if 'doc.document' not in self.env.registry:
+            self.skipTest('這個庫沒有文件編輯器')
+        doc = self.env['doc.document'].with_user(self.cb).create({'name': '段3 匯出'})
+        env = self.env(user=self.cb)
+        for method in ('action_export_pdf', 'action_export_docx'):
+            self.assertEqual(gate_verdict(env, 'doc.document', method, [doc.ids]), [], method)
+        self._attach(doc, name='段3 匯出.pdf')
+        other = self.env['doc.document'].create({'name': '段3 B 的文件', 'company_id': self.co_b.id})
+        self.assertTrue(gate_verdict(env, 'doc.document', 'action_export_pdf', [other.ids]), '別家的文件：閘門擋')

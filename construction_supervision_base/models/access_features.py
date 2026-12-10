@@ -208,7 +208,12 @@ PHONE_SUPERVISION_ONLY = frozenset({'p.water', 'p.feedback'})
 #   p.docs——現況就是每份文件的分享設定（模型存取權＋紀錄規則）決定，沒有等級之分，表只是多一道總開關。
 PHONE_OPEN_TO_ALL = frozenset({'p.water', 'p.feedback', 'p.docs'})
 # 手機上「增／改」限管理層級（老闆、主管，不分方別）的功能：行事曆（construction_office portal_calendar：_portal_can_manage）
+# ——現在只剩不受表管的帳號照這條（_phone_legacy）；起始值見下一條。
 PHONE_MANAGE_WRITE = frozenset({'p.calendar'})
+# 2026-12-11 使用者（問「手機上這五項要不要也對現場人員、閱覽者開」答「要」）：五項在手機上對應的是行事曆（p.calendar；
+# 線上文件與試算表 p.docs 本來就全開，請款、心智圖、待辦手機沒有）。起始值所有等級、兩頁都全開。
+# 只改起始值：不受表管的帳號照舊規則（_phone_legacy 不看這個常數）。
+PHONE_SEED_OPEN_TO_ALL = frozenset({'p.calendar'})
 # 手機上限「監造方後台人員」才能增改刪的功能（portal.py _can_manage_inspection_types）
 PHONE_BACKEND_STAFF_ONLY = frozenset({'p.inspection_type'})
 # 手機上「審」是主管確認類的功能：兩方的老闆、主管都能做（_require_manage），不限監造單位
@@ -249,7 +254,7 @@ def seed_ops(side, tier, feature):
             return frozenset({OP_READ})
         return _NONE
     # ── 手機 ──
-    if feature.key in PHONE_OPEN_TO_ALL:
+    if feature.key in PHONE_OPEN_TO_ALL or feature.key in PHONE_SEED_OPEN_TO_ALL:
         return ops
     contractor = side == SIDE_CONTRACTOR
     if tier == TIER_OBSERVER:

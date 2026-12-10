@@ -21,6 +21,9 @@ from .test_access_switch import OPERATOR, OVERRIDE, SWITCH, SwitchTools
 from .test_role_phone import P_VIEWER, SIDE_CONTRACTOR
 
 OPENED_CELLS = {('p.water', af.OP_READ), ('p.feedback', af.OP_READ), ('p.feedback', af.OP_CREATE)}
+# 2026-12-11 使用者（手機上五項要不要也對現場人員、閱覽者開：「要」）：行事曆的增、改起始值所有等級都開；
+# 舊規則只有老闆、主管能（現場人員、閱覽者這兩格和舊規則不同）
+CALENDAR_OPENED_CELLS = {('p.calendar', af.OP_CREATE), ('p.calendar', af.OP_WRITE)}
 PHONE_FEATURES = [feature for feature in af.FEATURES if feature.surface == af.SURFACE_PHONE]
 TICKET = 'construction.service.ticket'
 MIN_PHONE_ROUTES = 100      # 手機路由至少這麼多條（少於這個數＝列舉壞了，不是真的沒有路由）
@@ -68,6 +71,9 @@ class TestPhoneAccess(TestAccessBaselinePhone, SwitchTools):
             for feature in PHONE_FEATURES:
                 for op in feature.ops:
                     table = self.Switch._phone_allowed(user, feature.key, op)
+                    if (feature.key, op) in CALENDAR_OPENED_CELLS:
+                        self.assertTrue(table, f'{key}｜{feature.label}｜{op}：使用者 12-11 決定大家都開')
+                        continue
                     if (feature.key, op) in OPENED_CELLS:
                         self.assertTrue(table, f'{key}｜{feature.label}｜{op}：使用者決定大家都開')
                         if key not in PHONE_OPENED_ACCOUNTS:

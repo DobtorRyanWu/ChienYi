@@ -12,7 +12,7 @@ sudo 的內部動作不查（例：qy_todo 替別人開待辦時以 sudo 建，�
 from odoo import api, models
 from odoo.exceptions import AccessError
 
-from .rule_scope import KIND_CONTRACTOR, KIND_SUPERVISION_ROLE, SWITCH_WRITABLE
+from .rule_scope import KIND_CONTRACTOR, KIND_SUPERVISION_ROLE, PARTNER_ATTACHMENT, SWITCH_WRITABLE
 
 OWN_COMPANY = 'res.company'      # 特別的目標：只能是自己的公司
 # 模型 → {欄位: 目標模型}。逐一對照審查筆記；欄位名稱讀過各模組原始碼。
@@ -130,12 +130,18 @@ class Base(models.AbstractModel):
         return super().create(vals_list)
 
     def write(self, vals):
-        guarded = self._name in PARTNER_REFS or self._name in SWITCH_WRITABLE
+        # 附件（2026-12-11）：改完也要還是「自己的、不公開、掛在可寫的單據上」（rule_scope PARTNER_ATTACHMENT）
+        post_check = self._name in SWITCH_WRITABLE or self._name == PARTNER_ATTACHMENT
+        guarded = self._name in PARTNER_REFS or post_check
         kind = self._dash_partner_kind() if guarded and self else None
         if kind and self._name in PARTNER_REFS:
             self._dash_check_refs(vals, kind)
         records = self.with_context(no_mail_to_attendees=True) if kind and self._name in NO_INVITATION_MAIL_MODELS else self
         result = super(Base, records).write(vals)
-        if kind and self._name in SWITCH_WRITABLE:
+        if kind and post_check:
             self.check_access('write')      # 改完還在自己的範圍內（核心只在改之前查）
+            if self._name == PARTNER_ATTACHMENT:
+                # 附件改完掛的那一筆也要「改」得動：核心 ir.attachment.write 只在 vals 同時有 res_model、res_id 時
+                # 查新掛的單據（只改 res_id 就不查；2026-12-11 測試重現），這裡用核心同一支 check 照資料庫現值再查一次
+                self.check('write')
         return result

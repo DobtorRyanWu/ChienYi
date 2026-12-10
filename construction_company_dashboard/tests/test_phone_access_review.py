@@ -223,7 +223,7 @@ class TestPhoneAccessReview(TestPhoneAccess):
                 bad.append(f'{key}: 驗證後 state={ticket.state}')
         self.assertEqual(bad, [])
 
-    # ── B：行事曆、公文入口：起始值下每個帳號的路由放行＝舊規則 ───────────────────
+    # ── B：行事曆、公文入口：起始值下公文的路由放行＝舊規則；行事曆新增 12-11 起所有等級都開 ─────
     def test_calendar_and_official_doc_routes_follow_legacy(self):
         from odoo.addons.construction_office.controllers.portal_calendar import ConstructionCalendarPortal
         from odoo.addons.construction_office.controllers.portal_official_doc import ConstructionOfficialDocPortal
@@ -231,8 +231,10 @@ class TestPhoneAccessReview(TestPhoneAccess):
         bad = []
         for key, user in sorted(self.accounts.items()):
             ok = self._call(user, cal.calendar_new)[0] == 'render'
-            if ok != bool(user._portal_can_manage()):
-                bad.append(f'{key}: calendar/new 放行={ok}，舊規則={user._portal_can_manage()}')
+            # 2026-12-11 使用者（手機上五項要不要也對現場人員、閱覽者開：「要」）：行事曆新增的起始值所有等級都開
+            # （access_features.PHONE_SEED_OPEN_TO_ALL），所以這一格每個帳號都放行；公文照舊規則
+            if not ok:
+                bad.append(f'{key}: calendar/new 沒放行（起始值所有等級都開）')
             ok = self._call(user, doc.official_doc_new, self.p.id)[0] == 'render'
             if ok != bool(user._portal_can_write()):
                 bad.append(f'{key}: official-doc/new 放行={ok}，舊規則={user._portal_can_write()}')

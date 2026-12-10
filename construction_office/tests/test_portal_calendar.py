@@ -4,7 +4,8 @@
 真實帳號跑真實路由。鎖住三件事：
 * 表單輸入的是台灣時間，存進去的是 UTC（台灣 14:30 → 06:30），畫面顯示再換回來；
   不跟帳號的時區設定走（dev 就有帳號還是預設的 Europe/Brussels，後台網頁用的是瀏覽器時區）；
-* 新增、改時間限老闆／主管；標為已完成限權責人本人或老闆／主管；
+* 新增、改時間看權限開關表手機「行事曆」那一列：2026-12-11 起起始值所有等級都開（使用者答「要」）；
+  表上關掉時照擋（下面幾支先把現場人員那兩格關掉再驗）；標為已完成限權責人本人或表上「改」有開的人；
 * 權責人、工程只能從本人可選的名單挑（表單值被改也塞不進去）。
 """
 from datetime import datetime, timedelta
@@ -96,7 +97,13 @@ class TestPortalCalendar(OfficeCase):
             self.assertIn('data-level="%s"' % level, html)
         self.assertIn('var(--wb-warn)', html, '今天的分組用黃燈')
 
+    def _close_field_calendar(self):
+        """把現場人員的手機行事曆「增」「改」關掉（起始值 2026-12-11 起是開的），用來驗表上關掉時的擋法。"""
+        self.env['construction.access.switch'].search([
+            ('feature', '=', 'p.calendar'), ('tier', '=', 'field')]).write({'perm_create': False, 'perm_write': False})
+
     def test_field_user_sees_own_and_member_project_events_without_manage_buttons(self):
+        self._close_field_calendar()
         mine = self._event('我負責的', self.sup_field, self.now + timedelta(days=1))
         on_p1 = self._event('工程一的事', self.sup_boss, self.now + timedelta(days=1), self.p1)
         self._event('工程二的事', self.sup_boss, self.now + timedelta(days=1), self.p2)
@@ -155,6 +162,7 @@ class TestPortalCalendar(OfficeCase):
         self.assertEqual(self.Event.search_count([]), count)
 
     def test_only_boss_or_manager_can_create_and_reschedule(self):
+        self._close_field_calendar()
         event = self._event('要改時間的', self.sup_field, self.now + timedelta(days=1), self.p1)
         with self.assertRaises(AccessError):
             self._drive(self.sup_field, self.ctrl.calendar_create, name='現場人員建的', date=self.day.strftime('%Y-%m-%d'))
@@ -180,6 +188,7 @@ class TestPortalCalendar(OfficeCase):
         self.assertEqual((event.name, event.responsible_user_id), ('要改時間的', self.sup_field), '只改時間')
 
     def test_done_by_responsible_or_manager_only(self):
+        self._close_field_calendar()
         mine = self._event('我負責的', self.sup_field, self.now + timedelta(days=1), self.p1)
         boss_event = self._event('老闆負責的', self.sup_boss, self.now + timedelta(days=1), self.p1)
         with self.assertRaises(AccessError):
@@ -195,3 +204,19 @@ class TestPortalCalendar(OfficeCase):
         _values, location = self._drive(self.sup_field, self.ctrl.calendar_done, hidden.id)
         self.assertEqual(location, '/construction/calendar')
         self.assertEqual(hidden.state, 'planned')
+
+    # ── 2026-12-11 起始值：現場人員、閱覽者也能新增、改時間 ─────────────────────────
+    def test_default_switch_lets_field_and_viewer_create_and_reschedule(self):
+        """使用者問「手機上這五項要不要也對現場人員、閱覽者開」答「要」：起始值下現場人員、閱覽者看得到按鈕、建得出事項、改得了時間。"""
+        day = self.day.strftime('%Y-%m-%d')
+        _values, html = self._drive(self.sup_field, self.ctrl.calendar)
+        self.assertIn('新增事項', html)
+        _values, location = self._drive(self.sup_field, self.ctrl.calendar_create, name='現場人員建的', date=day)
+        self.assertEqual(location, '/construction/calendar?message=created')
+        event = self.Event.search([('name', '=', '現場人員建的')])
+        self.assertEqual(event.responsible_user_id, self.sup_field)
+        _values, location = self._drive(self.sup_field, self.ctrl.calendar_update, event.id, date=day, time_start='09:00')
+        self.assertEqual(location, '/construction/calendar?message=updated')
+        _values, location = self._drive(self.a_viewer, self.ctrl.calendar_create, name='閱覽者建的', date=day)
+        self.assertEqual(location, '/construction/calendar?message=created')
+        self.assertEqual(self.Event.search([('name', '=', '閱覽者建的')]).responsible_user_id, self.a_viewer)

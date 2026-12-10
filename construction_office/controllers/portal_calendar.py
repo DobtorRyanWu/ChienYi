@@ -2,7 +2,8 @@
 """手機行事曆頁（淞源 C7）：接下來的事項（依日期分組）、新增、改時間、標為已完成。
 
 * 讀取以登入者自己的權限查（不 sudo）：看得到哪些由 ACL 與 security/office_rules.xml 決定。
-* 新增、改時間限老闆／主管（_portal_can_manage，老闆在會中說的是「主管專用的行事曆」）；
+* 新增、改時間看權限開關表手機「行事曆」那一列（res.users._phone_can；2026-12-11 起起始值所有等級都開，
+  不受表管的帳號照舊限老闆／主管 _portal_can_manage，老闆在 11-10 會中說的是「主管專用的行事曆」）；
   標為已完成：權責人本人或老闆／主管。寫入走 sudo＋守衛（前台帳號沒有寫入 ACL）。
 * 時間：資料庫存 UTC；表單輸入與畫面顯示一律是台灣時間（專案慣例：不隨帳號的時區設定。
   dev 就有帳號的時區還是預設的 Europe/Brussels；後台網頁用的是瀏覽器時區，大家的瀏覽器都在台灣）。
@@ -45,7 +46,7 @@ MESSAGES = {
     'bad_user': ('bad', '權責人不在可選名單內'),
     'bad_project': ('bad', '工程不在可選名單內'),
     'invalid': ('bad', '資料不正確，沒有存檔'),
-    'forbidden': ('bad', '權限不足：新增與改時間限老闆或主管'),
+    'forbidden': ('bad', '權限不足：你的帳號沒有開行事曆的新增或改時間'),
 }
 
 
@@ -194,7 +195,7 @@ class ConstructionCalendarPortal(http.Controller):
                 methods=['POST'], csrf=True)
     def calendar_create(self, **post):
         if not request.env.user._phone_can('p.calendar', 'create'):
-            raise AccessError(_('權限不足：新增行事曆事項限老闆或主管'))
+            raise AccessError(_('權限不足：你的帳號沒有開行事曆的新增'))
         back = '/construction/calendar/new'
         name = (post.get('name') or '').strip()
         if not name:
@@ -248,7 +249,7 @@ class ConstructionCalendarPortal(http.Controller):
     def calendar_update(self, event_id, **post):
         """改時間（只改日期與起訖時間；其他內容在後台改）。"""
         if not request.env.user._phone_can('p.calendar', 'write'):
-            raise AccessError(_('權限不足：改時間限老闆或主管'))
+            raise AccessError(_('權限不足：你的帳號沒有開行事曆的改時間'))
         event = self._readable_event(event_id)
         if not event:
             return request.redirect('/construction/calendar')

@@ -87,21 +87,58 @@ class TestReviewStage3(RoleMatrixCase, SwitchTools):
                 mine.unlink()
         self.assertTrue(sheet.exists())
 
-    # R5（功能）：被邀請的人回覆邀請——核心 calendar.attendee.write 與回覆時的留言都要行程的「改」。放寬行程的「改」
-    # 會讓核心的待辦、追蹤者、留言拿它當通行證（第 2 輪 test_r2_*），所以維持鎖住：已知限制（HANDOFF 段 3）。
-    # 要開的話得在核心改出席者之前插手（繼承 calendar.attendee，模組要相依「行事曆」），先問使用者。
-    def test_r5_invitee_reply_is_known_limitation(self):
+    # R5（功能）：被邀請的人回覆邀請。第 1 輪放寬行程的「改」，第 2 輪重現旁路（test_r2_*）→ 撤回。
+    # 2026-12-11 使用者「做」：改由 models/calendar_reply.py 只准回覆本人那一列（行程的權限不放寬）。
+    def test_r5_invitee_can_reply_own_invitation(self):
         self._need('calendar.event')
         event = self.env['calendar.event'].create({
             'name': '段3審查 邀請', 'start': '2026-12-11 01:00:00', 'stop': '2026-12-11 02:00:00',
-            'partner_ids': [(6, 0, self.cb.partner_id.ids)]})
-        attendee = event.attendee_ids.filtered(lambda a: a.partner_id == self.cb.partner_id)
-        self.assertTrue(attendee, '前提：cb 是出席者')
-        self.assertTrue(event.with_user(self.cb).search([('id', '=', event.id)]), '被邀請的人看得到行程')
+            'partner_ids': [(6, 0, (self.cb.partner_id | self.sb.partner_id).ids)]})
+        mine = event.attendee_ids.filtered(lambda a: a.partner_id == self.cb.partner_id)
+        other = event.attendee_ids.filtered(lambda a: a.partner_id == self.sb.partner_id)
+        self.assertTrue(mine and other, '前提：cb、sb 都是出席者')
+        mine.with_user(self.cb).do_accept()
+        self.assertEqual(mine.state, 'accepted')
+        mine.with_user(self.cb).do_tentative()
+        self.assertEqual(mine.state, 'tentative')
+        # 只能回覆自己那一列：別人的那一列、直接寫狀態都照擋
         with self.assertRaises(AccessError):
             with self.env.cr.savepoint():
-                attendee.with_user(self.cb).write({'state': 'accepted'})
-        self.assertEqual(attendee.state, 'needsAction')
+                other.with_user(self.cb).do_decline()
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                (mine | other).with_user(self.cb).do_accept()
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                mine.with_user(self.cb).write({'state': 'declined'})
+        self.assertEqual((mine.state, other.state), ('tentative', 'needsAction'))
+        # 方法閘門：表單上的按鈕（type=object 走閘門）回覆自己的放行、別人的不放
+        from ..models.method_gate import gate_verdict
+        env = self.env(user=self.cb)
+        self.assertEqual(gate_verdict(env, 'calendar.attendee', 'do_accept', [mine.ids]), [])
+        self.assertTrue(gate_verdict(env, 'calendar.attendee', 'do_accept', [self._foreign_attendee().ids]),
+                        '看不到的行程上的出席者：閘門擋')
+
+    def _foreign_attendee(self):
+        """cb 不是出席者、也不是主辦人的行程上的一列出席者（cb 讀不到）。"""
+        event = self.env['calendar.event'].create({
+            'name': '段3審查 別人的行程', 'start': '2026-12-11 07:00:00', 'stop': '2026-12-11 08:00:00',
+            'partner_ids': [(6, 0, self.sb.partner_id.ids)]})
+        return event.attendee_ids[:1]
+
+    def test_r5_reply_needs_switch_read(self):
+        """表上「待辦與行事曆」的「查」關掉：行程讀不到，回覆也擋。"""
+        self._need('calendar.event')
+        from odoo.addons.construction_supervision_base.models import access_features as af
+        event = self.env['calendar.event'].create({
+            'name': '段3審查 查關掉', 'start': '2026-12-11 09:00:00', 'stop': '2026-12-11 10:00:00',
+            'partner_ids': [(6, 0, self.cb.partner_id.ids)]})
+        mine = event.attendee_ids.filtered(lambda a: a.partner_id == self.cb.partner_id)
+        self._switch(af.SIDE_CONTRACTOR, af.TIER_BOSS, 'b.todo', read=False)
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                mine.with_user(self.cb).do_accept()
+        self.assertEqual(mine.state, 'needsAction')
 
     # ── 修後的正常案例（原本就該成功的，修法不能弄壞） ──────────────────────────────
     def test_r4_owner_and_contributor_still_work(self):
@@ -122,15 +159,14 @@ class TestReviewStage3(RoleMatrixCase, SwitchTools):
         self.assertFalse(own.exists())
 
     def test_r5_reply_from_calendar_and_organizer_only_edits(self):
-        """行事曆畫面的回覆（change_attendee_status）照擋（已知限制）；被邀請的人改不了、刪不了、留不了言；
-        主辦人照常改自己的行程。"""
+        """行事曆畫面的回覆（change_attendee_status）可以（2026-12-11 起）；被邀請的人改不了、刪不了行程、
+        留不了一般的言；主辦人照常改自己的行程。"""
         self._need('calendar.event')
         event = self.env['calendar.event'].create({
             'name': '段3審查 畫面回覆', 'start': '2026-12-11 03:00:00', 'stop': '2026-12-11 04:00:00',
             'partner_ids': [(6, 0, self.cb.partner_id.ids)]})
-        with self.assertRaises(AccessError):
-            with self.env.cr.savepoint():
-                event.with_user(self.cb).change_attendee_status('declined', 'self_only')
+        event.with_user(self.cb).change_attendee_status('declined', 'self_only')
+        self.assertEqual(event.attendee_ids.filtered(lambda a: a.partner_id == self.cb.partner_id).state, 'declined')
         with self.assertRaises(AccessError):
             with self.env.cr.savepoint():
                 event.with_user(self.cb).message_post(body='段3審查 被邀請的人留言')

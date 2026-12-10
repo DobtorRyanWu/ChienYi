@@ -167,7 +167,12 @@
     #        心智圖、請款與工程驗收單照表開放，範圍只限自己的（rule_scope SWITCH_READ／SWITCH_WRITE_SPEC、partner_guard
     #        檢查寫進去的對象、method_gate 照表放行畫面要用的方法、選單由表推出）。已知限制見 HANDOFF 段 3
     #        （不寄行程邀請信、被邀請的人不能回覆、心智圖同步到工程、試算表匯入／圖片／儀表板等）。沒有資料庫欄位異動。
-    "version": "18.0.2.31.0",
+    # 2.32.0（2026-12-11，權限開關表段 3 收尾；使用者對已知限制的回覆）：
+    #        ① 新相依「行事曆」（calendar）：別家公司的人能回覆自己的邀請（models/calendar_reply.py；行程的「改」不放寬）。
+    #           沒裝行事曆的站升級時會一起裝上（使用者 12-11 同意）。
+    #        ② 別家公司的人能建附件：只能掛在自己改得動的單據上、或不掛單據（rule_scope PARTNER_ATTACHMENT_WRITE）
+    #           → 試算表匯入 xlsx、插圖片，文件表單上的匯出 PDF／DOCX 能用。沒有資料庫欄位異動。
+    "version": "18.0.2.32.0",
     "category": "Construction/Supervision",
     "summary": "公司儀表板：營造廠主管（唯讀）／監造主管／千溢內部各看各的；營造廠歸屬、工作天、指標",
     "description": """
@@ -194,6 +199,8 @@
         "spreadsheet_dashboard",
         # 標案地圖（合約 §0b-33）：OCA 的 Leaflet 函式庫（web.assets_backend 直接載入 window.L）
         "web_leaflet_lib",
+        # 2.32.0：別家公司的人回覆行程邀請（繼承 calendar.attendee）
+        "calendar",
     ],
     # 資料檔由主迴圈依各工作線回報加入（合約 §10）
     "data": [

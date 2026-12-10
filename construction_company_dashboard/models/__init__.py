@@ -37,3 +37,4 @@ from . import external_tender
 from . import project_geo
 from . import role_button_hide    # 2026-11-28：角色帳號看不到按了會被擋的按鈕（get_view 後處理，判斷用方法閘門本身）
 from . import partner_guard     # 2026-12-10 權限開關表段 3b：別家公司的人寫入時，對象要看得到、改完還在範圍內
+from . import calendar_reply    # 2026-12-11 權限開關表段 3：別家公司的人回覆自己的邀請（不放寬行程的「改」）

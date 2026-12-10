@@ -275,9 +275,13 @@ SWITCH_METHODS = {
     ('doc.document', 'action_quick_preview'): ('b.doc_editor', OP_READ),
     ('doc.document', 'action_reapply_template'): ('b.doc_editor', OP_WRITE),
     ('doc.document', 'action_save_version'): ('b.doc_editor', OP_WRITE),
+    # 2026-12-11：表單上的匯出 PDF／DOCX——渲染以呼叫者身分讀單據，最後建一個附件掛在這份文件上
+    # （附件要文件「改」得動，見 rule_scope PARTNER_ATTACHMENT）
+    ('doc.document', 'action_export_pdf'): ('b.doc_editor', OP_READ),
+    ('doc.document', 'action_export_docx'): ('b.doc_editor', OP_READ),
     # 試算表（spreadsheet_oca、spreadsheet_workspace；審查筆記 PARTNER_APP_spreadsheet.md §2、§4）。協作操作列的讀寫在
-    # spreadsheet_workspace 內「先對試算表本身檢查權限、再 sudo」。維持擋的：匯入 xlsx（create_document_from_attachment）、
-    # 「加入試算表」精靈、加入儀表板、公開分享、儀表板。
+    # spreadsheet_workspace 內「先對試算表本身檢查權限、再 sudo」。維持擋的：「加入試算表」精靈、加入儀表板、公開分享、
+    # 儀表板（後三項只有系統管理員有按鈕，不是別家公司的人才有的限制）。
     ('spreadsheet.spreadsheet', 'get_spreadsheet_data'): ('b.spreadsheet', OP_READ),
     ('spreadsheet.spreadsheet', 'open_spreadsheet'): ('b.spreadsheet', OP_READ),
     ('spreadsheet.spreadsheet', 'action_edit_metadata'): ('b.spreadsheet', OP_READ),
@@ -287,6 +291,8 @@ SWITCH_METHODS = {
     ('spreadsheet.spreadsheet', 'action_save_version'): ('b.spreadsheet', OP_WRITE),
     ('spreadsheet.spreadsheet', 'action_create_blank'): ('b.spreadsheet', OP_CREATE),
     ('spreadsheet.spreadsheet', 'action_promote_to_template'): ('b.spreadsheet', OP_CREATE),
+    # 2026-12-11：匯入 xlsx——以呼叫者身分讀剛上傳的附件（沒掛單據的附件只有上傳的人讀得到）、建試算表、刪附件
+    ('spreadsheet.spreadsheet', 'create_document_from_attachment'): ('b.spreadsheet', OP_CREATE),
     # 編輯器的協作訊息：送操作列（要寫入權）或游標（讀取權），方法本身再各自檢查；表上要有「改」才放（唯讀者開檔只會用到讀的那幾種，
     # 但編輯器一律先送一則 CLIENT_JOINED，所以用 read 放行，寫入由方法內的 check_access('write') 把關）
     ('spreadsheet.spreadsheet', 'send_spreadsheet_message'): ('b.spreadsheet', OP_READ),
@@ -300,6 +306,10 @@ SWITCH_METHODS = {
     ('spreadsheet.workspace.version', 'get_compare_payload'): ('b.spreadsheet', OP_READ),
     ('spreadsheet.workspace.version.save', 'action_confirm'): ('b.spreadsheet', OP_WRITE),
     ('ir.model', 'has_parent_relation'): ('b.spreadsheet', OP_READ),   # @api.model，全域篩選設定畫面
+    # 2026-12-11（使用者：已知限制 2「做」）：回覆自己的邀請（models/calendar_reply.py 只准本人那一列、行程要讀得到）
+    ('calendar.attendee', 'do_accept'): ('b.todo', OP_READ),
+    ('calendar.attendee', 'do_decline'): ('b.todo', OP_READ),
+    ('calendar.attendee', 'do_tentative'): ('b.todo', OP_READ),
 }
 # 上面那些裡的 @api.model 方法：參數不是單據 id，只以本人（user_id＝自己）讀寫——不做「要動的單據在範圍內」的檢查
 SWITCH_MODEL_LEVEL_METHODS = frozenset({
@@ -308,6 +318,7 @@ SWITCH_MODEL_LEVEL_METHODS = frozenset({
     ('mail.activity', 'qy_todo_carry_over'), ('mail.activity', 'qy_todo_month_carry_over'),
     ('qy.weekly.report', 'action_open_for_week'),
     ('spreadsheet.spreadsheet', 'action_create_blank'), ('ir.model', 'has_parent_relation'),
+    ('spreadsheet.spreadsheet', 'create_document_from_attachment'),   # 畫面呼叫時 ids 是空字串，附件 id 在第二個參數
 })
 
 
