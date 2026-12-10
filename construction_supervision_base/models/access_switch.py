@@ -28,8 +28,10 @@ LOG_MARK = 'ACCESS_SWITCH'
 
 # ── 請求入口（access_gate.enter_rpc）用的常數 ──────────────────────────────
 # 「查」關掉後仍放行的方法：只回名稱或只回准不准（別的功能表單上的下拉選單要用）
+# get_views／get_view 只回畫面定義、不回資料：別的功能的表單要靠它畫出這個模型的明細表格（審查 r8）
 READ_OFF_ALLOWED_METHODS = frozenset({
-    'name_search', 'fields_get', 'has_access', 'check_access', 'check_access_rights', 'check_access_rule'})
+    'name_search', 'fields_get', 'get_views', 'get_view',
+    'has_access', 'check_access', 'check_access_rights', 'check_access_rule'})
 # 只問畫面定義、問准不准的方法：不算「從這個功能進來做事」，不記入口（畫面上的按鈕才會照表隱藏）
 ACCESS_QUERY_METHODS = frozenset({
     'get_views', 'get_view', 'fields_get', 'has_access', 'check_access', 'check_access_rights', 'check_access_rule'})
@@ -38,6 +40,14 @@ VALS_POSITION = {'create': 0, 'write': 1, 'web_save': 1, 'copy': 1}
 VALS_KWARG = {'create': 'vals_list', 'write': 'vals', 'web_save': 'vals', 'copy': 'default'}
 IDS_METHODS = frozenset({'write', 'web_save'})      # 第一個位置參數是既有紀錄的 id
 APPROVAL_STATE_FIELD = 'state'                      # 有審核方法的模型，直接改這個欄位也算「審」
+# 匯入：直接對模型呼叫 load，或經匯入精靈 base_import.import 的 execute_import（審查 #1：匯入檔帶狀態欄也能改審核狀態）
+LOAD_METHOD = 'load'
+IMPORT_WIZARD_MODEL, IMPORT_WIZARD_METHOD = 'base_import.import', 'execute_import'
+CONTEXT_DEFAULT_PREFIX = 'default_'                 # context 的 default_<欄位>：新增時會被當成寫入值（審查 #2）
+# 不會寫資料的方法：context 的 default_* 對它們沒有作用，不必檢查（避免動作的 context 帶了預設值就連清單都讀不了）
+NON_WRITING_METHODS = READ_OFF_ALLOWED_METHODS | frozenset({
+    'read', 'search', 'search_read', 'search_count', 'read_group', 'web_search_read', 'web_read', 'web_read_group',
+    'read_progress_bar', 'search_panel_select_range', 'search_panel_select_multi_range', 'onchange', 'default_get'})
 # x2many 指令 → 對明細模型做的 ORM 動作（odoo.fields.Command；one2many 的 3／5／6 會刪列或把列拿掉，一律當刪）
 COMMAND_OPERATIONS = {
     ('one2many', 0): 'create', ('one2many', 1): 'write', ('one2many', 2): 'unlink',
@@ -60,6 +70,25 @@ def entry_vals(method, args, kwargs):
     if isinstance(raw, (list, tuple)):
         return [vals for vals in raw if isinstance(vals, dict)]
     return []
+
+
+def context_defaults(kwargs):
+    """呼叫端在 context 帶的 default_<欄位>（新增紀錄時 ORM 會當成寫入值）：{欄位: 值}。"""
+    context = kwargs.get('context') if isinstance(kwargs, dict) else None
+    if not isinstance(context, dict):
+        return {}
+    return {key[len(CONTEXT_DEFAULT_PREFIX):]: value for key, value in context.items()
+            if isinstance(key, str) and key.startswith(CONTEXT_DEFAULT_PREFIX)}
+
+
+def import_field_names(args, kwargs, position):
+    """匯入的欄位清單（load 的第 1 個、execute_import 的第 2 個參數）裡每一欄的第一段欄位名。"""
+    args = args if isinstance(args, (list, tuple)) else ()
+    kwargs = kwargs if isinstance(kwargs, dict) else {}
+    raw = args[position] if len(args) > position else kwargs.get('fields')
+    if not isinstance(raw, (list, tuple)):
+        return set()
+    return {name.split('/')[0].split(':')[0] for name in raw if isinstance(name, str)}
 
 
 def entry_ids(method, args):
@@ -253,38 +282,61 @@ class ConstructionAccessSwitch(models.Model):
         denied = self._denied_ops(self.env.uid)
         if not denied or model_name not in self.env.registry:
             return None
+        if model_name == IMPORT_WIZARD_MODEL and method == IMPORT_WIZARD_METHOD:
+            return self._import_wizard_verdict(args, kwargs, denied)
         feature = self._entry_features().get(model_name)
+        defaults = {} if method in NON_WRITING_METHODS else context_defaults(kwargs)
         if feature:
             if (feature, af.OP_READ) in denied and method not in READ_OFF_ALLOWED_METHODS:
                 return (feature, af.OP_READ)
-            approve = af.FEATURE_BY_KEY[feature].approve
-            if (feature, af.OP_APPROVE) in denied and model_name in approve and (
-                    method in approve[model_name]
-                    or self._changes_approval_state(model_name, method, args, kwargs)):
+            if self._approval_denied(model_name, denied) and (
+                    method in af.FEATURE_BY_KEY[feature].approve[model_name]
+                    or self._changes_approval_state(model_name, method, args, kwargs)
+                    or (method == LOAD_METHOD and APPROVAL_STATE_FIELD in import_field_names(args, kwargs, 0))
+                    or self._state_differs(model_name, [], defaults)):
                 return (feature, af.OP_APPROVE)
-        for vals in entry_vals(method, args, kwargs):
+        # 巢狀寫入：寫入值裡的 x2many 指令，以及 context 的 default_<x2many>（新增時一樣會建出明細列）
+        for vals in entry_vals(method, args, kwargs) + ([defaults] if defaults else []):
             hit = self._nested_verdict(model_name, vals, denied)
             if hit:
                 return hit
         return None
 
     @api.model
+    def _approval_denied(self, model_name, denied):
+        """model_name 是有審核方法的模型，而且它那個功能的「審」被關掉。"""
+        feature = self._model_features().get(model_name)
+        return bool(feature and (feature, af.OP_APPROVE) in denied
+                    and model_name in af.FEATURE_BY_KEY[feature].approve)
+
+    @api.model
+    def _import_wizard_verdict(self, args, kwargs, denied):
+        """匯入精靈：目標模型的「審」被關時，匯入檔不能帶審核狀態欄（增、改由 ORM 層照表擋）。"""
+        wizard_ids = [value for value in (args[0] if args and isinstance(args[0], (list, tuple)) else [])
+                      if isinstance(value, int) and not isinstance(value, bool)]
+        for wizard in self.env[IMPORT_WIZARD_MODEL].sudo().browse(wizard_ids).exists():
+            target = wizard.res_model
+            if target in self.env.registry and self._approval_denied(target, denied) \
+                    and APPROVAL_STATE_FIELD in import_field_names(args, kwargs, 1):
+                return (self._model_features()[target], af.OP_APPROVE)
+        return None
+
+    @api.model
     def _changes_approval_state(self, model_name, method, args, kwargs):
         """這次寫入會不會改到審核狀態欄位。值和現況（新增時是預設值）相同不算——表單存檔會把沒動的欄位一起送來。"""
-        Model = self.env[model_name]
-        if APPROVAL_STATE_FIELD not in Model._fields:
-            return False
         ids = entry_ids(method, args)
-        for vals in entry_vals(method, args, kwargs):
-            if APPROVAL_STATE_FIELD not in vals:
-                continue
-            value = vals[APPROVAL_STATE_FIELD]
-            if ids:
-                if any(record[APPROVAL_STATE_FIELD] != value for record in Model.sudo().browse(ids).exists()):
-                    return True
-            elif value != Model.default_get([APPROVAL_STATE_FIELD]).get(APPROVAL_STATE_FIELD):
-                return True
-        return False
+        return any(self._state_differs(model_name, ids, vals) for vals in entry_vals(method, args, kwargs))
+
+    @api.model
+    def _state_differs(self, model_name, ids, vals):
+        """vals 帶的審核狀態和現況不同：改既有紀錄（ids）比它現在的值，新增比模型的預設值。沒帶這個欄位回 False。"""
+        Model = self.env[model_name]
+        if APPROVAL_STATE_FIELD not in vals or APPROVAL_STATE_FIELD not in Model._fields:
+            return False
+        value = vals[APPROVAL_STATE_FIELD]
+        if ids:
+            return any(record[APPROVAL_STATE_FIELD] != value for record in Model.sudo().browse(ids).exists())
+        return value != Model.default_get([APPROVAL_STATE_FIELD]).get(APPROVAL_STATE_FIELD)
 
     @api.model
     def _nested_verdict(self, model_name, vals, denied, depth=0):
@@ -308,6 +360,10 @@ class ConstructionAccessSwitch(models.Model):
                     if (feature, op) in denied:
                         return (feature, op)
                 if operation in ('create', 'write') and len(command) > 2 and isinstance(command[2], dict):
+                    target_ids = [command[1]] if operation == 'write' and isinstance(command[1], int) else []
+                    if self._approval_denied(comodel, denied) and (operation == 'create' or target_ids) \
+                            and self._state_differs(comodel, target_ids, command[2]):
+                        return (feature, af.OP_APPROVE)     # 從別的表單的明細指令直接改審核狀態
                     hit = self._nested_verdict(comodel, command[2], denied, depth + 1)
                     if hit:
                         return hit

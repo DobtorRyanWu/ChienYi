@@ -520,7 +520,9 @@ class ResUsers(models.Model):
 
         不受表管：超級使用者、訪客、停用帳號、系統管理者與工程管理者（管理員永遠全開）、控台讀取帳號、參觀帳號，
         以及不屬於任何等級的內部帳號（沒帶工程後台使用者、也不是角色帳號——它本來就改不到業務資料）。
-        方別：公司員工看主要公司是不是營造廠；其餘看帳號是不是營造方（_dash_is_contractor_side）。
+        方別：公司員工看範圍公司是不是營造廠——「設為公司員工」替營造廠的人留的耐久標記，只有系統管理者改得到；
+        不看主要公司，那是使用者自己改得到的（偏好設定），看它的話員工換個預設公司就換到另一頁（審查 #3，2026-12-10）。
+        其餘看帳號是不是營造方（_dash_is_contractor_side）。
         代操作員是千溢的人，不分方別。等級的值與 access_features.TIERS、前台層級（PORTAL_ROLE_GROUPS）同一組。
         """
         self.ensure_one()
@@ -533,7 +535,8 @@ class ResUsers(models.Model):
         if self._dash_in_group(OPERATOR_GROUP_XMLID):
             return (af.SIDE_SHARED, af.TIER_OPERATOR)
         if self._is_company_staff():
-            contractor = self._dash_company_is_contractor(user.company_id)
+            pinned = user.dash_scope_company_id
+            contractor = bool(pinned) and self._dash_company_is_contractor(pinned)
             return (af.SIDE_CONTRACTOR if contractor else af.SIDE_SUPERVISION, af.TIER_STAFF)
         side = af.SIDE_CONTRACTOR if self._dash_is_contractor_side() else af.SIDE_SUPERVISION
         if user.share:
