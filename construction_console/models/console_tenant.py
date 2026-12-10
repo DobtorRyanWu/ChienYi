@@ -21,7 +21,7 @@ PULLER_GROUP_XMLID = 'construction_console.group_console_puller'
 # tools/console_agent/pull_overview.py 的 DB_NAME_PATTERN 要與這裡相同。
 DB_NAME_PATTERN = re.compile(r'^[a-z][a-z0-9_]{1,30}$')
 # 上次成功超過這麼久就標「資料過時」——拉資料程式整個沒在跑時（排程被拿掉、主機停機）不會有失敗紀錄，
-# 只能靠時間看出來。hypothesis：每天拉一次＋2 小時寬限；排程頻率待部署位置定案（合約 §8.5）後調整。
+# 只能靠時間看出來。每天拉一次（NAS 排程 18:30，2026-11-18 上線）＋2 小時寬限。排程頻率改了，這裡要跟著改。
 STALE_AFTER = timedelta(hours=26)
 FAILURE_REASON_MAX = 2000                 # 失敗原因最多存幾個字
 # 只由拉資料方法寫入的狀態欄位
@@ -135,7 +135,7 @@ class ConsoleTenant(models.Model):
     name = fields.Char(string='監造公司', required=True)
     db_name = fields.Char(string='資料庫名', required=True, index=True,
                           help='租戶資料庫名，拉資料程式設定檔的 db 要與它相同')
-    url = fields.Char(string='網址', help='租戶的正式網址（顯示用；拉資料一律走主機本機 127.0.0.1，見設定檔）')
+    url = fields.Char(string='網址', help='租戶的正式網址（顯示用；拉資料不走這個網址，走 Odoo 容器的內網位址＋Host 標頭，見拉資料程式的設定檔）')
     project_ids = fields.One2many('console.tenant.project', 'tenant_id', string='工程總覽')
     snapshot_count = fields.Integer(string='快照工程數', compute='_compute_snapshot_count')
     data_computed_at = fields.Datetime(string='資料時間', readonly=True,
