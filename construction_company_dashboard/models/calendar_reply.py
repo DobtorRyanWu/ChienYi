@@ -46,3 +46,19 @@ class CalendarAttendee(models.Model):
     def do_decline(self):
         target = self._dash_invitee_reply_target()
         return super().do_decline() if target is None else super(CalendarAttendee, target).do_decline()
+
+
+class ResPartner(models.Model):
+    _inherit = 'res.partner'
+
+    def get_working_hours_for_all_attendees(self, attendee_ids, date_from, date_to, everybody=False):
+        """系統行事曆畫面的「上班時間灰底」（hr_calendar，裝了人事＋行事曆就自動裝）。
+        核心用登入者身分讀出席者的員工資料與公司工時；受限帳號（別家公司的人、控台讀取）讀不到別家的
+        員工資料，整個畫面會跳「存取錯誤」（2026-12-11 段 4 實際登入抓到）。這類帳號不畫灰底（回核心
+        「沒有工時」時的空清單），不放寬任何讀取範圍。
+        本模組沒有相依 hr_calendar：模組載入依相依深度，本模組比 hr_calendar 深，這個覆寫會蓋在它上面
+        （test_partner_switch TestPartnerCalendarView 會抓到順序反過來的情況）。"""
+        if not self.env.su and self.env.user._dash_is_restricted():
+            return []
+        parent = getattr(super(), 'get_working_hours_for_all_attendees', None)
+        return parent(attendee_ids, date_from, date_to, everybody=everybody) if parent else []

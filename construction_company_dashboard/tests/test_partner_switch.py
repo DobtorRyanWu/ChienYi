@@ -665,3 +665,23 @@ class TestPartnerAttachment(RoleMatrixCase, SwitchTools):
         self._attach(doc, name='段3 匯出.pdf')
         other = self.env['doc.document'].create({'name': '段3 B 的文件', 'company_id': self.co_b.id})
         self.assertTrue(gate_verdict(env, 'doc.document', 'action_export_pdf', [other.ids]), '別家的文件：閘門擋')
+
+
+
+@tagged('post_install', '-at_install', 'access_switch', 'partner_switch')
+class TestPartnerCalendarView(RoleMatrixCase, SwitchTools):
+    """段 4 實際登入抓到的（2026-12-11）：別家公司的老闆打開系統行事曆，hr_calendar 用登入者身分讀出席者的
+    員工資料與公司工時 → 讀不到 → 整個畫面跳「存取錯誤」。修法：受限帳號不畫上班時間灰底（calendar_reply.py）。"""
+
+    def test_calendar_working_hours_do_not_raise(self):
+        Partner = self.env['res.partner']
+        if 'hr_calendar' not in self.env.registry._init_modules:
+            self.skipTest('這個庫沒有裝 hr_calendar')
+        attendees = (self.cb | self.sb | self.env.user).partner_id.ids     # 自己＋監造方的人＋管理員
+        for everybody in (False, True):
+            hours = Partner.with_user(self.cb).get_working_hours_for_all_attendees(
+                attendees, '2026-12-14', '2026-12-20', everybody=everybody)
+            self.assertEqual(hours, [], '受限帳號不畫灰底、也不報錯')
+        # 不受限的照核心算（管理員）：回的是清單、不是被短路的空清單也可以，重點是沒有被這個覆寫攔下
+        admin_hours = Partner.get_working_hours_for_all_attendees(attendees, '2026-12-14', '2026-12-20')
+        self.assertIsInstance(admin_hours, list)
