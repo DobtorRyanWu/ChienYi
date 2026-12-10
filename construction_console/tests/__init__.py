@@ -1,1 +1,3 @@
 from . import test_console_snapshot
+from . import test_console_health
+from . import test_console_module_version

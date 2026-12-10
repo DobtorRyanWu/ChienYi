@@ -1,8 +1,8 @@
 {
-    "name": "工程監造系統 - 控台（工程總覽快照）",
-    "version": "18.0.1.0.2",
+    "name": "工程監造系統 - 控台（站台健康＋工程總覽快照）",
+    "version": "18.0.1.1.0",
     "category": "Construction/Supervision",
-    "summary": "千溢控台：各監造公司庫的工程總覽快照（正式站只裝在千溢自己的庫 qy）",
+    "summary": "千溢控台：各站健康燈號、模組版本對照、各監造公司庫的工程總覽快照（正式站只裝在千溢自己的庫 qy）",
     "description": """
 控台（工程總覽快照）
 ====================
@@ -16,6 +16,20 @@ docs/architecture/console/控台設計_多租戶集中管理.md 第四節。
   伺服器端再檢查一次筆數（≠ project_count、或從大於 0 變成 0 → 拒寫、記失敗、舊快照保留）
 
 console.server、console.job、主機代理白名單留給控台專案本身（不在本模組）。
+
+站台健康（2026-12-10，18.0.1.1.0）
+--------------------------------
+每個客戶站一列：一顆總燈（取最嚴重的那一顆）＋六顆小燈——網頁（登入頁有沒有回應）、版本（庫裡跟線上程式
+不一樣的模組數）、資料（工程數字有沒有拉到）、金鑰（拉資料用的金鑰還剩幾天）、工程（沒寫日誌、逾期缺失、
+檢驗待補）、備份（之後才量）。點小燈看那一站那一類的明細。
+
+* 資料全部由正式站主機自己量：量測程式（tools/console_agent/nas/console_measure.py）每天量一次，
+  拉資料程式（tools/console_agent/pull_health.py）判好燈號，用 replace_health() 整批寫進來
+* console.health.source：量測來源（量測時間、上次成功、上次失敗與原因；「控台 › 量測狀態」）
+* console.site／console.site.light／console.site.finding：站台、燈號、明細
+* console.module.version：模組版本對照（一個模組一列：線上程式｜各站庫裡），庫沒升級的格子標紅
+* 規矩與 replace_snapshot() 相同：先整批檢查（每站六類燈要齊全），不合格舊資料不動；
+  所有帳號對這幾張表唯讀；超過 26 小時沒有新的量測，整列變灰
 
 裝在哪裡
 --------
@@ -33,7 +47,14 @@ console.server、console.job、主機代理白名單留給控台專案本身（�
         "security/groups.xml",
         "security/ir.model.access.csv",
         "views/console_views.xml",
+        "data/console_health_data.xml",
+        "views/console_health_views.xml",
     ],
+    "assets": {
+        "web.assets_backend": [
+            "construction_console/static/src/css/console_health.css",
+        ],
+    },
     "installable": True,
     "application": True,
 }

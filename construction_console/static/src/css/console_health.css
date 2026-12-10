@@ -1,0 +1,137 @@
+/* 控台 › 站台健康（console.site 看板）與模組版本對照自己的樣式；只作用在這兩頁。 */
+
+/* 一張卡放得下六顆燈（三欄兩列）：卡片比預設的 320px 寬；正式站後台是大字（20px），寬度用 rem 跟著放大。
+   Odoo 18 把 <kanban class="…"> 放在外層的 controller 上，不在 .o_kanban_renderer 本身，所以寫成「裡面的」 */
+.o_console_site_kanban .o_kanban_renderer {
+    --KanbanRecord-width: 30rem;
+}
+
+/* 核心把第一張卡的上邊距設成 1px（給手機的直排用），桌機並排時第一張會比旁邊高一點：桌機寬度改回跟其他張一樣 */
+@media (min-width: 768px) {
+    .o_console_site_kanban .o_kanban_ungrouped .o_kanban_record:first-of-type {
+        margin-top: calc(var(--KanbanRecord-margin-v) * 0.5);
+    }
+}
+
+/* 量測過時：整張卡變淡（燈號不可當真） */
+.o_console_site_kanban .o_console_site_stale {
+    opacity: 0.55;
+}
+
+.o_console_site_kanban .o_console_site_head {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.o_console_site_kanban .o_console_badge {
+    flex: 0 0 auto;     /* 不被左邊的站名擠扁 */
+    max-width: 60%;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.3;
+}
+
+.o_console_site_kanban .o_console_site_note {
+    color: var(--bs-warning-text-emphasis, #997404);
+}
+
+/* 六顆小燈：固定三欄兩列（每一站同一個位置是同一類，一眼對得起來）；手機寬度改兩欄 */
+.o_console_site_kanban .o_console_lights {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.4rem;
+}
+
+@media (max-width: 575.98px) {
+    .o_console_site_kanban .o_console_lights {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.o_console_site_kanban .o_console_light {
+    border-radius: 0.4rem;
+    border: 1px solid transparent;
+    min-width: 0;
+}
+
+.o_console_site_kanban .o_console_light_link {
+    display: flex;
+    flex-direction: column;
+    padding: 0.35rem 0.55rem;
+    color: inherit;
+    text-decoration: none;
+}
+
+.o_console_site_kanban .o_console_light_label {
+    font-size: 0.8em;
+    opacity: 0.8;
+}
+
+.o_console_site_kanban .o_console_light_value {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+/* 燈號的顏色：字也寫著（正常／注意／幾天…），不只靠顏色 */
+.o_console_site_kanban .o_console_light_ok {
+    background: var(--bs-success-bg-subtle, #d1e7dd);
+    border-color: var(--bs-success-border-subtle, #a3cfbb);
+    color: var(--bs-success-text-emphasis, #0a3622);
+}
+
+.o_console_site_kanban .o_console_light_warning {
+    background: var(--bs-warning-bg-subtle, #fff3cd);
+    border-color: var(--bs-warning-border-subtle, #ffe69c);
+    color: var(--bs-warning-text-emphasis, #664d03);
+}
+
+.o_console_site_kanban .o_console_light_danger {
+    background: var(--bs-danger-bg-subtle, #f8d7da);
+    border-color: var(--bs-danger-border-subtle, #f1aeb5);
+    color: var(--bs-danger-text-emphasis, #58151c);
+}
+
+.o_console_site_kanban .o_console_light_muted {
+    background: var(--bs-secondary-bg-subtle, #e2e3e5);
+    border-color: var(--bs-secondary-border-subtle, #c4c8cb);
+    color: var(--bs-secondary-color, #6c757d);
+}
+
+.o_console_site_kanban .o_console_light:hover {
+    filter: brightness(0.96);
+}
+
+/* ── 控台 › 模組版本對照（伺服器端產生的一張表）── */
+.o_console_matrix_form .o_console_matrix_wrap {
+    overflow-x: auto;           /* 站台多、字級大時表格比畫面寬：表格自己左右捲，不把整頁撐寬 */
+}
+
+.o_console_matrix_form .o_console_matrix {
+    width: auto;                /* 欄寬照內容，不拉滿整頁（版號很短，拉滿會很難對齊著看） */
+    white-space: nowrap;
+}
+
+.o_console_matrix_form .o_console_matrix th {
+    position: sticky;           /* 模組很多，往下捲時欄名留在上面 */
+    top: 0;
+    background: var(--bs-body-bg, #fff);
+}
+
+.o_console_matrix_form .o_console_matrix th,
+.o_console_matrix_form .o_console_matrix td {
+    padding: 0.3rem 0.9rem;
+}
+
+.o_console_matrix_form .o_console_matrix_name {
+    font-weight: 600;
+}
+
+.o_console_matrix_form .o_console_matrix_cell_bad {
+    background: var(--bs-danger-bg-subtle, #f8d7da);
+    color: var(--bs-danger-text-emphasis, #58151c);
+    font-weight: 600;
+}
+
+.o_console_matrix_form .o_console_matrix_cell_none {
+    color: var(--bs-secondary-color, #6c757d);
+}

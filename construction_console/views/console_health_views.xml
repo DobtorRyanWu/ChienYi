@@ -1,0 +1,343 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 站台健康（2026-12-10）：一個客戶站一張卡／一列，一顆總燈＋六顆小燈；點小燈看那一站那一類的明細。 -->
+
+    <!-- ═══ 站台健康：看板 ═══ -->
+    <record id="view_console_site_kanban" model="ir.ui.view">
+        <field name="name">console.site.kanban</field>
+        <field name="model">console.site</field>
+        <field name="arch" type="xml">
+            <kanban class="o_console_site_kanban" create="false" edit="false" delete="false"
+                    group_create="false" group_edit="false" group_delete="false">
+                <field name="is_stale"/>
+                <field name="note"/>
+                <field name="kind"/>
+                <field name="overall_level"/>
+                <field name="web_level"/>
+                <field name="version_level"/>
+                <field name="data_level"/>
+                <field name="key_level"/>
+                <field name="project_level"/>
+                <field name="backup_level"/>
+                <templates>
+                    <t t-name="card">
+                        <t t-set="ov" t-value="record.overall_level.raw_value"/>
+                        <div t-attf-class="o_console_site w-100 #{record.is_stale.raw_value ? 'o_console_site_stale' : ''}">
+                            <div class="d-flex align-items-center gap-2 mb-2">
+                                <div class="flex-grow-1 o_console_site_head">
+                                    <span class="fw-bold fs-4"><field name="name"/></span>
+                                    <span t-if="record.kind.raw_value == 'template'" class="text-muted small ms-1">
+                                        <field name="kind"/>
+                                    </span>
+                                </div>
+                                <span t-attf-class="o_console_badge badge rounded-pill fs-6 #{ov == 'ok' ? 'text-bg-success' : ov == 'warning' ? 'text-bg-warning' : ov == 'danger' ? 'text-bg-danger' : 'text-bg-secondary'}">
+                                    <field name="overall_value"/>
+                                </span>
+                            </div>
+                            <div t-if="record.note.raw_value" class="o_console_site_note small mb-2">
+                                <i class="fa fa-exclamation-triangle me-1" role="img" aria-label="提醒" title="提醒"/>
+                                <field name="note"/>
+                            </div>
+                            <div class="o_console_lights">
+                                <div t-attf-class="o_console_light o_console_light_#{record.web_level.raw_value}">
+                                    <a type="object" name="action_open_web" class="o_console_light_link" title="看網頁的明細">
+                                        <span class="o_console_light_label">網頁</span>
+                                        <span class="o_console_light_value"><field name="web_value"/></span>
+                                    </a>
+                                </div>
+                                <div t-attf-class="o_console_light o_console_light_#{record.version_level.raw_value}">
+                                    <a type="object" name="action_open_version" class="o_console_light_link" title="看版本的明細">
+                                        <span class="o_console_light_label">版本</span>
+                                        <span class="o_console_light_value"><field name="version_value"/></span>
+                                    </a>
+                                </div>
+                                <div t-attf-class="o_console_light o_console_light_#{record.data_level.raw_value}">
+                                    <a type="object" name="action_open_data" class="o_console_light_link" title="看資料的明細">
+                                        <span class="o_console_light_label">資料</span>
+                                        <span class="o_console_light_value"><field name="data_value"/></span>
+                                    </a>
+                                </div>
+                                <div t-attf-class="o_console_light o_console_light_#{record.key_level.raw_value}">
+                                    <a type="object" name="action_open_key" class="o_console_light_link" title="看金鑰的明細">
+                                        <span class="o_console_light_label">金鑰</span>
+                                        <span class="o_console_light_value"><field name="key_value"/></span>
+                                    </a>
+                                </div>
+                                <div t-attf-class="o_console_light o_console_light_#{record.project_level.raw_value}">
+                                    <a type="object" name="action_open_project" class="o_console_light_link" title="看工程的明細">
+                                        <span class="o_console_light_label">工程</span>
+                                        <span class="o_console_light_value"><field name="project_value"/></span>
+                                    </a>
+                                </div>
+                                <div t-attf-class="o_console_light o_console_light_#{record.backup_level.raw_value}">
+                                    <a type="object" name="action_open_backup" class="o_console_light_link" title="看備份的明細">
+                                        <span class="o_console_light_label">備份</span>
+                                        <span class="o_console_light_value"><field name="backup_value"/></span>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <!-- ═══ 站台健康：清單（一欄一顆燈；欄寬寫死 px、欄名用短的：正式站後台是大字 20px，自動欄寬會截成「網…」）═══ -->
+    <record id="view_console_site_list" model="ir.ui.view">
+        <field name="name">console.site.list</field>
+        <field name="model">console.site</field>
+        <field name="arch" type="xml">
+            <list create="false" edit="false" delete="false" decoration-muted="is_stale">
+                <field name="is_stale" column_invisible="1"/>
+                <field name="overall_level" column_invisible="1"/>
+                <field name="web_level" column_invisible="1"/>
+                <field name="version_level" column_invisible="1"/>
+                <field name="data_level" column_invisible="1"/>
+                <field name="key_level" column_invisible="1"/>
+                <field name="project_level" column_invisible="1"/>
+                <field name="backup_level" column_invisible="1"/>
+                <field name="name" width="130px"/>
+                <field name="overall_value" string="總燈" widget="badge" width="150px"
+                       decoration-success="overall_level == 'ok'" decoration-warning="overall_level == 'warning'"
+                       decoration-danger="overall_level == 'danger'" decoration-muted="overall_level == 'muted'"/>
+                <field name="web_value" widget="badge" width="120px"
+                       decoration-success="web_level == 'ok'" decoration-warning="web_level == 'warning'"
+                       decoration-danger="web_level == 'danger'" decoration-muted="web_level == 'muted'"/>
+                <field name="version_value" widget="badge" width="130px"
+                       decoration-success="version_level == 'ok'" decoration-warning="version_level == 'warning'"
+                       decoration-danger="version_level == 'danger'" decoration-muted="version_level == 'muted'"/>
+                <field name="data_value" widget="badge" width="130px"
+                       decoration-success="data_level == 'ok'" decoration-warning="data_level == 'warning'"
+                       decoration-danger="data_level == 'danger'" decoration-muted="data_level == 'muted'"/>
+                <field name="key_value" widget="badge" width="150px"
+                       decoration-success="key_level == 'ok'" decoration-warning="key_level == 'warning'"
+                       decoration-danger="key_level == 'danger'" decoration-muted="key_level == 'muted'"/>
+                <field name="project_value" widget="badge" width="130px"
+                       decoration-success="project_level == 'ok'" decoration-warning="project_level == 'warning'"
+                       decoration-danger="project_level == 'danger'" decoration-muted="project_level == 'muted'"/>
+                <field name="backup_value" widget="badge" width="110px"
+                       decoration-success="backup_level == 'ok'" decoration-warning="backup_level == 'warning'"
+                       decoration-danger="backup_level == 'danger'" decoration-muted="backup_level == 'muted'"/>
+                <field name="note" optional="show"/>
+                <field name="db_name" optional="hide"/>
+                <field name="kind" optional="hide"/>
+                <field name="data_computed_at" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- ═══ 站台健康：一站的表單（六顆燈的說明＋全部明細）═══ -->
+    <record id="view_console_site_form" model="ir.ui.view">
+        <field name="name">console.site.form</field>
+        <field name="model">console.site</field>
+        <field name="arch" type="xml">
+            <form create="false" edit="false" delete="false" duplicate="false">
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="overall_level" invisible="1"/>
+                            <field name="overall_value" string="總燈" widget="badge"
+                                   decoration-success="overall_level == 'ok'" decoration-warning="overall_level == 'warning'"
+                                   decoration-danger="overall_level == 'danger'" decoration-muted="overall_level == 'muted'"/>
+                            <field name="db_name"/>
+                            <field name="kind"/>
+                        </group>
+                        <group>
+                            <field name="data_computed_at"/>
+                            <field name="tenant_id" invisible="not tenant_id"/>
+                            <field name="source_id" string="量測狀態"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-warning" role="alert" invisible="not note">
+                        <field name="note"/>
+                    </div>
+                    <separator string="六顆燈"/>
+                    <field name="light_ids" nolabel="1">
+                        <list>
+                            <field name="category" width="90px"/>
+                            <field name="value" string="燈" widget="badge" width="150px"
+                                   decoration-success="level == 'ok'" decoration-warning="level == 'warning'"
+                                   decoration-danger="level == 'danger'" decoration-muted="level == 'muted'"/>
+                            <field name="level" column_invisible="1"/>
+                            <field name="note"/>
+                        </list>
+                    </field>
+                    <separator string="明細"/>
+                    <field name="finding_ids" nolabel="1">
+                        <list>
+                            <field name="category" width="90px"/>
+                            <field name="title"/>
+                            <field name="message"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_console_site_search" model="ir.ui.view">
+        <field name="name">console.site.search</field>
+        <field name="model">console.site</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="db_name"/>
+                <filter name="kind_site" string="正式站" domain="[('kind', '=', 'site')]"/>
+                <filter name="kind_template" string="範本庫" domain="[('kind', '=', 'template')]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_console_site" model="ir.actions.act_window">
+        <field name="name">站台健康</field>
+        <field name="res_model">console.site</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">還沒有量測資料</p>
+            <p>站台健康由正式站主機上的量測程式每天量一次寫進來，這裡只能看。量測有沒有成功、上次失敗的原因，見「控台 › 量測狀態」。</p>
+        </field>
+    </record>
+
+    <!-- ═══ 明細：點小燈看到的清單 ═══ -->
+    <record id="view_console_site_finding_list" model="ir.ui.view">
+        <field name="name">console.site.finding.list</field>
+        <field name="model">console.site.finding</field>
+        <field name="arch" type="xml">
+            <list create="false" edit="false" delete="false">
+                <field name="site_id" width="120px"/>
+                <field name="category" width="90px"/>
+                <field name="title"/>
+                <field name="message"/>
+                <field name="data_computed_at" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_console_site_finding_form" model="ir.ui.view">
+        <field name="name">console.site.finding.form</field>
+        <field name="model">console.site.finding</field>
+        <field name="arch" type="xml">
+            <form create="false" edit="false" delete="false" duplicate="false">
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="title"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="site_id"/>
+                            <field name="category"/>
+                        </group>
+                        <group>
+                            <field name="data_computed_at"/>
+                        </group>
+                    </group>
+                    <group string="訊息">
+                        <field name="message" nolabel="1" colspan="2"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_console_site_finding_search" model="ir.ui.view">
+        <field name="name">console.site.finding.search</field>
+        <field name="model">console.site.finding</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="title"/>
+                <field name="message"/>
+                <field name="site_id"/>
+                <field name="category"/>
+                <group expand="0" string="分組">
+                    <filter name="group_site" string="站台" context="{'group_by': 'site_id'}"/>
+                    <filter name="group_category" string="類別" context="{'group_by': 'category'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_console_site_finding" model="ir.actions.act_window">
+        <field name="name">站台明細</field>
+        <field name="res_model">console.site.finding</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">這一類目前沒有明細</p>
+        </field>
+    </record>
+
+    <!-- ═══ 量測狀態：量測來源的表單（量測時間、上次成功、上次失敗與原因）═══ -->
+    <record id="view_console_health_source_form" model="ir.ui.view">
+        <field name="name">console.health.source.form</field>
+        <field name="model">console.health.source</field>
+        <field name="arch" type="xml">
+            <form create="false" edit="false" delete="false" duplicate="false">
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group string="量測狀態">
+                            <field name="pull_state" widget="badge"
+                                   decoration-success="pull_state == 'ok'" decoration-warning="pull_state in ('stale', 'never')"
+                                   decoration-danger="pull_state == 'failed'"/>
+                            <field name="data_computed_at"/>
+                            <field name="site_count"/>
+                        </group>
+                        <group string="紀錄">
+                            <field name="last_success_at"/>
+                            <field name="last_failure_at"/>
+                            <field name="code"/>
+                        </group>
+                    </group>
+                    <group string="上次失敗原因" invisible="not last_failure_reason">
+                        <field name="last_failure_reason" nolabel="1" colspan="2"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_console_measure_source" model="ir.actions.act_window">
+        <field name="name">量測狀態</field>
+        <field name="res_model">console.health.source</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_console_health_source_form"/>
+        <field name="res_id" ref="health_source_measure"/>
+    </record>
+
+    <!-- ═══ 模組版本對照：一個模組一列，線上程式｜各站庫裡（量測來源上的一張表）═══ -->
+    <record id="view_console_module_matrix_form" model="ir.ui.view">
+        <field name="name">console.health.source.module.matrix.form</field>
+        <field name="model">console.health.source</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <!-- 不用 sheet：表格要用到整頁的寬度 -->
+            <form class="o_console_matrix_form" create="false" edit="false" delete="false" duplicate="false">
+                <div class="p-3">
+                    <field name="module_matrix_html" nolabel="1" readonly="1"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_console_module_matrix" model="ir.actions.act_window">
+        <field name="name">模組版本對照</field>
+        <field name="res_model">console.health.source</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_console_module_matrix_form"/>
+        <field name="res_id" ref="health_source_measure"/>
+        <field name="context">{'console_matrix_title': True}</field>
+    </record>
+
+    <!-- ═══ 選單：控台 › 站台健康｜模組版本對照｜工程總覽｜租戶｜量測狀態（工程總覽、租戶在 console_views.xml，原樣不動）═══ -->
+    <menuitem id="menu_console_site" name="站台健康" parent="menu_console_root"
+              action="action_console_site" sequence="1"/>
+    <menuitem id="menu_console_module_matrix" name="模組版本對照" parent="menu_console_root"
+              action="action_console_module_matrix" sequence="7"/>
+    <menuitem id="menu_console_measure_source" name="量測狀態" parent="menu_console_root"
+              action="action_console_measure_source" sequence="30"/>
+</odoo>

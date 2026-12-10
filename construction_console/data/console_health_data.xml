@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 站台健康的量測來源由模組建立（所有帳號對這張表唯讀，畫面上建不了）。
+         不加 noupdate：升級時只會重寫下面列出的欄位（名稱、排序），量測狀態與站台資料不受影響。 -->
+    <record id="health_source_measure" model="console.health.source">
+        <field name="name">正式站主機量測</field>
+        <field name="code">measure</field>
+        <field name="sequence">10</field>
+    </record>
+</odoo>
