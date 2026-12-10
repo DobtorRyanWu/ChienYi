@@ -7,13 +7,20 @@ from datetime import timedelta
 from odoo import models, fields, api, SUPERUSER_ID
 from odoo.exceptions import AccessError, UserError, ValidationError
 
+from . import access_features as af
+
 # 定期閱覽者（臨時帳號）預設有效天數：
 # 頂層角色為「定期閱覽者」(group_portal_viewer 但無 group_portal_user)
 # 且未填到期日時，自動帶今日 + 此天數
 DEFAULT_OBSERVER_VALIDITY_DAYS = 90
 
 # 代操作員的登入落地頁：工程管理 > 工程總覽 > 工程案件
+
 OPERATOR_GROUP_XMLID = 'construction_supervision_base.group_operator'
+# 工程管理者（千溢工程師）：權限開關表管不到，永遠全開；也只有他們能改那張表
+ENGINEERING_MANAGER_GROUP_XMLID = 'construction_supervision_base.group_engineering_manager'
+# 參觀帳號（construction_office，選裝）：另有自己的閘門，不進權限開關表
+VISITOR_GROUP_XMLID = 'construction_office.group_visitor'
 OPERATOR_HOME_ACTION_XMLID = 'construction_supervision_base.action_supervision_project'
 # 工程管理者 = 代操作員 ＋ base.group_system（工程師）
 MANAGER_GROUP_XMLID = 'construction_supervision_base.group_engineering_manager'
@@ -507,6 +514,40 @@ class ResUsers(models.Model):
         """
         self.ensure_one()
         return bool(self._is_backend_staff() and self._dash_in_group(STAFF_GROUP_XMLID))
+
+    def _access_column(self):
+        """權限開關表上的位置 (方別, 等級)；不受表管的帳號回 None。**全系統只有這一份**（2026-12-10）。
+
+        不受表管：超級使用者、訪客、停用帳號、系統管理者與工程管理者（管理員永遠全開）、控台讀取帳號、參觀帳號，
+        以及不屬於任何等級的內部帳號（沒帶工程後台使用者、也不是角色帳號——它本來就改不到業務資料）。
+        方別：公司員工看主要公司是不是營造廠；其餘看帳號是不是營造方（_dash_is_contractor_side）。
+        代操作員是千溢的人，不分方別。等級的值與 access_features.TIERS、前台層級（PORTAL_ROLE_GROUPS）同一組。
+        """
+        self.ensure_one()
+        user = self.sudo()
+        if self._is_superuser() or self._is_public() or not user.active:
+            return None
+        if (self._dash_in_group(SYSTEM_GROUP_XMLID) or self._dash_in_group(ENGINEERING_MANAGER_GROUP_XMLID)
+                or self._dash_is_console_reader() or self._dash_in_group(VISITOR_GROUP_XMLID)):
+            return None
+        if self._dash_in_group(OPERATOR_GROUP_XMLID):
+            return (af.SIDE_SHARED, af.TIER_OPERATOR)
+        if self._is_company_staff():
+            contractor = self._dash_company_is_contractor(user.company_id)
+            return (af.SIDE_CONTRACTOR if contractor else af.SIDE_SUPERVISION, af.TIER_STAFF)
+        side = af.SIDE_CONTRACTOR if self._dash_is_contractor_side() else af.SIDE_SUPERVISION
+        if user.share:
+            for level, xmlid in PORTAL_ROLE_GROUPS:
+                if self._dash_in_group(xmlid):
+                    return (side, level)
+            return None
+        if self._is_role_account():
+            # 組合不合法（沒有層級）的角色帳號：既有的範圍規則已經讓它什麼都看不到，這裡不另外給等級
+            level = self._role_level_raw()
+            return (side, level) if level else None
+        if self._dash_in_group(DASH_CONTRACTOR_MANAGER_XMLID):
+            return (af.SIDE_CONTRACTOR, af.TIER_MANAGER)    # 舊的「營造廠主管」算營造方的主管
+        return None
 
     def _construction_org_side(self):
         """組織方別 'supervision'／'contractor'／None（S1 只定義；S2 才接上缺失類型）。

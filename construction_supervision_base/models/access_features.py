@@ -84,7 +84,7 @@ FEATURES = (
     _f('b.contract_change', _B, '工程管理', '契約變更', CRUD_APPROVE, role_read='both',
        addons=('construction_contract_change',),
        approve={'contract.change.order': ('action_review', 'action_approve', 'action_reject',
-                                          'action_do_reject', 'action_confirm')}),
+                                          'action_do_reject')}),
     _f('b.review', _B, '工程管理', '送審管制', role_read='both', addons=('construction_review',)),
     _f('b.acceptance', _B, '工程管理', '驗收與結案', CRUD_APPROVE, addons=('construction_acceptance',),
        approve={'acceptance.preliminary': ('action_review', 'action_close'),
@@ -154,7 +154,7 @@ FEATURES = (
     _f('b.hr', _B, '其他', '人事（員工、考勤、休假）', addons=('hr', 'hr_attendance', 'hr_holidays'),
        partner=PARTNER_LOCKED),
     _f('b.crm', _B, '其他', 'CRM', addons=('crm',), partner=PARTNER_LOCKED),
-    _f('b.mindmap', _B, '其他', '心智圖', addons=('qy_mindmap',), partner=PARTNER_LOCKED),
+    _f('b.mindmap', _B, '其他', '心智圖', addons=('qy_mindmap',)),
     _f('b.planning', _B, '其他', '規劃', partner=PARTNER_LOCKED,
        addons=('qy_planning', 'qy_planning_attendance', 'qy_planning_field_service',
                'qy_planning_field_service_worksheet')),
@@ -196,6 +196,13 @@ _PHONE_REVIEW_GATED_WRITE = frozenset({'p.project'})
 _NONE = frozenset()
 
 
+# 2026-12-10 使用者（看過起始值預覽後）：「待辦與行事曆、試算表、文件編輯器、心智圖、請款與工程驗收單——
+# 以上大家都要能增刪改查（到時候再關）」。這五項的後台起始值對老闆、主管也開查增改刪；
+# 「審」他沒提，照現在（不開）。這是起始值裡唯一不照現況的地方：對照檔比對時這五項要另外斷言。
+OPEN_TO_ALL = frozenset({'b.todo', 'b.spreadsheet', 'b.doc_editor', 'b.mindmap', 'b.claim'})
+_CRUD_SET = frozenset(CRUD)
+
+
 def seed_ops(side, tier, feature):
     """某一頁（side）某等級對某功能的起始值：回傳打勾的動作（frozenset）；這個等級沒有這個入口回 None。
 
@@ -210,6 +217,8 @@ def seed_ops(side, tier, feature):
             return None  # 現場人員、閱覽者沒有後台
         # 老闆、主管的後台帳號：角色帳號白名單上的功能只有「查」，其餘全關
         # （construction_company_dashboard ir_ui_menu.ROLE_MENU_XMLIDS、rule_scope 非 read 一律拒）
+        if feature.key in OPEN_TO_ALL:
+            return ops & _CRUD_SET
         if feature.role_read == 'both':
             return frozenset({OP_READ})
         return _NONE

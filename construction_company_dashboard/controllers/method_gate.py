@@ -15,11 +15,15 @@ web client 的 call_kw 一定帶 session 的庫，不受影響。
 
 XML-RPC 的身分在核心 dispatch 裡才驗（security.check）。這裡先以 uid 判定；要拒絕時**先驗帳密**再拒
 （帳密錯照核心回 AccessDenied，不讓沒登入的人拿它探測哪個 uid 是受限帳號），放行時不多驗一次（不加成本）。
+
+2026-12-10：同三條入口也是「權限開關表」的請求入口（construction_supervision_base/models/access_gate.py 的 enter_rpc：
+「查」「審」與巢狀寫入的把關，並記下這次請求從哪個功能進來）。受限帳號的閘門先判，再判開關表。
 """
 import xmlrpc.client
 
 from odoo import api, http
 from odoo.addons.base.controllers.rpc import RPC, _check_request
+from odoo.addons.construction_supervision_base.models.access_gate import enter_rpc, entry_denied, mark_entry
 from odoo.addons.web.controllers.dataset import DataSet
 from odoo.http import request
 from odoo.modules.registry import Registry
@@ -30,6 +34,16 @@ from ..models.method_gate import check_method_call, gate_verdict
 # object 服務指定模型與方法的兩個 RPC 方法（odoo/service/model.py dispatch）與它們的前五個參數
 OBJECT_RPC_METHODS = frozenset({'execute', 'execute_kw'})
 OBJECT_PARAMS_HEAD = 5      # (db, uid, password, model, method)
+
+
+def object_call_args(rpc_method, params):
+    """object 服務的呼叫參數 (args, kwargs)：execute_kw 是 (…, args, kwargs)，execute 是 (…, *args)。"""
+    rest = list(params[OBJECT_PARAMS_HEAD:])
+    if rpc_method == 'execute':
+        return rest, {}
+    args = rest[0] if rest and isinstance(rest[0], (list, tuple)) else []
+    kwargs = rest[1] if len(rest) > 1 and isinstance(rest[1], dict) else {}
+    return args, kwargs
 
 
 def gate_object_rpc(rpc_method, params, via):
@@ -55,11 +69,15 @@ def gate_object_rpc(rpc_method, params, via):
         env = api.Environment(cr, uid, {})
         if not env['res.users'].sudo().browse(uid).exists():
             return                      # 核心會拒（帳號不存在）
-        if not gate_verdict(env, model, method):
+        call_args, call_kwargs = object_call_args(rpc_method, params)
+        if not gate_verdict(env, model, method) and not entry_denied(env, model, method, call_args, call_kwargs):
+            mark_entry(env, model, method)      # 放行：記下這次請求從哪個功能進來
             return
     security.check(db, uid, passwd)     # 帳密錯 → AccessDenied（與核心相同的回應）
     with registry.cursor(readonly=True) as cr:
-        check_method_call(api.Environment(cr, uid, {}), model, method, via)
+        env = api.Environment(cr, uid, {})
+        check_method_call(env, model, method, via)
+        enter_rpc(env, model, method, call_args, call_kwargs)
 
 
 class DashDataSet(DataSet):
@@ -67,11 +85,13 @@ class DashDataSet(DataSet):
     @http.route()
     def call_kw(self, model, method, args, kwargs, path=None):
         check_method_call(request.env, model, method, '/web/dataset/call_kw')
+        enter_rpc(request.env, model, method, args, kwargs)
         return super().call_kw(model, method, args, kwargs, path=path)
 
     @http.route()
     def call_button(self, model, method, args, kwargs, path=None):
         check_method_call(request.env, model, method, '/web/dataset/call_button')
+        enter_rpc(request.env, model, method, args, kwargs)
         return super().call_button(model, method, args, kwargs, path=path)
 
 

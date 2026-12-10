@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="construction_supervision_base.AccessSwitchMatrix">
+        <div class="o_action o_access_switch">
+            <div class="o_as_head">
+                <h2 class="o_as_title">權限開關表</h2>
+                <p class="o_as_lead">每個等級能做什麼，在這裡開關，改完立刻生效。管理員不在表上，永遠全開。</p>
+                <div class="o_as_tabs" role="tablist">
+                    <t t-foreach="state.matrix.sides" t-as="side" t-key="side.key">
+                        <button type="button" role="tab" class="o_as_tab" t-att-class="{o_as_tab_active: state.page === side.key}"
+                                t-att-aria-selected="state.page === side.key ? 'true' : 'false'"
+                                t-on-click="() => this.openPage(side.key)" t-esc="side.label"/>
+                    </t>
+                    <button type="button" role="tab" class="o_as_tab" t-att-class="{o_as_tab_active: state.page === personalPage}"
+                            t-att-aria-selected="state.page === personalPage ? 'true' : 'false'"
+                            t-on-click="() => this.openPage(personalPage)">個人例外</button>
+                </div>
+            </div>
+
+            <!-- 監造方／營造方 -->
+            <div t-if="state.page !== personalPage" class="o_as_body">
+                <div class="o_as_legend">
+                    <span><span class="o_as_chip o_as_on">查</span>開</span>
+                    <span><span class="o_as_chip o_as_off">查</span>關</span>
+                    <span><span class="o_as_chip o_as_pin">查</span>固定開</span>
+                    <span><span class="o_as_chip o_as_lock">查</span>目前不能開給別家公司的人</span>
+                    <span><span class="o_as_unwired_mark"/>斜線底：這一欄的開關還沒接上，改了先不生效</span>
+                </div>
+                <div class="o_as_scroll">
+                    <table class="o_as_table">
+                        <thead>
+                            <tr>
+                                <th scope="col" class="o_as_corner">功能</th>
+                                <th t-foreach="state.matrix.tiers" t-as="tier" t-key="tier.key" scope="col">
+                                    <span class="o_as_tier" t-esc="tier.label"/>
+                                    <span t-if="tier.shared" class="o_as_tier_note">兩頁共用</span>
+                                    <span class="o_as_column_actions">
+                                        <button type="button" class="btn btn-link btn-sm" t-on-click="() => this.setColumn(tier, true)">全開</button>
+                                        <button type="button" class="btn btn-link btn-sm" t-on-click="() => this.setColumn(tier, false)">全關</button>
+                                    </span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-foreach="sections(state.matrix.features)" t-as="section" t-key="section.surface.key">
+                                <tr class="o_as_surface">
+                                    <th t-att-colspan="state.matrix.tiers.length + 1" scope="colgroup">
+                                        <t t-esc="section.surface.label"/>
+                                        <span class="o_as_count"><t t-esc="section.rows.length"/> 列</span>
+                                    </th>
+                                </tr>
+                                <tr t-foreach="section.rows" t-as="row" t-key="row.feature.key" t-att-class="{o_as_first: row.first}">
+                                    <th scope="row">
+                                        <span t-if="row.first" class="o_as_group" t-esc="row.feature.group"/>
+                                        <span class="o_as_feature" t-esc="row.feature.label"/>
+                                        <span t-if="row.feature.hint" class="o_as_hint" t-esc="row.feature.hint"/>
+                                    </th>
+                                    <t t-foreach="state.matrix.tiers" t-as="tier" t-key="tier.key">
+                                        <t t-set="cell" t-value="cellOf(row.feature, tier.key)"/>
+                                        <td t-if="!cell" class="o_as_na">沒有這個入口</td>
+                                        <td t-else="" t-att-class="{o_as_unwired: !isWired(row.feature.surface, tier.key)}">
+                                            <span class="o_as_cell">
+                                                <t t-foreach="state.matrix.ops" t-as="op" t-key="op.key">
+                                                    <span t-if="cell[op.key] === 'none'" class="o_as_chip o_as_none" aria-hidden="true"/>
+                                                    <button t-else="" type="button" t-att-class="chipClass(cell[op.key])"
+                                                            t-att-title="chipTitle(op, cell[op.key])"
+                                                            t-att-disabled="!isEditable(cell[op.key])"
+                                                            t-att-aria-pressed="cell[op.key] === 'off' ? 'false' : 'true'"
+                                                            t-on-click="() => this.toggleCell(row.feature, tier, op)" t-esc="op.label"/>
+                                                </t>
+                                            </span>
+                                        </td>
+                                    </t>
+                                </tr>
+                            </t>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 個人例外 -->
+            <div t-else="" class="o_as_body">
+                <div class="o_as_picker">
+                    <label for="o_as_user">帳號</label>
+                    <select id="o_as_user" class="form-select" t-on-change="onUserChange">
+                        <option value="">選一個帳號…</option>
+                        <option t-foreach="state.users || []" t-as="user" t-key="user.id" t-att-value="user.id"
+                                t-att-selected="state.userId === user.id">
+                            <t t-esc="user.name"/>（<t t-esc="user.login"/>）— <t t-esc="user.side_label"/><t t-if="user.side_label">・</t><t t-esc="user.tier_label"/>
+                        </option>
+                    </select>
+                </div>
+                <p t-if="!state.userMatrix" class="o_as_empty">選一個帳號，看他實際能做什麼。點格子可以只替這個帳號另外關閉或另外開啟；再點一下拿掉例外。管理員、控台讀取帳號、參觀帳號不在這張表上。</p>
+                <t t-else="">
+                    <div class="o_as_legend">
+                        <span><span class="o_as_chip o_as_on">查</span>能做</span>
+                        <span><span class="o_as_chip o_as_off">查</span>不能做</span>
+                        <span><span class="o_as_chip o_as_on o_as_overridden">查</span><span class="o_as_chip o_as_off o_as_overridden">查</span>粗框：這個帳號的例外</span>
+                    </div>
+                    <div class="o_as_scroll">
+                        <table class="o_as_table o_as_table_personal">
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="o_as_corner">功能</th>
+                                    <th scope="col">
+                                        <span class="o_as_tier" t-esc="state.userMatrix.user.name"/>
+                                        <span class="o_as_tier_note"><t t-esc="state.userMatrix.user.side_label"/><t t-if="state.userMatrix.user.side_label">・</t><t t-esc="state.userMatrix.user.tier_label"/></span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <t t-foreach="sections(state.userMatrix.features)" t-as="section" t-key="section.surface.key">
+                                    <tr class="o_as_surface"><th colspan="2" scope="colgroup" t-esc="section.surface.label"/></tr>
+                                    <tr t-foreach="section.rows" t-as="row" t-key="row.feature.key" t-att-class="{o_as_first: row.first}">
+                                        <th scope="row">
+                                            <span t-if="row.first" class="o_as_group" t-esc="row.feature.group"/>
+                                            <span class="o_as_feature" t-esc="row.feature.label"/>
+                                        </th>
+                                        <td t-att-class="{o_as_unwired: !isWired(row.feature.surface, state.userMatrix.user.tier)}">
+                                            <span class="o_as_cell">
+                                                <t t-foreach="state.matrix.ops" t-as="op" t-key="op.key">
+                                                    <t t-set="info" t-value="row.feature.cell[op.key]"/>
+                                                    <span t-if="info.tier === 'none'" class="o_as_chip o_as_none" aria-hidden="true"/>
+                                                    <button t-else="" type="button" t-att-class="chipClass(info.effective, info.override)"
+                                                            t-att-title="isEditable(info.tier) ? overrideTitle(op, info) : chipTitle(op, info.tier)"
+                                                            t-att-disabled="!isEditable(info.tier)"
+                                                            t-on-click="() => this.toggleOverride(row.feature, op)" t-esc="op.label"/>
+                                                </t>
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </t>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+            </div>
+        </div>
+    </t>
+
+</templates>

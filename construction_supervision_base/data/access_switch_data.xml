@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 權限開關表的起始值：每次安裝／升級都跑，只補還沒有的格子（手動改過的不動）。不可加 noupdate：升級時也要補新功能的格子 -->
+    <function model="construction.access.switch" name="_seed_missing"/>
+</odoo>

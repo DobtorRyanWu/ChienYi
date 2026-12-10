@@ -76,3 +76,4 @@ from . import test_dashboard_estimate_toggle_20261204   # 2026-12-04 總覽頁�
 # 2026-12-09 分級重整：公司員工（自家公司的人，監造營造都算）——後台全部能改、手機能審核；仍受限的帳號照舊
 from . import test_company_staff
 from . import test_access_baseline
+from . import test_access_switch

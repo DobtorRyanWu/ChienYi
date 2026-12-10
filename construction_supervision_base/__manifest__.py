@@ -105,6 +105,7 @@
         'security/portal_rules.xml',  # 前台成員讀取規則（引用上面的群組）
         'security/ir.model.access.csv',
         'security/company_rules.xml',  # 全域公司隔離（S3）
+        'data/access_switch_data.xml',  # 權限開關表的起始值（只補還沒有的格子）
         # Data
         'data/ir_sequence_data.xml',
         'data/document_category_data.xml',
@@ -124,6 +125,7 @@
         'views/supervision_document_views.xml',
         'views/product_views.xml',
         'views/menu.xml',
+        'views/access_switch_views.xml',  # 權限開關表的選單與畫面動作（要在 menu.xml 之後）
         'views/supervision_document_category_views.xml',
         'views/supervision_folder_views.xml',  # 需 menu.xml 的 menu_document_management
         'views/supervision_attachment_views.xml',  # 需 menu.xml 的 menu_document_management
@@ -132,6 +134,9 @@
     'assets': {
         'web.assets_backend': [
             'construction_supervision_base/static/src/css/backend.css',
+            'construction_supervision_base/static/src/access_switch/access_switch.scss',
+            'construction_supervision_base/static/src/access_switch/access_switch.js',
+            'construction_supervision_base/static/src/access_switch/access_switch.xml',
         ],
     },
     'demo': [],
