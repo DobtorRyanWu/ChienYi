@@ -50,7 +50,7 @@ const TODO_ONLY_MENUS = ["管理"];
 const TODO_ACTION_XMLID = "qy_todo.action_qy_todo_mine";
 const CALENDAR_ACTION_XMLID = "calendar.action_calendar_event";
 
-// 應用程式選單的按鈕（社群版的下拉、dobtor_web_responsive 的圖示牆都掛在這個外框上）
+// 應用程式選單的按鈕（社群版的下拉、dobtor_web_responsive 的圖示牆、qy_web_shell 的模組總覽都掛在這個外框上）
 const APPS_BUTTON = ".o_main_navbar .o_navbar_apps_menu button";
 // 手機：導覽列左邊的按鈕先開側欄，側欄最上面的「所有應用程式」才列出入口
 const MOBILE_MENU_BUTTON = ".o_main_navbar .o_menu_toggle";
@@ -60,6 +60,13 @@ const SECTIONS = ".o_main_navbar .o_menu_sections";
 const WALL = ".dw_apps_drawer .dw_drawer_body .dw_app_grid";
 const WALL_ENTRY = `${WALL} a.dw_app_tile_link`;
 const DROPDOWN_ENTRY = ".o_app[data-menu-xmlid]"; // 電腦是下拉選單裡的一列，手機是側欄裡的一列
+// 模組總覽（qy_web_shell，2026-12-11 起開發站用這個）：整頁蓋在畫面上，一個模組一格連結。
+// 最上面的「釘選」會把釘住的模組重複列一次，所以只讀下面列全部模組的那一區（依類別分區，或自訂排列的那一片）。
+const HOME = ".o_qy_home.o_qy_home_visible";
+const HOME_ALL = `${HOME} .o_qy_groups, ${HOME} .o_qy_grid[data-list="order"]`;
+const HOME_TILE = "a.o_qy_tile_link[data-menu-xmlid]";
+const HOME_ENTRY = `${HOME} ${HOME_TILE}`;
+const ANY_ENTRY = `${HOME_ENTRY}, ${WALL_ENTRY}, ${DROPDOWN_ENTRY}`;
 
 function parseArgs(argv) {
     const args = { font: null, mobile: false, shot: null, expect: "two", start: DEFAULT_START };
@@ -106,9 +113,9 @@ function checkSameList(name, actual, expected) {
 // ── 畫面上讀東西 ────────────────────────────────────────────────────────
 /** 打開應用程式選單，等入口畫出來 */
 async function showApps(page, args) {
-    // 圖示牆可以設成「登入後自動打開」（新帳號預設就是）：已經開著就不要再按，按下去是關掉
+    // 圖示牆、模組總覽都可以設成「登入後自動打開」（新帳號預設就是）：已經開著就不要再按，按下去是關掉
     await page.waitForTimeout(SETTLE_MS);
-    if (!(await page.locator(`${WALL_ENTRY}, ${DROPDOWN_ENTRY}`).count())) {
+    if (!(await page.locator(ANY_ENTRY).count())) {
         if (args.mobile) {
             await page.locator(MOBILE_MENU_BUTTON).first().click();
             await page.locator(MOBILE_ALL_APPS).first().click();
@@ -116,7 +123,7 @@ async function showApps(page, args) {
             await page.locator(APPS_BUTTON).first().click();
         }
     }
-    await page.waitForSelector(`${WALL_ENTRY}, ${DROPDOWN_ENTRY}`, { timeout: WAIT_MS });
+    await page.waitForSelector(ANY_ENTRY, { timeout: WAIT_MS });
     await page.waitForTimeout(SETTLE_MS);
 }
 
@@ -126,12 +133,16 @@ async function showApps(page, args) {
  */
 async function openApps(page, args) {
     await showApps(page, args);
-    return page.evaluate(({ wall, dropdownEntry }) => {
+    return page.evaluate(({ wall, dropdownEntry, homeAll, homeTile }) => {
         const visible = (el) => Boolean(el.offsetWidth || el.offsetHeight);
         const grids = [...document.querySelectorAll(wall)];
+        const homeAreas = [...document.querySelectorAll(homeAll)];
         let links;
         let launcher;
-        if (grids.length) {
+        if (homeAreas.length) {
+            launcher = "模組總覽";
+            links = homeAreas.flatMap((area) => [...area.querySelectorAll(homeTile)]);
+        } else if (grids.length) {
             launcher = "圖示牆";
             links = [...grids.at(-1).querySelectorAll("a.dw_app_tile_link")];
         } else {
@@ -143,14 +154,14 @@ async function openApps(page, args) {
             entries: links.filter(visible).map((link) => {
                 const img = link.querySelector("img");
                 return {
-                    name: (link.querySelector(".dw_app_tile_label") || link).textContent.trim(),
+                    name: (link.querySelector(".o_qy_tile_name, .dw_app_tile_label") || link).textContent.trim(),
                     xmlid: link.dataset.menuXmlid || "",
                     hasImg: Boolean(img),
                     imgLoaded: Boolean(img && img.complete && img.naturalWidth > 0),
                 };
             }),
         };
-    }, { wall: WALL, dropdownEntry: DROPDOWN_ENTRY });
+    }, { wall: WALL, dropdownEntry: DROPDOWN_ENTRY, homeAll: HOME_ALL, homeTile: HOME_TILE });
 }
 
 /** 伺服器給這個帳號的入口（選單服務手上的那一份） */
@@ -167,10 +178,16 @@ function serverApps(page) {
 
 /** 點應用程式選單裡的某個入口（選單要先打開），等它的畫面出來 */
 async function clickApp(page, xmlid, readySelector) {
-    const onWall = (await page.locator(WALL).count()) > 0;
-    const entry = onWall
-        ? page.locator(WALL).last().locator(`a.dw_app_tile_link[data-menu-xmlid="${xmlid}"]`)
-        : page.locator(`${DROPDOWN_ENTRY}[data-menu-xmlid="${xmlid}"]`);
+    const onHome = (await page.locator(HOME_ALL).count()) > 0;
+    const onWall = !onHome && (await page.locator(WALL).count()) > 0;
+    let entry;
+    if (onHome) {
+        entry = page.locator(HOME_ALL).locator(`a.o_qy_tile_link[data-menu-xmlid="${xmlid}"]`);
+    } else if (onWall) {
+        entry = page.locator(WALL).last().locator(`a.dw_app_tile_link[data-menu-xmlid="${xmlid}"]`);
+    } else {
+        entry = page.locator(`${DROPDOWN_ENTRY}[data-menu-xmlid="${xmlid}"]`);
+    }
     await entry.first().click();
     await page.waitForSelector(readySelector, { timeout: WAIT_MS });
     await page.waitForTimeout(SETTLE_MS);
@@ -237,7 +254,7 @@ async function checkEntries(page, args) {
     check("兩個入口都有圖示", Boolean(calendarIcon) && Boolean(todoIcon), `行事曆 ${calendarIcon.length} 字元、待辦事項 ${todoIcon.length} 字元`);
     check("兩個入口的圖示不一樣", calendarIcon !== todoIcon);
     if (entries[calendarAt].hasImg || entries[todoAt].hasImg) {
-        check("圖示牆上兩個圖示都有載入", entries[calendarAt].imgLoaded && entries[todoAt].imgLoaded);
+        check(`${launcher}上兩個圖示都有載入`, entries[calendarAt].imgLoaded && entries[todoAt].imgLoaded);
     } else {
         console.log("SKIP  這個站的應用程式選單不畫圖示（社群版的清單只有字），圖示有沒有載入不驗");
     }
