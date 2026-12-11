@@ -63,6 +63,7 @@ DASHBOARD_METHODS = frozenset({
     ('project.project', 'get_project_dashboard_data'),  # 單一工程頁（progress_dashboard.js、progress_dashboard_patch.js；先 check_access）
     ('project.project', 'get_progress_chart_data'),     # 進度表圖表（progress_chart.js、progress_dashboard.js；以本人身分讀進度表）
     ('project.project', 'dash_console_overview'),       # 控台取資料（合約 §8.1；非控台讀取帳號一律 AccessError）
+    ('project.project', 'dash_console_usage'),          # 控台取使用度（小控台第 D 段；同上，只回數字）
     # 即時損益（S1，2026-11-10；construction_general）：以看的人的權限查（不 sudo），先 check_access 工程；
     # 回傳 can_edit 讓畫面唯讀。存支出 save_profit_loss_expense 不放（受限帳號照擋）
     ('project.project', 'get_profit_loss_data'),

@@ -18,6 +18,7 @@ from . import project_dashboard
 from . import progress_dashboard_ext
 # 線 E：控台取資料方法（合約 §8.1）
 from . import console_overview
+from . import console_usage     # 2026-12-11 小控台第 D 段：控台取使用度
 # 線 I：受限帳號不在公開頻道、讀不到內部備註時訊息搜尋不出錯（合約 §0b-25）
 from . import restricted_mail
 # 線 I：伺服器動作也是呼叫自訂方法的路（合約 §0b-24）

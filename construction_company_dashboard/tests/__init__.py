@@ -14,6 +14,7 @@ from . import test_dashboard_views
 from . import test_portal_dashboard
 # 線 E：控台取資料方法
 from . import test_console_overview
+from . import test_console_usage
 # 線 F1：RPC 呼叫路徑（覆寫保留 _api）
 from . import test_rpc_dispatch
 # 線 F1：合約 §0b-20（檢試驗預警歸工程層級、營造方藏入口）
