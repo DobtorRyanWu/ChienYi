@@ -455,6 +455,15 @@ class ResUsers(models.Model):
             or self._dash_in_group(ROLE_SUPERVISION_XMLID)
         )
 
+    def _is_legacy_contractor_manager(self):
+        """原本的「營造廠主管」：內部帳號、帶營造方標記（營造廠主管群組）、不是角色帳號（沒有老闆／主管層級）。
+
+        和 _access_column 認「舊的營造廠主管算營造方的主管」是同一個條件；不看範圍、不看 TOTP（呼叫端另外看 _dash_scope_ok）。
+        """
+        self.ensure_one()
+        return bool(not self.sudo().share and not self._is_role_account()
+                    and self._dash_in_group(DASH_CONTRACTOR_MANAGER_XMLID))
+
     def _role_supervision_company_ids(self):
         """監造方角色帳號的監造公司：允許公司（company_ids）裡不是營造廠的那些（id 排序）。"""
         self.ensure_one()
@@ -588,6 +597,9 @@ class ResUsers(models.Model):
         也是照這裡逐條對出來的——兩邊用同一組功能分類常數（af.PHONE_*），測試逐格比對兩者一致。
         """
         self.ensure_one()
+        if feature_key in af.PHONE_LEGACY_MANAGER_OPEN and op in (af.OP_READ, af.OP_CREATE) \
+                and self._is_legacy_contractor_manager() and self._dash_scope_ok():
+            return True                 # 意見回饋：範圍合格的舊營造廠主管也能提、看自己的（見常數的出處）
         if feature_key in af.PHONE_SUPERVISION_ONLY and not self._portal_other_data_visible():
             return False                # 水位、意見回饋：營造方、控台讀取看不到
         if op == af.OP_READ or feature_key in af.PHONE_OPEN_TO_ALL:

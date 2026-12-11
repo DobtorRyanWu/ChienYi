@@ -9,3 +9,4 @@ from . import general_defect_improvement
 from . import review_application
 from . import payment_estimate
 from . import meeting_record
+from . import doc_template_company

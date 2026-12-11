@@ -181,6 +181,10 @@ class DocLinkedMixin(models.AbstractModel):
         template_xml_id = self._doc_default_template_xml_id()
         if template_xml_id:
             template = self.env.ref(template_xml_id, raise_if_not_found=False)
+            if template:
+                # 2026-12-11 使用者：每家公司各一份範本，產生文件時用「操作的人自己公司那份」，沒有就用共用的
+                Template = self.env['doc.template']
+                template = template._doc_variant_for(Template._doc_owner_company())
             if template and 'template_id' in Doc._fields:
                 vals['template_id'] = template.id
 

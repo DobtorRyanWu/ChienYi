@@ -248,6 +248,40 @@ class TestRoleFeedback(RolePhoneCase):
         # （mutation W2 第一輪存活：拿掉這道之後讀類別照樣被 rule_scope 擋，只有回應的樣子不同）
         self.assertEqual((status, 'error=denied' in value), ('redirect', True), f'{status} {value[:80]}')
 
+    def test_legacy_contractor_manager_feedback(self):
+        """2026-12-11 使用者（舊的營造廠主管帳號不能送意見回饋，要不要處理？）：「處理」。
+        舊的營造廠主管（只帶營造方標記、沒有層級）手機不受表管，照舊規則原本建不了；現在範圍合格的建得了本人的單、
+        只讀得到自己的、詳情與列表頁打得開。修前：建單導回 error=denied。
+        （範圍公司空白的舊營造廠主管建不出來——帳號本身的檢查擋下，所以沒有「範圍不合格」這種情況可測。）"""
+        Users = self.env['res.users'].with_context(no_reset_password=True)
+        marker = self.env.ref(CONTRACTOR_MARKER)
+
+        def legacy(login, scope):
+            user = Users.create({'name': login, 'login': login, 'groups_id': [(6, 0, [marker.id])],
+                                 'company_id': self.co_s.id, 'company_ids': [(6, 0, (self.co_s | self.co_a).ids)],
+                                 'dash_scope_company_id': scope.id})
+            user.sudo().write({'totp_secret': TOTP_FIXTURE_SECRET})
+            return user
+
+        cm = legacy('s2w_legacy_cm', self.co_a)
+        self.assertTrue(cm._is_legacy_contractor_manager() and cm._dash_scope_ok(), '前提：範圍合格的舊營造廠主管')
+        self.assertIsNone(cm._phone_column(), '前提：手機不受表管（照舊規則）')
+        others = self.env[TICKET].with_user(self.staff).sudo().create({
+            'subject': 'S2W 別人的單（舊主管）', 'description': 'x', 'category_id': self.category.id, 'channel': 'portal'})
+        status, value, ticket = self._create(cm, 'legacy', create_uid=str(self.staff.id))
+        self.assertEqual((status, 'message=created' in value), ('redirect', True), f'建單成功：{value[:80]}')
+        self.assertEqual(ticket.create_uid, cm, '擁有者是本人')
+        Ticket = self.env[TICKET].with_user(cm)
+        self.assertEqual(Ticket.search([('id', 'in', (ticket | others).ids)]), Ticket.browse(ticket.id),
+                         '讀得到自己的、讀不到別人的')
+        self.assertEqual(self._call(cm, self.fb.portal_feedback_detail, ticket.id)[0], 'render')
+        self.assertEqual(self._call(cm, self.fb.portal_feedback_list)[0], 'render')
+        # 水位照舊（這次只開意見回饋）；RPC 直接建照舊拒
+        self.assertFalse(cm._phone_can('p.water', 'read'), '水位不在這次範圍：舊營造廠主管照舊看不到')
+        with self.assertRaises(AccessError):
+            self.env[TICKET].with_user(cm).create({'subject': 'S2W RPC 舊主管', 'description': 'x',
+                                                   'category_id': self.category.id})
+
 
 # ── Z：先不強制兩步驟驗證（使用者 11-11 暫定）───────────────────────────────
 @tagged('post_install', '-at_install', MODULE)

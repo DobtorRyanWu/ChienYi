@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!--
+        文件範本每家公司各一份（2026-12-11 使用者：範本「改」成每家公司各有自己的一份；誰能改「照權限開關表」）。
+        * 讀：不收（照舊）。範本是空白表單設計、不是工程資料；跨公司受邀協作時，協作者要讀得到文件用的那份範本
+          （/dobtor_doc/load 以本人身分讀 template_id）。
+        * 增改刪：文件編輯者（group_doc_editor：公司員工、代操作員都隱含）只能動「自己公司的那一份」
+          （所屬公司有填、而且在自己允許的公司裡）；全站共用的（所屬公司空白）只有文件管理者能改（下面的管理者規則）。
+          同一群組的規則是 OR，所以管理者要有自己的一條 (1=1)，否則也會被收窄成只能改自己公司的。
+        * 簽約人、欄位、選項跟著所屬範本。
+        共用站上別家公司的人（後台角色帳號）不在這兩個群組：他們的增改刪由公司儀表板的範圍規則照開關表管
+        （construction_company_dashboard rule_scope SWITCH_WRITE_SPEC 'doc.template'）。
+        權限開關表（construction_supervision_base）另外在存取檢查那層照「文件編輯器」那一列的勾把關。
+        noupdate="0"：這是權限政策，升級時照檔案重套。
+    -->
+    <data noupdate="0">
+        <record id="rule_doc_template_editor_own_company" model="ir.rule">
+            <field name="name">文件範本：編輯者只能改自己公司的那一份</field>
+            <field name="model_id" ref="model_doc_template"/>
+            <field name="domain_force">[('company_id', '!=', False), ('company_id', 'in', company_ids)]</field>
+            <field name="groups" eval="[(4, ref('dobtor_doc_editor.group_doc_editor'))]"/>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+        <record id="rule_doc_template_manager_all" model="ir.rule">
+            <field name="name">文件範本：管理者都能改</field>
+            <field name="model_id" ref="model_doc_template"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('dobtor_doc_editor.group_doc_manager'))]"/>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+
+        <record id="rule_doc_template_signer_editor_own_company" model="ir.rule">
+            <field name="name">範本簽約人：編輯者只能改自己公司那份範本的</field>
+            <field name="model_id" ref="model_doc_template_signer"/>
+            <field name="domain_force">[('template_id.company_id', '!=', False), ('template_id.company_id', 'in', company_ids)]</field>
+            <field name="groups" eval="[(4, ref('dobtor_doc_editor.group_doc_editor'))]"/>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+        <record id="rule_doc_template_signer_manager_all" model="ir.rule">
+            <field name="name">範本簽約人：管理者都能改</field>
+            <field name="model_id" ref="model_doc_template_signer"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('dobtor_doc_editor.group_doc_manager'))]"/>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+
+        <record id="rule_doc_template_field_editor_own_company" model="ir.rule">
+            <field name="name">範本欄位：編輯者只能改自己公司那份範本的</field>
+            <field name="model_id" ref="model_doc_template_field"/>
+            <field name="domain_force">[('template_id.company_id', '!=', False), ('template_id.company_id', 'in', company_ids)]</field>
+            <field name="groups" eval="[(4, ref('dobtor_doc_editor.group_doc_editor'))]"/>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+        <record id="rule_doc_template_field_manager_all" model="ir.rule">
+            <field name="name">範本欄位：管理者都能改</field>
+            <field name="model_id" ref="model_doc_template_field"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('dobtor_doc_editor.group_doc_manager'))]"/>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+
+        <record id="rule_doc_template_field_option_editor_own_company" model="ir.rule">
+            <field name="name">範本欄位選項：編輯者只能改自己公司那份範本的</field>
+            <field name="model_id" ref="model_doc_template_field_option"/>
+            <field name="domain_force">[('field_id.template_id.company_id', '!=', False), ('field_id.template_id.company_id', 'in', company_ids)]</field>
+            <field name="groups" eval="[(4, ref('dobtor_doc_editor.group_doc_editor'))]"/>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+        <record id="rule_doc_template_field_option_manager_all" model="ir.rule">
+            <field name="name">範本欄位選項：管理者都能改</field>
+            <field name="model_id" ref="model_doc_template_field_option"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="groups" eval="[(4, ref('dobtor_doc_editor.group_doc_manager'))]"/>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+    </data>
+</odoo>

@@ -22,6 +22,7 @@ from odoo.tests import TransactionCase, tagged
 from .switch_helpers import close_partner_defaults
 
 from odoo.addons.construction_company_dashboard.models.rule_scope import (
+    ROLE_FEEDBACK_REFERENCE,
     PARTNER_ATTACHMENT,
     CORE_PARENT_CTX, CORE_PARENT_TOKEN, DENY_NOTE_CONSOLE, DENY_NOTE_CONTRACTOR,
 )
@@ -431,7 +432,9 @@ class TestScopeRules(DashScopeCase):
     # ── 「其他」類：列舉 registry 全部非抽象、非暫存模型（_other_counts 在 DashScopeCase）─────
     def test_manager_other_models_all_zero(self):
         close_partner_defaults(self.env)    # 表上替老闆主管開的（段 3）另見 test_partner_switch；這裡驗原本的「其他」類
-        nonzero, errors = self._other_counts(self.mgr_a, WHITELIST | EXPECT_FRAMEWORK)
+        # 2026-12-11 使用者「處理」：舊營造廠主管手機能提意見回饋，建單要選的類別、發生功能（設定資料）讀得到；
+        # 客服單本身仍只讀得到自己建的（這裡 mgr_a 沒建過，仍是 0），所以只扣兩個設定資料模型
+        nonzero, errors = self._other_counts(self.mgr_a, WHITELIST | EXPECT_FRAMEWORK | ROLE_FEEDBACK_REFERENCE)
         self.assertEqual(errors, {}, '列舉時不可出錯')
         self.assertEqual(nonzero, {}, '營造廠主管在「其他」類的模型必須一筆都看不到')
 

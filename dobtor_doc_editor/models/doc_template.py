@@ -63,10 +63,102 @@ class DocTemplate(models.Model):
     signer_count = fields.Integer(string='簽約人數', compute='_compute_phase8_counts')
     field_count = fields.Integer(string='欄位數', compute='_compute_phase8_counts')
 
+    # ── 每家公司各一份（2026-12-11 使用者：文件範本「改」成每家公司各有自己的一份）──────────────
+    # 公司空白＝全站共用（只有文件管理群組能改）；有填＝那家公司自己的一份，由共用的那份「複製成本公司的版本」而來，
+    # 那家公司的人照權限開關表「文件編輯器」那一列能改（規則見 security/doc_template_company_rules.xml）。
+    # 系統自動產生文件時用「操作的人自己公司那份」，沒有就用共用的（使用者 12-11 選定；_doc_variant_for）。
+    company_id = fields.Many2one(
+        'res.company',
+        string='所屬公司',
+        index=True,
+        ondelete='cascade',
+        help='空白＝全站共用的範本，只有文件管理者能改。有填＝那家公司自己的一份：'
+             '那家公司的人產生文件時會用這份，也可以自己修改。',
+    )
+    source_template_id = fields.Many2one(
+        'doc.template',
+        string='複製自',
+        index=True,
+        ondelete='set null',
+        copy=False,
+        readonly=True,
+        help='這份公司版本是從哪一份全站共用範本複製來的。系統依它找「自己公司那份」。',
+    )
+    company_variant_ids = fields.One2many(
+        'doc.template', 'source_template_id', string='各公司的版本', readonly=True)
+
+    _sql_constraints = [
+        ('company_variant_unique', 'unique(source_template_id, company_id)',
+         '同一份共用範本，每家公司只能有一份自己的版本。'),
+    ]
+
     def _compute_phase8_counts(self):
         for rec in self:
             rec.signer_count = len(rec.signer_ids)
             rec.field_count = len(rec.field_ids)
+
+    @api.model
+    def _doc_owner_company(self):
+        """「操作的人自己的公司」：產生文件時找這家公司的那份、複製成本公司版本時填這家公司。
+
+        這裡回目前公司；dobtor_doc_editor_chienyi 對營造方帳號改回它的範圍公司（共用站上別家營造廠的人，
+        目前公司是站主的公司）。
+        """
+        return self.env.company
+
+    def _doc_variant_for(self, company, include_archived=False):
+        """這份共用範本在 company 的版本；那家公司沒有自己的一份（或這份本身就是公司版本）就回自己。
+
+        以 sudo 找：只是挑範本，產生文件的人不一定讀得到每一份範本的所有欄位；找到的那份照常由文件的規則把關。
+        """
+        self.ensure_one()
+        if self.company_id or not company:
+            return self
+        # include_archived：「複製成本公司的版本」找已有的那份時連封存的也算（唯一約束不分封存；審查第 1 輪 F3）
+        variant = self.sudo().with_context(active_test=False).search(
+            [('source_template_id', '=', self.id), ('company_id', '=', company.id)]
+            + ([] if include_archived else [('active', '=', True)]), limit=1)
+        return self.browse(variant.id) if variant else self
+
+    def action_copy_for_company(self):
+        """「複製成本公司的版本」：把共用範本連同簽約人、欄位、選項複製一份給操作的人的公司，打開它。
+
+        以操作的人身分建（不 sudo）：能不能建由存取權與規則把關（公司版本只能建在自己的公司）。
+        這家公司已經有一份就直接打開那一份，不重複建。
+        """
+        self.ensure_one()
+        if self.company_id:
+            raise UserError('這份已經是公司版本了，直接修改即可。')
+        company = self._doc_owner_company()
+        existing = self._doc_variant_for(company, include_archived=True)
+        if existing == self:
+            existing = self._doc_copy_with_lines(company)
+        return {
+            'type': 'ir.actions.act_window',
+            'res_model': self._name,
+            'res_id': existing.id,
+            'view_mode': 'form',
+            'target': 'current',
+        }
+
+    def _doc_copy_with_lines(self, company):
+        """複製範本本體與簽約人、欄位、選項（One2many 預設不複製；欄位要接到新的簽約人）。"""
+        self.ensure_one()
+        new = self.copy({
+            'name': f'{self.name}（{company.name}）',
+            'company_id': company.id,
+            'source_template_id': self.id,
+        })
+        signer_map = {signer.id: signer.copy({'template_id': new.id}) for signer in self.signer_ids}
+        for field in self.field_ids:
+            new_field = field.copy({
+                'template_id': new.id,
+                'signer_id': signer_map[field.signer_id.id].id if field.signer_id.id in signer_map
+                else field.signer_id.id,
+            })
+            for option in field.option_ids:
+                option.copy({'field_id': new_field.id})
+        return new
 
     # ─── L2-v2 範本級 alias 管理（form view 用）──────────────────────
     alias_count = fields.Integer(

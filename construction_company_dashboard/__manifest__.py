@@ -172,7 +172,13 @@
     #           沒裝行事曆的站升級時會一起裝上（使用者 12-11 同意）。
     #        ② 別家公司的人能建附件：只能掛在自己改得動的單據上、或不掛單據（rule_scope PARTNER_ATTACHMENT_WRITE）
     #           → 試算表匯入 xlsx、插圖片，文件表單上的匯出 PDF／DOCX 能用。沒有資料庫欄位異動。
-    "version": "18.0.2.32.0",
+    # 2.33.0（2026-12-11，使用者答「2開，本來就要可以新增工項」「3處理」；要搭配 construction_supervision_base 6.20.0）：
+    #        ① 表上「工項」的增改有開時，別家公司的人寫工項的條件＝全域規則 AND 開關表範圍（rule_scope
+    #           SWITCH_REPLACES_GROUP_RULES；核心只給一般內部帳號改私人任務）→ 心智圖「同步到工程」能用。
+    #        ② 舊的營造廠主管讀得到自己提的意見回饋（_dash_sync_feedback_acl 多給營造方標記群組）。
+    #        ③ 文件範本每家公司各一份（使用者「1改」；搭配 dobtor_doc_editor 2.5.0）：別家公司的人照表能複製、改自己公司那份
+    #           （rule_scope SWITCH_READ_ALL_WRITE_OWN／SWITCH_WRITE_SPEC、partner_guard、method_gate）。沒有資料庫欄位異動。
+    "version": "18.0.2.33.0",
     "category": "Construction/Supervision",
     "summary": "公司儀表板：營造廠主管（唯讀）／監造主管／千溢內部各看各的；營造廠歸屬、工作天、指標",
     "description": """

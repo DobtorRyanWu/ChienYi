@@ -7,7 +7,7 @@
     #        （與預約式版本一致）
     # 1.4.0: 預約式 render context 移除 subcontractor（協力廠商欄已從模型移除；
     #        已確認 doc_template 內沒有該佔位符）
-    'version': '18.0.1.6.0',  # 1.6.0（2026-11-28）：後台角色帳號（唯讀）按「開啟線上文件」——文件已建好開唯讀預覽頁（/construction/linked-doc/<模型>/<id>），還沒建只提示，不建文件、不寫單據（models/linked_doc_role_readonly.py；閘門放行在公司儀表板 2.20.0）。其他帳號不變。 1.5.3（2026-11-27）：送審文件範本的「實際送審日」（代號 final_date）改給實際送審日期（review_date），原本給的 final_review_date 是審查日期。代號名稱不變，資料庫裡的範本不用動。 1.5.2（2026-11-22）：預約式自主檢查是全工區時，文件的通報單（slip_no）寫「全工區」
+    'version': '18.0.1.7.0',  # 1.7.0（2026-12-11）：文件範本每家公司各一份——營造方帳號「自己的公司」是範圍公司（models/doc_template_company.py；搭配 dobtor_doc_editor 2.5.0）。沒有資料庫欄位異動。 1.6.0（2026-11-28）：後台角色帳號（唯讀）按「開啟線上文件」——文件已建好開唯讀預覽頁（/construction/linked-doc/<模型>/<id>），還沒建只提示，不建文件、不寫單據（models/linked_doc_role_readonly.py；閘門放行在公司儀表板 2.20.0）。其他帳號不變。 1.5.3（2026-11-27）：送審文件範本的「實際送審日」（代號 final_date）改給實際送審日期（review_date），原本給的 final_review_date 是審查日期。代號名稱不變，資料庫裡的範本不用動。 1.5.2（2026-11-22）：預約式自主檢查是全工區時，文件的通報單（slip_no）寫「全工區」
     'category': 'Construction/Integration',
     'summary': '把 doc.linked.mixin 真實植入 ChienYi 模型（Sprint 21）',
     'description': """

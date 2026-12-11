@@ -38,9 +38,18 @@ PHONE_EXPECTED_CHANGES = {(account, 'caps', key): True for account in PHONE_OPEN
 # 監造方的角色帳號本來就是這個值。客服單只讀得到自己建的（rule_scope ROLE_FEEDBACK_OWN）。
 BACKEND_FEEDBACK_MODELS = ('construction.service.ticket', 'construction.service.category',
                            'construction.functional.module')
+# 2026-12-11 使用者（舊的營造廠主管不能送意見回饋，要不要處理？）：「處理」——舊的營造廠主管也讀得到自己提的單
 BACKEND_EXPECTED_CHANGES = {
     (account, 'models', model): 'ok/acl/acl/acl'
-    for account in ('boss/contractor/role', 'manager/contractor/role') for model in BACKEND_FEEDBACK_MODELS}
+    for account in ('boss/contractor/role', 'manager/contractor/role', 'manager/contractor/legacy')
+    for model in BACKEND_FEEDBACK_MODELS}
+# 2026-12-11 使用者：文件範本每家公司各一份、誰能改「照權限開關表」——文件編輯者（代操作員、公司員工都隱含）對範本有了增改刪的
+# 存取權，記錄規則只放「所屬公司是自己的那一份」（dobtor_doc_editor security/doc_template_company_rules.xml），
+# 這裡的量法只分「全擋／不全擋」，所以顯示 ok
+DOC_TEMPLATE_MODELS = ('doc.template', 'doc.template.signer', 'doc.template.field', 'doc.template.field.option')
+BACKEND_EXPECTED_CHANGES.update({
+    (account, 'models', model): 'ok/ok/ok/ok'
+    for account in ('operator', 'staff/supervision', 'staff/contractor') for model in DOC_TEMPLATE_MODELS})
 # 段 3：照表的後台老闆、主管（別家公司的人）
 PARTNER_ACCOUNTS = ('boss/contractor/role', 'manager/contractor/role', 'boss/supervision/role',
                     'manager/supervision/role', 'manager/contractor/legacy')
@@ -238,7 +247,7 @@ class TestAccessBaselineBackend(RoleMatrixCase, BaselineFile):
         # 對照檔要有鑑別力：公司員工改得了日誌、角色帳號改不了
         self.assertEqual(data['staff/supervision']['models']['daily.log.sheet'], 'ok/ok/ok/ok')
         self.assertNotIn('ok', data['boss/contractor/role']['models']['daily.log.sheet'].split('/')[1:])
-        installed = {model for model in BACKEND_FEEDBACK_MODELS if model in model_map}
+        installed = {model for model in BACKEND_FEEDBACK_MODELS + DOC_TEMPLATE_MODELS if model in model_map}
         self._baseline(BACKEND_FILE, data, expected={
             key: value for key, value in BACKEND_EXPECTED_CHANGES.items() if key[2] in installed},
             decided=self._partner_decided(model_map))
@@ -259,10 +268,19 @@ class TestAccessBaselineBackend(RoleMatrixCase, BaselineFile):
                 cud = VERDICT_OK if writable and model in SWITCH_WRITABLE else VERDICT_RULE
                 return VERDICT_SEP.join([read, cud, cud, cud])
             return want
+        def seed_verdict(ops):
+            # 2026-12-11 af.ROLE_SEED_OPS（「開，本來就要可以新增工項」）：可寫的模型照起始值開的那幾個動作，查照舊
+            def want(before):
+                before_read = (before or VERDICT_RULE).split(VERDICT_SEP)[0]
+                return VERDICT_SEP.join([before_read] + [VERDICT_OK if op in ops else VERDICT_RULE
+                                                         for op in ORM_OPERATIONS[1:]])
+            return want
         for account in PARTNER_ACCOUNTS:
             for model, feature in model_map.items():
                 if feature in decided_features:
                     decided[(account, 'models', model)] = verdict(model, feature in af.OPEN_TO_ALL)
+                elif feature in af.ROLE_SEED_OPS and model in SWITCH_WRITABLE:
+                    decided[(account, 'models', model)] = seed_verdict(af.ROLE_SEED_OPS[feature])
             decided[(account, 'menus')] = self._decided_menu_check(decided_features)
         # 段 3b 把核心的 mail.activity 歸到「待辦與行事曆」（access_features b.todo），對照檔原本沒有這一格：
         # 代操作員、公司員工全開＝和原本一樣能用（不受表管時核心本來就給內部帳號增改刪查）

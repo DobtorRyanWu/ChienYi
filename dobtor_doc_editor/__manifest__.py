@@ -16,7 +16,13 @@
     #        建立前先確認呼叫者對該份文件有寫入權（check_access('write')，含記錄規則）。不需要 migration。
     # 2.4.12: 複製大文件時副本另存自己的內容附件（原本沿用原文件的附件：前台協作者開副本被拒、改原文件連副本一起變）。
     #        不需要 migration；這版之前複製出來的大文件副本仍指到原文件的附件，內部帳號讀取不受影響。
-    'version': '18.0.2.4.13',
+    # 2.5.0（2026-12-11，使用者：文件範本「改」成每家公司各有自己的一份；產生文件用「操作的人自己公司那份」；誰能改「照權限開關表」）：
+    #        範本加「所屬公司」「複製自」；共用範本上「複製成本公司的版本」（連簽約人、欄位、選項一起複製）；
+    #        文件編輯者只能改自己公司的那一份，全站共用的只有文件管理者能改（security/doc_template_company_rules.xml）；
+    #        自動產生文件時用操作的人公司的那份（doc_linked_mixin）。新欄位由升級自動加；既有範本所屬公司空白＝全站共用，行為不變。
+#        改完再查一次（models/doc_template_company_guard.py；核心只在改之前查規則，審查第 1 輪：編輯者曾能把自己那份改掛別家、
+#        清成共用、把欄位搬進共用範本）；公司那份封存後再按複製＝打開封存的那份。
+    'version': '18.0.2.5.0',
     'summary': 'Google Docs 等級的 native Odoo 文件編輯器',
     'description': """
 Dobtor Doc Editor v2.1
@@ -56,6 +62,7 @@ Dobtor Doc Editor v2.1
         'security/doc_groups.xml',
         'security/ir.model.access.csv',
         'security/doc_security.xml',
+        'security/doc_template_company_rules.xml',
         'wizards/doc_field_picker_views.xml',
         'wizards/doc_bulk_import_wizard_views.xml',
         'views/doc_document_views.xml',

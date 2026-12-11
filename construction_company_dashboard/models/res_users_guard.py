@@ -576,18 +576,22 @@ class ResUsers(models.Model):
 
     @api.model
     def _dash_sync_feedback_acl(self):
-        """建意見回饋的讀取權（FEEDBACK_ACL_MODELS；只讀、給後台角色帳號的層級群組，老闆隱含主管）。可重跑；回傳新建筆數。"""
-        group = self.env.ref(ROLE_MANAGER_XMLID)
+        """建意見回饋的讀取權（FEEDBACK_ACL_MODELS；只讀、給後台角色帳號的層級群組，老闆隱含主管）。可重跑；回傳新建筆數。
+
+        2026-12-11 使用者（舊的營造廠主管不能送意見回饋，要不要處理？）：「處理」——營造方標記（營造廠主管群組）也給，
+        舊的營造廠主管才讀得到自己提的單（只讀自己建的由 rule_scope ROLE_FEEDBACK_OWN 管）。
+        """
         Access = self.env['ir.model.access'].sudo()
         created = 0
-        for model_name in FEEDBACK_ACL_MODELS:
-            model = self.env['ir.model'].sudo()._get(model_name)
-            if not model or Access.search_count([('model_id', '=', model.id), ('group_id', '=', group.id),
-                                                 ('name', '=', FEEDBACK_ACL_NAME)]):
-                continue
-            Access.create({'name': FEEDBACK_ACL_NAME, 'model_id': model.id, 'group_id': group.id,
-                           'perm_read': True, 'perm_write': False, 'perm_create': False, 'perm_unlink': False})
-            created += 1
+        for group in self.env.ref(ROLE_MANAGER_XMLID) | self.env.ref(DASH_CONTRACTOR_MANAGER_XMLID):
+            for model_name in FEEDBACK_ACL_MODELS:
+                model = self.env['ir.model'].sudo()._get(model_name)
+                if not model or Access.search_count([('model_id', '=', model.id), ('group_id', '=', group.id),
+                                                     ('name', '=', FEEDBACK_ACL_NAME)]):
+                    continue
+                Access.create({'name': FEEDBACK_ACL_NAME, 'model_id': model.id, 'group_id': group.id,
+                               'perm_read': True, 'perm_write': False, 'perm_create': False, 'perm_unlink': False})
+                created += 1
         return created
 
     @api.model

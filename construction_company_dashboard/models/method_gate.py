@@ -279,6 +279,11 @@ SWITCH_METHODS = {
     # （附件要文件「改」得動，見 rule_scope PARTNER_ATTACHMENT）
     ('doc.document', 'action_export_pdf'): ('b.doc_editor', OP_READ),
     ('doc.document', 'action_export_docx'): ('b.doc_editor', OP_READ),
+    # 2026-12-11 文件範本每家公司各一份：共用範本上「複製成本公司的版本」（以本人身分建，所屬公司只能是自己的——
+    # rule_scope SWITCH_WRITE_SPEC 'doc.template'、partner_guard）；自己公司那份上的兩顆對映按鈕（寫範本本身，全站共用的寫不動）
+    ('doc.template', 'action_copy_for_company'): ('b.doc_editor', OP_CREATE),
+    ('doc.template', 'action_auto_init_aliases'): ('b.doc_editor', OP_WRITE),
+    ('doc.template', 'action_clear_aliases'): ('b.doc_editor', OP_WRITE),
     # 試算表（spreadsheet_oca、spreadsheet_workspace；審查筆記 PARTNER_APP_spreadsheet.md §2、§4）。協作操作列的讀寫在
     # spreadsheet_workspace 內「先對試算表本身檢查權限、再 sudo」。維持擋的：「加入試算表」精靈、加入儀表板、公開分享、
     # 儀表板（後三項只有系統管理員有按鈕，不是別家公司的人才有的限制）。

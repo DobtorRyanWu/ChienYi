@@ -82,3 +82,4 @@ from . import test_phone_access
 from . import test_phone_access_review
 from . import test_partner_switch
 from . import test_review_stage3
+from . import test_doc_template_company_guard

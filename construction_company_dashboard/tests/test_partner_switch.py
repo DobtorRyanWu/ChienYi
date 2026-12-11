@@ -320,30 +320,71 @@ class TestPartnerSwitchApps(RoleMatrixCase, SwitchTools):
         self.assertEqual(gate_verdict(env, 'project.project', 'qy_mindmap_open_for_project', [self.p_a.id]), [])
         self.assertTrue(gate_verdict(env, 'project.project', 'qy_mindmap_open_for_project', [self.p_b.id]))
 
-    def test_mindmap_sync_cannot_reach_other_project(self):
-        """審查 U1：活頁簿的工程欄位 qy_mindmap 自己沒有檢查。擋法：自己填別家工程，建立時 partner_guard 就擋；
-        活頁簿已經掛著工程（別人建的、舊資料）再「同步到專案」，建任務被拒——核心規定沒有「專案使用者」群組的帳號
-        只能建不掛工程的私人任務（別家公司的帳號不能帶其他群組），所以別家公司的人連自己範圍內的工程也同步不了
-        （已知限制，HANDOFF 段 3b）。"""
+    def test_mindmap_sync_to_own_project(self):
+        """2026-12-11 使用者（問心智圖「同步到工程」要不要開）：「開，本來就要可以新增工項」。起始值：後台老闆、主管的「工項」
+        開查增改（刪不開）→ 別家公司的人把自己範圍內工程的圖同步過去，建得出工項、改得了已對應的工項；別家的工程照舊建不出來
+        （審查 U1：自己填別家工程，建立時 partner_guard 擋；活頁簿已經掛著別家工程，同步建工項被範圍擋）；「工項」的增關掉就同步不了。
+        修前：核心給一般內部帳號的寫入規則只有「自己的私人任務（不掛工程）」，自己範圍內的工程也建不出來。"""
         self._need(self.workbooks, '心智圖模組')
-        from odoo.addons.qy_mindmap.models.mindmap_tree import dump_document, empty_document, make_node
-        self._switch(CON, BOSS, 'b.project', read=True, create=True, write=True)
+        from odoo.addons.qy_mindmap.models.mindmap_tree import dump_document, empty_document, load_document, make_node
         with self.assertRaises(AccessError):
             with self.env.cr.savepoint():
                 self.env['qy.mindmap.workbook'].with_user(self.cb).create({'name': '段3 填別家', 'project_id': self.p_b.id})
-        for project in (self.p_b, self.p_a):
+
+        def sheet_for(project, *names):
             workbook = self.env['qy.mindmap.workbook'].create(
-                {'name': f'段3 同步 {project.name}', 'project_id': project.id, 'user_id': self.cb.id}).with_user(self.cb)
+                {'name': f'同步 {project.name} {names[0]}', 'project_id': project.id, 'user_id': self.cb.id})
             doc = empty_document(project.name)
-            doc['root']['children'].append(make_node(f'段3 任務 {project.name}'))
-            sheet = workbook.sheet_ids[:1]
-            sheet.data = dump_document(doc)
-            before = self.env['project.task'].search_count([('project_id', '=', project.id)])
-            with self.assertRaises(AccessError):
-                with self.env.cr.savepoint():
-                    sheet.qy_mindmap_sync_to_project()
-            self.assertEqual(self.env['project.task'].search_count([('project_id', '=', project.id)]), before,
-                             project.name)
+            for name in names:
+                doc['root']['children'].append(make_node(name))
+            sheet = workbook.sheet_ids[:1].with_user(self.cb)
+            sheet.data = dump_document(doc)     # 以本人身分存圖（心智圖的「改」）
+            return sheet
+
+        Task = self.env['project.task']
+        before = Task.search_count([('project_id', '=', self.p_b.id)])
+        sheet_b = sheet_for(self.p_b, '同步 別家任務')
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                sheet_b.qy_mindmap_sync_to_project()
+        self.assertEqual(Task.search_count([('project_id', '=', self.p_b.id)]), before, '別家的工程建不出工項')
+
+        sheet_a = sheet_for(self.p_a, '同步 自己任務一', '同步 自己任務二')
+        self.assertEqual(sheet_a.qy_mindmap_sync_to_project()['created'], 2, '自己範圍內的工程：建得出工項')
+        tasks = Task.search([('project_id', '=', self.p_a.id), ('name', 'like', '同步 自己任務')])
+        self.assertEqual((len(tasks), tasks.create_uid), (2, self.cb), '建立者是本人')
+        doc = load_document(sheet_a.data, sheet_a.name)
+        first = doc['root']['children'][0]['data']
+        first['text'] = '同步 自己任務一（改）'
+        first.pop('richText', None)
+        sheet_a.data = dump_document(doc)
+        self.assertEqual(sheet_a.qy_mindmap_sync_to_project()['updated'], 1, '改圖再同步：改得了已對應的工項')
+        self.assertEqual(Task.search_count([('project_id', '=', self.p_a.id), ('name', '=', '同步 自己任務一（改）')]), 1)
+
+        # 直接用 ORM 也是同一個範圍：自己的工程建得了；別家的工程建不了、也不能把工項改掛過去；刪照舊不行（起始值沒開）；
+        # 站主建的工項（契約工項：單價、數量會流進估驗）改不了——改、刪只限自己建的
+        own = Task.with_user(self.cb).create({'name': '同步 直接建', 'project_id': self.p_a.id})
+        own.write({'name': '同步 直接建（改自己的）'})
+        host_task = Task.create({'name': '站主的契約工項', 'project_id': self.p_a.id})
+        self.assertTrue(host_task.with_user(self.cb).search([('id', '=', host_task.id)]), '前提：讀得到站主的工項')
+        for label, attempt in (
+                ('改站主的工項', lambda: host_task.with_user(self.cb).write({'name': '別家改站主的'})),
+                ('建在別家工程', lambda: Task.with_user(self.cb).create({'name': '同步 x', 'project_id': self.p_b.id})),
+                ('改掛別家工程', lambda: own.write({'project_id': self.p_b.id})),
+                ('刪', lambda: own.unlink())):
+            with self.subTest(label):
+                with self.assertRaises(AccessError):
+                    with self.env.cr.savepoint():
+                        attempt()
+        self.assertEqual(own.sudo().project_id, self.p_a)
+
+        self._switch(CON, BOSS, 'b.task', create=False)
+        sheet_c = sheet_for(self.p_a, '同步 關掉之後')
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                sheet_c.qy_mindmap_sync_to_project()
+        self.assertFalse(Task.search_count([('name', '=', '同步 關掉之後')]), '「工項」的增關掉就同步不了')
+
 
 @tagged('post_install', '-at_install', 'access_switch', 'partner_switch')
 class TestPartnerGuard(RoleMatrixCase, SwitchTools):
@@ -709,3 +750,107 @@ class TestPartnerCalendarView(RoleMatrixCase, SwitchTools):
         self.env.invalidate_all()
         admin_rows = call_kw(Event, 'web_read', [events.ids], {'specification': {'unavailable_partner_ids': {}}})
         self.assertEqual(len(admin_rows), 2)
+
+
+@tagged('post_install', '-at_install', 'access_switch', 'partner_switch', 'doc_template_company')
+class TestDocTemplateCompany(RoleMatrixCase, SwitchTools):
+    """2026-12-11 使用者：文件範本「改」成每家公司各有自己的一份；產生文件用「操作的人自己公司那份」；誰能改「照權限開關表」。
+
+    * 全站共用的範本（所屬公司空白）：只有文件管理者能改，公司員工、別家公司的人都改不了（修前：公司員工連自己公司的也沒得改）。
+    * 「複製成本公司的版本」：連簽約人、欄位、選項一起複製，所屬公司＝操作的人的公司（別家營造廠的人＝範圍公司）；再按一次打開同一份。
+    * 自己公司那份改得了，別家公司那份改不了；別家公司的人不能把所屬公司改成別家、也不能清成空白。
+    * 產生文件時用操作的人公司那份，沒有就用共用的。表上「文件編輯器」的增關掉就複製不了。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        if 'doc.template' not in cls.env.registry or 'company_id' not in cls.env['doc.template']._fields:
+            return
+        cls.shared = cls.env.ref('dobtor_doc_editor.template_meeting_record')
+        staff_groups = ['construction_supervision_base.group_supervisor_admin']
+        cls.staff_s = cls._user('dtc_staff_s', staff_groups, company=cls.co_s, companies=cls.co_s)
+        cls.staff_s2 = cls._user('dtc_staff_s2', staff_groups, company=cls.co_s2, companies=cls.co_s2)
+
+    def setUp(self):
+        super().setUp()
+        if 'company_id' not in self.env['doc.template']._fields:
+            self.skipTest('這個庫的文件編輯器還沒有「所屬公司」')
+        Switch = self.env['construction.access.switch']
+        Switch.search([]).unlink()
+        Switch._seed_missing()
+
+    def _copy(self, user, template=None):
+        """走真的 RPC 入口（方法閘門）按「複製成本公司的版本」，回傳打開的那一份。"""
+        Template = self.env['doc.template'].with_user(user)
+        action = call_kw(Template, 'action_copy_for_company', [(template or self.shared).ids], {})
+        return self.env['doc.template'].browse(action['res_id'])
+
+    def _denied(self, fn):
+        with self.assertRaises(AccessError):
+            with self.env.cr.savepoint():
+                fn()
+
+    def test_staff_own_company_copy(self):
+        shared = self.shared
+        self.assertFalse(shared.company_id, '前提：會議記錄範本是全站共用的')
+        self._denied(lambda: shared.with_user(self.staff_s).write({'content_html': '<p>改共用</p>'}))
+        mine = self._copy(self.staff_s)
+        self.assertEqual((mine.company_id, mine.source_template_id), (self.co_s, shared))
+        self.assertEqual((len(mine.signer_ids), len(mine.field_ids), len(mine.field_ids.option_ids)),
+                         (len(shared.signer_ids), len(shared.field_ids), len(shared.field_ids.option_ids)),
+                         '簽約人、欄位、選項一起複製')
+        self.assertTrue(mine.field_ids.signer_id <= mine.signer_ids, '欄位接到新的簽約人')
+        self.assertEqual(self._copy(self.staff_s), mine, '再按一次打開同一份，不重複建')
+        mine.with_user(self.staff_s).write({'content_html': '<p>S 公司的會議記錄</p>'})
+        mine.field_ids[:1].option_ids[:1].with_user(self.staff_s).write({'value': 'S 公司會議室'})
+        # 別家公司（另一家監造公司的員工）：改不了 S 的那份，複製出自己公司的一份
+        self._denied(lambda: mine.with_user(self.staff_s2).write({'content_html': '<p>S2 改 S 的</p>'}))
+        self._denied(lambda: mine.field_ids[:1].with_user(self.staff_s2).write({'placeholder_text': 'x'}))
+        theirs = self._copy(self.staff_s2)
+        self.assertEqual(theirs.company_id, self.co_s2)
+        self.assertNotEqual(theirs, mine)
+        self.assertNotIn('S 公司', theirs.content_html or '', '複製的是共用那份，不是別家改過的')
+
+    def test_generated_document_uses_own_company_copy(self):
+        mine = self._copy(self.staff_s)
+        Template = self.env['doc.template']
+        self.assertEqual(Template.with_user(self.staff_s)._doc_owner_company(), self.co_s)
+        self.assertEqual(self.shared._doc_variant_for(self.co_s), mine)
+        self.assertEqual(self.shared._doc_variant_for(self.co_s2), self.shared, '那家公司沒有自己的一份就用共用的')
+        record = self.env['construction.meeting.record'].create({'name': '範本公司版 會議'})
+        # 以操作的人身分（目前公司＝他的公司）走產生文件那一支；sudo 只為了不受會議記錄的公司隔離影響（這裡量的是挑範本）
+        doc_s = record.with_user(self.staff_s).sudo()._create_linked_doc()
+        self.assertEqual(doc_s.template_id, mine, '操作的人是 S 公司的：用 S 公司那份')
+        doc_s2 = record.with_user(self.staff_s2).sudo()._create_linked_doc()
+        self.assertEqual(doc_s2.template_id, self.shared, '操作的人公司沒有自己的一份：用共用的')
+        # 別家營造廠的人（目前公司是站主的公司）：自己的公司是範圍公司
+        self.assertEqual(Template.with_user(self.cb)._doc_owner_company(), self.co_a)
+
+    def test_partner_copy_follows_switch(self):
+        shared = self.shared
+        self._denied(lambda: shared.with_user(self.cb).write({'content_html': '<p>改共用</p>'}))
+        staff_copy = self._copy(self.staff_s)
+        mine = self._copy(self.cb)
+        self.assertEqual(mine.company_id, self.co_a, '別家營造廠的人：所屬公司是範圍公司，不是站主的公司')
+        self.assertEqual(mine.create_uid, self.cb)
+        mine.with_user(self.cb).write({'content_html': '<p>A 營造的會議記錄</p>'})
+        mine.signer_ids[:1].with_user(self.cb).write({'name': 'A 填寫者'})
+        for label, attempt in (
+                ('改站主公司那份', lambda: staff_copy.with_user(self.cb).write({'content_html': '<p>x</p>'})),
+                ('改站主那份的欄位', lambda: staff_copy.field_ids[:1].with_user(self.cb).write({'placeholder_text': 'x'})),
+                ('把自己那份改成別家公司的', lambda: mine.with_user(self.cb).write({'company_id': self.co_s.id})),
+                ('把自己那份清成全站共用', lambda: mine.with_user(self.cb).write({'company_id': False})),
+                ('把自己的簽約人掛到別家那份',
+                 lambda: mine.signer_ids[:1].with_user(self.cb).write({'template_id': staff_copy.id}))):
+            with self.subTest(label):
+                self._denied(attempt)
+        self.assertEqual(mine.sudo().company_id, self.co_a)
+        # 監造方的別家公司的人（站主公司的角色帳號）：同一家公司，打開的是同一份、改得了
+        self.assertEqual(self._copy(self.sb), staff_copy)
+        staff_copy.with_user(self.sb).write({'description': 'sb 改說明'})
+        # 表上「文件編輯器」的增關掉：營造方老闆複製不了（已有的那份照「改」還能改）
+        self._switch(CON, BOSS, 'b.doc_editor', create=False)
+        other = self.env.ref('dobtor_doc_editor.template_self_inspection')
+        self._denied(lambda: self._copy(self.cb, other))
+        mine.with_user(self.cb).write({'description': '增關掉，改照舊'})

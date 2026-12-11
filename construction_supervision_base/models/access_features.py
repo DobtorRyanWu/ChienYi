@@ -81,10 +81,14 @@ _DEFECT_APPROVE = ('action_verify_pass', 'action_verify_fail', 'action_close', '
 
 FEATURES = (
     # ════ 後台 ════
-    _f('b.project', _B, '工程管理', '工程主檔與工項', role_read='both', read_locked=True,
-       models=('project.project', 'project.task', 'project.task.type', 'project.tags', 'project.milestone',
-               'project.project.stage', 'project.update', 'project.collaborator', 'project.task.recurrence',
-               'project.task.version', 'supervision.project.member')),
+    # 2026-12-11 拆成「工程主檔」「工項」兩列：使用者（問心智圖「同步到工程」要不要開）答「開，本來就要可以新增工項」——
+    # 同步就是在工程底下建、改工項；不拆的話開「增」連別家公司的人建工程也一起開了（見 ROLE_SEED_OPS）
+    _f('b.project', _B, '工程管理', '工程主檔', role_read='both', read_locked=True,
+       models=('project.project', 'project.milestone', 'project.project.stage', 'project.update',
+               'project.collaborator', 'supervision.project.member')),
+    _f('b.task', _B, '工程管理', '工項', role_read='both', read_locked=True,
+       models=('project.task', 'project.task.type', 'project.tags', 'project.task.recurrence', 'project.task.version'),
+       hint='心智圖「同步到工程」要這一列的增、改'),
     _f('b.progress', _B, '工程管理', '進度與排程', CRUD_APPROVE, role_read='both',
        addons=('construction_progress', 'construction_timeline', 'qy_gantt'),
        models=('general.progress.report', 'general.progress.report.line'), pending=True),
@@ -202,6 +206,9 @@ FEATURE_BY_KEY = {f.key: f for f in FEATURES}
 # 手機上「限監造單位」的功能（營造方看不到）：2026-12-10 以前寫死在 res.users._portal_other_data_visible()。
 # 起始值已經不照它（見 PHONE_OPEN_TO_ALL）；留著給不受表管的帳號照舊規則判斷（res.users._phone_legacy）。
 PHONE_SUPERVISION_ONLY = frozenset({'p.water', 'p.feedback'})
+# 2026-12-11 使用者（問「舊的營造廠主管帳號（沒轉換過的）還不能送意見回饋，要不要處理」答「處理」）：
+# 舊的營造廠主管手機不受表管（照 _phone_legacy），意見回饋的查、增另外放行給範圍合格的（每人仍只看得到自己提的）。
+PHONE_LEGACY_MANAGER_OPEN = frozenset({'p.feedback'})
 # 手機上起始值對所有等級、兩頁都全開的功能：
 #   p.water、p.feedback——使用者 2026-12-10：「水位也是大家都可以查」「意見回饋大家都要可以增加，要不然就無法所有使用者
 #   都寫意見回饋」（起始值裡不照現況的地方：對照檔比對時要另外斷言）；
@@ -225,6 +232,9 @@ PHONE_REVIEW_GATED_WRITE = frozenset({'p.project'})
 _NONE = frozenset()
 
 
+# 2026-12-11 使用者（問心智圖「同步到工程」要不要開）：「開，本來就要可以新增工項」——後台的老闆、主管對「工項」
+# 起始值開查、增、改（同步會建工項、也會改已對應的工項）；刪他沒說，照現在（不開）。不屬於上面兩組，對照檔另外斷言。
+ROLE_SEED_OPS = {'b.task': frozenset({OP_READ, OP_CREATE, OP_WRITE})}
 # 2026-12-10 使用者（看過起始值預覽後）：「待辦與行事曆、試算表、文件編輯器、心智圖、請款與工程驗收單——
 # 以上大家都要能增刪改查（到時候再關）」。這五項的後台起始值對老闆、主管也開查增改刪；
 # 「審」他沒提，照現在（不開）。這是起始值裡唯一不照現況的地方：對照檔比對時這五項要另外斷言。
@@ -248,6 +258,8 @@ def seed_ops(side, tier, feature):
             return None  # 現場人員、閱覽者沒有後台
         # 老闆、主管的後台帳號：角色帳號白名單上的功能只有「查」，其餘全關
         # （construction_company_dashboard ir_ui_menu.ROLE_MENU_XMLIDS、rule_scope 非 read 一律拒）
+        if feature.key in ROLE_SEED_OPS:
+            return ops & ROLE_SEED_OPS[feature.key]
         if feature.key in OPEN_TO_ALL:
             return ops & _CRUD_SET
         if feature.role_read == 'both' or feature.key in READ_OPEN_TO_ALL:

@@ -41,6 +41,7 @@ from odoo import api, fields, models, tools
 from odoo.exceptions import AccessError
 from odoo.osv import expression
 from odoo.tools import config
+from odoo.tools.safe_eval import safe_eval
 
 from odoo.addons.construction_supervision_base.models.res_users import ROLE_LEVEL_BOSS, ROLE_LEVEL_MANAGER
 
@@ -430,7 +431,9 @@ SWITCH_READ = {
     'calendar.event.type': (SWITCH_SHAPE_ALL,),
     'mail.activity.type': (SWITCH_SHAPE_ALL,),
     # 文件編輯器（dobtor_doc_editor；審查筆記 PARTNER_APP_doc_editor.md）：自己建的、被邀請協作的、自己公司的。
-    # 範本沒有公司欄位、全站共用 → 只能查（改範本會改到所有公司的文件）。匯出紀錄、遙測不開（照舊拒）。
+    # 範本（含簽約人、欄位、選項）讀全部（空白表單設計；跨公司受邀協作要讀得到文件用的那份）；2026-12-11 起範本有「所屬公司」
+    # （使用者：每家公司各一份、誰能改照權限開關表），增改刪只限自己公司的那一份（SWITCH_WRITE_SPEC），全站共用的照舊只能查。
+    # 匯出紀錄、遙測不開（照舊拒）。
     'doc.document': (SWITCH_SHAPE_CUSTOM, 'doc_document'),
     'doc.template': (SWITCH_SHAPE_ALL,),
     'doc.template.field': (SWITCH_SHAPE_ALL,),
@@ -451,8 +454,11 @@ SWITCH_READ_ONLY_EXTRA = frozenset({'spreadsheet.workspace.version',
                                     # 待辦的完成紀錄、延期紀錄：qy_todo 對一般使用者只給讀（紀錄由 sudo 建）
                                     'qy.todo.log', 'qy.todo.postpone.log'})
 # 只能查、增改刪照舊拒的（全站共用的參考資料）
+# 讀全部、但寫只限自己公司那一份的（文件範本每家公司各一份，2026-12-11；寫入範圍見 SWITCH_WRITE_SPEC）
+SWITCH_READ_ALL_WRITE_OWN = frozenset({
+    'doc.template', 'doc.template.signer', 'doc.template.field', 'doc.template.field.option'})
 SWITCH_READ_ONLY = frozenset(model for model, spec in SWITCH_READ.items() if spec[0] == SWITCH_SHAPE_ALL) \
-    | SWITCH_READ_ONLY_EXTRA
+    - SWITCH_READ_ALL_WRITE_OWN | SWITCH_READ_ONLY_EXTRA
 # 寫入範圍和讀取範圍不同的：行事曆只有主辦人改得到（被邀請的只看得到；回覆邀請改的是自己那一筆出席者）
 SWITCH_WRITE_SPEC = {
     # 行程只有主辦人能改。被邀請的人回覆不了邀請（核心改出席者、回覆時的留言都要行程的「改」）：放寬「改」的話，
@@ -464,7 +470,21 @@ SWITCH_WRITE_SPEC = {
     # 試算表照 OCA 的分享規則：改＝擁有者或可編輯的人；建、刪＝擁有者；唯讀分享的人只能看（審查 r4）
     'spreadsheet.spreadsheet': (SWITCH_SHAPE_OWN, 'owner_id'),
     ('spreadsheet.spreadsheet', 'write'): (SWITCH_SHAPE_CUSTOM, 'spreadsheet_write'),
+    # 工項（2026-12-11，使用者「開，本來就要可以新增工項」）：建＝自己範圍內的工程；改、刪只限自己建的。
+    # 契約工項沒有欄位層級的保護（單價、數量會流進估驗計價），站主匯入的工項別家公司的人不能動；心智圖同步改的是自己建的那些。
+    ('project.task', 'write'): (SWITCH_SHAPE_CUSTOM, 'task_own_in_scope'),
+    ('project.task', 'unlink'): (SWITCH_SHAPE_CUSTOM, 'task_own_in_scope'),
+    # 文件範本：只限自己公司的那一份（所屬公司＝自己的公司；空白＝全站共用，不給）；簽約人、欄位、選項跟著所屬範本
+    'doc.template': (SWITCH_SHAPE_CUSTOM, 'doc_template_own'),
+    'doc.template.signer': (SWITCH_SHAPE_CUSTOM, 'doc_template_line_own'),
+    'doc.template.field': (SWITCH_SHAPE_CUSTOM, 'doc_template_line_own'),
+    'doc.template.field.option': (SWITCH_SHAPE_CUSTOM, 'doc_template_option_own'),
 }
+# 2026-12-11（使用者問心智圖「同步到工程」要不要開，答「開，本來就要可以新增工項」）：表上「工項」的增、改有開時，
+# 別家公司的人寫這些模型的條件＝全域規則（多公司隔離）AND 開關表的範圍，核心的群組規則不算。原因：核心給一般內部帳號
+# （沒有「專案使用者」群組，別家公司的帳號不帶）的工項寫入規則只有 project_todo 的「只能動自己的私人任務（不掛工程）」，
+# 和「工程在自己範圍內」恆相斥——不換的話表上的勾等於沒作用。讀取照舊（核心規則 AND 範圍）。
+SWITCH_REPLACES_GROUP_RULES = frozenset({'project.task'})
 # 別家公司的人可以建、寫的暫存精靈 → 要表上哪個功能的「查」（精靈裡真正的讀寫照常經過開關表與範圍規則）。
 # 指到哪一筆待辦、指派給誰，由 partner_guard 檢查寫進去的 id 本人讀得到（精靈的 related 欄位是 sudo 算的）。
 # 2026-12-11（使用者對已知限制 4、5 的回覆「解決既有問題」）：別家公司的人建、改、刪附件。
@@ -577,6 +597,8 @@ class IrRule(models.Model):
                 return self._dash_and(core, self._dash_invited_domain(model_name, user))
             switch_domain = self._dash_switch_write_domain(model_name, mode, user, kind)
             if switch_domain is not None:
+                if model_name in SWITCH_REPLACES_GROUP_RULES:
+                    core = self._dash_core_global_domain(model_name, mode)
                 return self._dash_and(core, switch_domain)
             attachment_domain = self._dash_partner_attachment_domain(model_name, user, kind)
             if attachment_domain is not None:
@@ -660,6 +682,29 @@ class IrRule(models.Model):
         return [(f'{prefix}company_id', 'in', self._dash_switch_companies(user, kind))]
 
     @api.model
+    def _dash_switch_custom_task_own_in_scope(self, prefix, user, kind):
+        """工項的改、刪：自己範圍內工程上、自己建的（見 SWITCH_WRITE_SPEC）。範圍算不出來回空條件（＝不放行）。"""
+        scope = self._dash_scope_read_domain('project.task', user, kind=kind)
+        if not scope:
+            return []
+        return expression.AND([scope, [(f'{prefix}create_uid', '=', user.id)]])
+
+    @api.model
+    def _dash_switch_custom_doc_template_own(self, prefix, user, kind):
+        """文件範本的寫入：所屬公司是自己的公司（空白＝全站共用，不給）。"""
+        return [(f'{prefix}company_id', 'in', self._dash_switch_companies(user, kind))]
+
+    @api.model
+    def _dash_switch_custom_doc_template_line_own(self, prefix, user, kind):
+        """範本的簽約人、欄位：所屬範本是自己公司的那一份。"""
+        return self._dash_switch_custom_doc_template_own(f'{prefix}template_id.', user, kind)
+
+    @api.model
+    def _dash_switch_custom_doc_template_option_own(self, prefix, user, kind):
+        """範本欄位的選項：所屬欄位的範本是自己公司的那一份。"""
+        return self._dash_switch_custom_doc_template_own(f'{prefix}field_id.template_id.', user, kind)
+
+    @api.model
     def _dash_switch_custom_workspace_version(self, prefix, user, kind):
         """試算表版本：所屬試算表看得到才看得到（any 會套試算表自己的記錄規則，路徑式不會）。"""
         return [(f'{prefix}spreadsheet_id', 'any', [])]
@@ -731,6 +776,18 @@ class IrRule(models.Model):
         if spec:   # 寫入範圍和讀取範圍不同的（行事曆、待辦、試算表）；(模型, 動作) 優先
             return self._dash_switch_spec_domain(spec, '', user, kind) or None
         return self._dash_scope_read_domain(model_name, user, kind=kind) or None
+
+    @api.model
+    def _dash_core_global_domain(self, model_name, mode):
+        """核心規則裡只取全域規則（不分群組的，例：多公司隔離）的交集；用在 SWITCH_REPLACES_GROUP_RULES。
+
+        和核心 ir.rule._compute_domain 同一個算法，少了群組規則那一段（這幾個模型沒有 _inherits，不用補父模型）。
+        """
+        assert not self.env[model_name]._inherits, model_name
+        eval_context = self._eval_context()
+        domains = [expression.normalize_domain(safe_eval(rule.domain_force, eval_context) if rule.domain_force else [])
+                   for rule in self._get_rules(model_name, mode=mode).sudo() if not rule.groups]
+        return expression.AND(domains) if domains else []
 
     @api.model
     def _dash_partner_attachment_domain(self, model_name, user, kind):

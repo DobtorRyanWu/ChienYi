@@ -92,7 +92,10 @@ class TestTemplateField(TransactionCase):
     # ─── ACL ─────────────────────────────────────────────────────────
 
     def test_editor_cannot_create_template_field(self):
-        """editor 群組對 doc.template.field 只有 read，create 應該 AccessError。"""
+        """editor 群組對全站共用範本（所屬公司空白）的欄位不能建，應該 AccessError。
+
+        2026-12-11 起 editor 有建立權，但只限自己公司那一份範本（security/doc_template_company_rules.xml）；
+        tpl_a 是全站共用的，被記錄規則擋。"""
         signer = self.Signer.create({
             'template_id': self.tpl_a.id,
             'name': '業務',

@@ -37,10 +37,13 @@ PARTNER_REFS = {
     'spreadsheet.workspace.folder': {'parent_id': 'spreadsheet.workspace.folder', 'company_id': OWN_COMPANY},
     'spreadsheet.workspace.template': {'company_id': OWN_COMPANY},
     'spreadsheet.workspace.version.save': {'spreadsheet_id': 'spreadsheet.spreadsheet'},
+    # 文件範本每家公司各一份（2026-12-11）：所屬公司只能是自己的、不可清成空白（空白＝全站共用）；
+    # 簽約人、欄位、選項掛到哪一份由「改完還在範圍內」那道查（範本讀全部，看得到不代表能掛）
+    'doc.template': {'company_id': OWN_COMPANY, 'source_template_id': 'doc.template'},
 }
 # 這些模型的公司不可清成空白（空白＝全站共用：資料夾與模板別家公司的人都看得到）
 NO_BLANK_COMPANY = frozenset({
-    'spreadsheet.spreadsheet', 'spreadsheet.workspace.folder', 'spreadsheet.workspace.template'})
+    'spreadsheet.spreadsheet', 'spreadsheet.workspace.folder', 'spreadsheet.workspace.template', 'doc.template'})
 # 別家公司的人不可設的欄位：把試算表分享給「群組」（例：所有內部帳號）＝分享給全站所有公司的人，還可以給編輯權
 NO_GROUP_SHARE_FIELDS = {
     'spreadsheet.spreadsheet': ('contributor_group_ids', 'reader_group_ids'),
