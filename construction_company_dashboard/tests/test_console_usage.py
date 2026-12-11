@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from freezegun import freeze_time
 
-from odoo import fields
+from odoo import fields, models
 from odoo.exceptions import AccessError
 from odoo.tests import tagged
 
@@ -133,6 +133,23 @@ class TestConsoleUsage(DashScopeCase):
         text = json.dumps(result, ensure_ascii=False)
         for user in (self.portal_a, self.mgr_a, self.console):
             self.assertNotIn(user.login, text)
+
+    def test_login_log_create_uid_as_integer(self):
+        """hr_presence 把 res.users.log 的 create_uid 改成整數欄位（開發站有裝）：分組拿到的是 id，也要算得到人。
+
+        不管這個庫有沒有裝 hr_presence，都把登入紀錄的分組結果換成 id 來驗。
+        """
+        Log = type(self.env['res.users.log'])
+        real = Log._read_group
+
+        def as_ids(model, domain, groupby=(), *args, **kwargs):
+            rows = real(model, domain, groupby, *args, **kwargs)
+            return [tuple(value.id if isinstance(value, models.BaseModel) else value for value in row) for row in rows]
+        with patch.object(Log, '_read_group', as_ids):
+            before = self._usage()
+            self._login(self.mgr_a)
+            delta = self._delta(self._usage(), before)
+        self.assertEqual((delta['active_users'], delta['login_users']), (1, 1))
 
     # ── 2. 有在用的人 ─────────────────────────────────────────────────────
     def test_login_only_and_create_only_both_count(self):

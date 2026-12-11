@@ -106,7 +106,8 @@ class ProjectProject(models.Model):
         """這個模型裡符合條件的資料，是哪些人建的（{user id}；排除的人不算）。"""
         rows = self.env[model].sudo().with_context(active_test=False)._read_group(
             domain + [('create_uid', 'not in', excluded)], ['create_uid'])
-        return {user.id for user, in rows if user}
+        # hr_presence 把 res.users.log 的 create_uid 改成整數欄位（開發站有裝）：分組拿到的是 id，不是帳號
+        return {user if isinstance(user, int) else user.id for user, in rows if user}
 
     @api.model
     def _dash_usage_projects(self):

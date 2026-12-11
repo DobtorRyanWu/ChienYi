@@ -171,6 +171,9 @@ class TestMethodGateHttp(HttpCase):
         # 控台取資料方法照常（控台實際也是用 API key：tools/console_agent/pull_overview.py）
         overview = self._xmlrpc(self.console, key, 'project.project', 'dash_console_overview', [])
         self.assertIn('projects', overview)
+        # 控台取使用度（小控台第 D 段）：也走這條路，閘門要放行
+        usage = self._xmlrpc(self.console, key, 'project.project', 'dash_console_usage', [])
+        self.assertEqual(usage['window_days'], 7)
         # 監造方：同一個自訂方法照常
         result = self._xmlrpc(self.sup, PASSWORD, model, method, [[self.p_a.id]])
         self.assertEqual(result['res_model'], 'supervision.photo')

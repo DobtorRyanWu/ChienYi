@@ -55,7 +55,7 @@ OVERRIDDEN_BUT_ALLOWED = (('project.project', 'fields_get'), ('project.project',
 EXPECT_DASHBOARD_METHODS = (
     ('project.project', 'get_dash_company_kpis'), ('project.project', 'action_dash_drilldown'),
     ('project.project', 'get_project_dashboard_data'), ('project.project', 'get_progress_chart_data'),
-    ('project.project', 'dash_console_overview'),
+    ('project.project', 'dash_console_overview'), ('project.project', 'dash_console_usage'),
 )
 SECRET_B32 = 'JBSWY3DPEHPK3PXQ'
 
