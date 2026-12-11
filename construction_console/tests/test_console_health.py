@@ -131,7 +131,7 @@ class TestConsoleHealth(TransactionCase):
              make_finding('jt', 'version', 'mod_b')],
             [make_module('mod_a', installs=(('jt', '18.0.1.0.0'), ('golden', False)))])
         self.assertEqual(self._replace(payload),
-                         {'ok': True, 'sites': 2, 'lights': 18, 'findings': 2, 'modules': 1})
+                         {'ok': True, 'sites': 2, 'lights': 18, 'findings': 2, 'modules': 1, 'new_red': []})
         return self._state()
 
     def _good(self):
@@ -575,13 +575,13 @@ class TestConsoleHealth(TransactionCase):
         self.assertEqual([row['name'] for row in rows], ['jt', 'golden'])
 
     def test_menus(self):
-        """控台 › 站台健康｜模組版本對照｜工程總覽｜租戶｜量測狀態。"""
+        """控台 › 站台健康｜模組版本對照｜換版紀錄｜工程總覽｜租戶｜量測狀態。"""
         root = self.env.ref('construction_console.menu_console_root')
-        xmlids = ('menu_console_site', 'menu_console_module_matrix', 'menu_console_project', 'menu_console_tenant',
-                  'menu_console_measure_source')
+        xmlids = ('menu_console_site', 'menu_console_module_matrix', 'menu_console_version_history',
+                  'menu_console_project', 'menu_console_tenant', 'menu_console_measure_source')
         menus = [self.env.ref(f'construction_console.{xmlid}') for xmlid in xmlids]
         ordered = self.env['ir.ui.menu'].search([('parent_id', '=', root.id)])
-        self.assertEqual(list(ordered), menus, '控台底下就這五個，照這個順序')
+        self.assertEqual(list(ordered), menus, '控台底下就這六個，照這個順序')
         board = self.env.ref('construction_console.action_console_site_board')
         self.assertEqual(menus[0].action, board, '站台健康開的是三種長相的首頁')
         self.assertEqual(board.tag, 'construction_console.site_health_board')
@@ -589,7 +589,9 @@ class TestConsoleHealth(TransactionCase):
         self.assertEqual((site_list.res_model, site_list.view_mode), ('console.site', 'list,form'),
                          '首頁的「清單」鈕開這裡；舊的看板拿掉了')
         self.assertFalse(self.env.ref('construction_console.view_console_site_kanban', raise_if_not_found=False))
+        history = self.env.ref('construction_console.action_console_version_history')
+        self.assertEqual((menus[2].action, history.tag), (history, 'construction_console.version_history'))
         measure = self.env.ref('construction_console.health_source_measure')
-        for menu in (menus[1], menus[4]):
+        for menu in (menus[1], menus[5]):
             self.assertEqual((menu.action.res_model, menu.action.res_id), ('console.health.source', measure.id),
                              menu.name)

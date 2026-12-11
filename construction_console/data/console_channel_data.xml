@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 站內通知（第 C 段，18.0.1.4.0）：「小控台」討論頻道。新紅燈當天由 OdooBot 在這裡說一聲（同一則也由 NAS 發 Discord）。
+         只有控台檢視群組的人看得到（group_public_id），而且自動加入（group_ids）；頻道訊息不寄 email。
+         noupdate：名稱、說明之後有人改過，升級不蓋回去。 -->
+    <data noupdate="1">
+        <record id="channel_console" model="discuss.channel">
+            <field name="name">小控台</field>
+            <field name="channel_type">channel</field>
+            <field name="description">站台健康：新紅燈當天在這裡說一聲</field>
+            <field name="group_public_id" ref="group_console_user"/>
+            <field name="group_ids" eval="[(4, ref('group_console_user'))]"/>
+        </record>
+    </data>
+</odoo>

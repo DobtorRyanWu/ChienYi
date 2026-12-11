@@ -18,8 +18,8 @@ from .test_console_health import (
 SOURCE_CODE = 'test_board'
 BOARD_KEYS = {'computed_at', 'state', 'stale', 'note', 'host', 'sites', 'counts', 'categories'}
 ROW_KEYS = {'id', 'name', 'kind', 'db_name', 'subtitle', 'db_size_text', 'overall_level', 'overall_value',
-            'danger_count', 'warning_count', 'lights'}
-CELL_KEYS = {'category', 'label', 'level', 'value', 'note', 'finding_count', 'first_finding'}
+            'danger_count', 'warning_count', 'lights', 'growth_text'}
+CELL_KEYS = {'category', 'label', 'level', 'value', 'note', 'finding_count', 'first_finding', 'streak_days'}
 SITE_LABELS = ('網頁', '版本', '資料', '金鑰', '工程', '備份', '憑證', '排程', '錯誤')
 
 

@@ -364,7 +364,11 @@ class ConsoleHealthSource(models.Model):
         return None
 
     def replace_health(self, payload):
-        """整批替換這個來源的站台、燈號、明細與模組版本（一個交易）。回 {'ok': True, 筆數…} 或 {'ok': False, 'reason'}。"""
+        """整批替換這個來源的站台、燈號、明細與模組版本（一個交易）。回 {'ok': True, 筆數…} 或 {'ok': False, 'reason'}。
+
+        同一個交易裡也寫當天的每日紀錄（console.site.day；同一天重跑就蓋掉），回傳的 new_red 是今天新變紅的格子
+        （第 C 段，18.0.1.4.0 起；拉資料程式拿它發 Discord）。
+        """
         self.ensure_one()
         self._console_check_health_puller()
         source = self.sudo()
@@ -397,9 +401,10 @@ class ConsoleHealthSource(models.Model):
             'disk_version': row['disk_version'],
             'installs': [[cell['site'], cell['version']] for cell in row['installs']],
         } for row in payload['modules']])
+        new_red = env['console.site.day']._console_record_day(source, payload)
         source.write({'data_computed_at': payload['computed_at'], 'last_success_at': fields.Datetime.now()})
         return {'ok': True, 'sites': len(sites), 'lights': len(lights), 'findings': len(findings),
-                'modules': len(modules)}
+                'modules': len(modules), 'new_red': new_red}
 
 
 class ConsoleSite(models.Model):
@@ -537,6 +542,9 @@ class ConsoleSite(models.Model):
                 continue
             board['sites'].append(row)
             board['counts'][row['overall_level']] += 1
+        # 時間感（第 C 段）：每格連續亮幾天、每站近 7 天／主機近 30 天庫長多少
+        rows = ([board['host']] if board['host'] else []) + board['sites']
+        self.env['console.site.day']._console_board_history(source, rows)
         return board
 
     def _console_board_row(self, labels):

@@ -10,6 +10,12 @@
         <field name="tag">construction_console.site_health_board</field>
     </record>
 
+    <!-- ═══ 換版紀錄（18.0.1.4.0；static/src/history/）：每天量到的模組版號跟前一天比出來的 ═══ -->
+    <record id="action_console_version_history" model="ir.actions.client">
+        <field name="name">換版紀錄</field>
+        <field name="tag">construction_console.version_history</field>
+    </record>
+
     <!-- ═══ 站台健康：清單（一欄一顆燈；欄寬寫死 px、欄名用短的：正式站後台是大字 20px，自動欄寬會截成「網…」）═══ -->
     <record id="view_console_site_list" model="ir.ui.view">
         <field name="name">console.site.list</field>
@@ -283,11 +289,13 @@
         <field name="context">{'console_matrix_title': True}</field>
     </record>
 
-    <!-- ═══ 選單：控台 › 站台健康｜模組版本對照｜工程總覽｜租戶｜量測狀態（工程總覽、租戶在 console_views.xml，原樣不動）═══ -->
+    <!-- ═══ 選單：控台 › 站台健康｜模組版本對照｜換版紀錄｜工程總覽｜租戶｜量測狀態（工程總覽、租戶在 console_views.xml，原樣不動）═══ -->
     <menuitem id="menu_console_site" name="站台健康" parent="menu_console_root"
               action="action_console_site_board" sequence="1"/>
     <menuitem id="menu_console_module_matrix" name="模組版本對照" parent="menu_console_root"
               action="action_console_module_matrix" sequence="7"/>
+    <menuitem id="menu_console_version_history" name="換版紀錄" parent="menu_console_root"
+              action="action_console_version_history" sequence="8"/>
     <menuitem id="menu_console_measure_source" name="量測狀態" parent="menu_console_root"
               action="action_console_measure_source" sequence="30"/>
 </odoo>

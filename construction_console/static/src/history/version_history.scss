@@ -1,0 +1,164 @@
+// 換版紀錄：跟站台健康同一套紙與鋼藍（顏色變數在 .o_console_board，site_health_board.scss）。
+// 字級全用 rem（正式站後台根字級 20px）；斷點用 px。
+
+.o_console_history {
+    .o_cb_body { max-width: 72rem; }
+    .o_vh_link { font-size: .7rem; color: var(--cb-steel); margin-left: .3rem; }
+}
+
+.o_vh_now, .o_vh_log {
+    background: var(--cb-sheet);
+    border: 1px solid var(--cb-line2);
+    padding: .8rem 1rem .9rem;
+}
+.o_vh_log { margin-top: .9rem; }
+
+.o_vh_head {
+    margin-bottom: .5rem;
+    h1 { margin: 0; font-size: 1.3rem; font-weight: 700; color: var(--cb-ink); }
+    p { margin: .2rem 0 0; font-size: .7rem; color: var(--cb-ink2); max-width: 52rem; }
+}
+
+// 上半：各站現在
+.o_vh_table {
+    width: 100%;
+    min-width: 34rem;
+    border-collapse: collapse;
+    border: 2px solid var(--cb-steel);
+    table-layout: fixed;
+    thead th {
+        font-size: .72rem;
+        font-weight: 700;
+        background: #eef1f2;
+        padding: .3rem .5rem;
+        border: 1px solid var(--cb-line2);
+        border-bottom: 2px solid var(--cb-steel);
+        text-align: left;
+        white-space: nowrap;
+    }
+    .o_vh_site_h { width: 7.5rem; }
+    .o_vh_count_h { width: 7.5rem; }
+    .o_vh_since_h { width: 14rem; }
+    td, th[scope="row"] {
+        border: 1px solid var(--cb-line2);
+        padding: .4rem .5rem;
+        vertical-align: middle;
+        font-size: .74rem;
+    }
+    tr.o_cb_tpl > * { background: var(--cb-mute-t); }
+    tr.o_cb_tpl .o_vh_site { color: var(--cb-ink2); }
+}
+
+.o_vh_site { font-size: 1rem; font-weight: 700; white-space: nowrap; }
+
+.o_vh_count {
+    font-weight: 700;
+    white-space: nowrap;
+    .o_cb_mark { display: inline-block; vertical-align: -.25rem; margin-right: .3rem; width: 1.05rem; height: 1.05rem; }
+    .o_cb_warning & { color: var(--cb-ochre); background: var(--cb-ochre-t); }
+    .o_cb_ok & { color: var(--cb-steel); }
+}
+
+.o_vh_since { color: var(--cb-ink2); }
+.o_vh_mods { color: var(--cb-ink2); overflow-wrap: anywhere; }
+
+// 下半：每一天一列，左邊日期、右邊幾塊
+.o_vh_none { font-size: .78rem; color: var(--cb-ink2); margin: .3rem 0 0; }
+
+.o_vh_days {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.o_vh_day {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: .8rem;
+    padding: .6rem 0;
+    border-top: 1px solid var(--cb-line1);
+    &:first-child { border-top: 0; padding-top: .2rem; }
+}
+
+.o_vh_date {
+    font-weight: 700;
+    font-size: .86rem;
+    color: var(--cb-ink);
+    padding-top: .15rem;
+    white-space: nowrap;
+}
+
+.o_vh_blocks {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    min-width: 0;
+}
+
+.o_vh_block {
+    border-left: 3px solid var(--cb-line3);
+    padding: .1rem 0 .1rem .6rem;
+    h3 {
+        margin: 0 0 .25rem;
+        font-size: .76rem;
+        font-weight: 400;
+        color: var(--cb-ink2);
+        b { font-size: .9rem; color: var(--cb-ink); margin-right: .5rem; }
+        i { color: var(--cb-steel); margin-right: .35rem; }
+    }
+    &.o_vh_deploy { border-left-color: var(--cb-steel); h3 { color: var(--cb-ink); font-weight: 700; } }
+    &.o_vh_followed {
+        border-left-color: var(--cb-line2);
+        h3 { margin: 0; b { font-size: .8rem; margin-right: .4rem; } i { color: var(--cb-steel); } }
+    }
+}
+
+.o_vh_changes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+    gap: .15rem 1rem;
+}
+
+.o_vh_chg {
+    display: flex;
+    justify-content: space-between;
+    gap: .6rem;
+    font-size: .7rem;
+    padding: .12rem 0;
+    border-bottom: 1px dotted var(--cb-line2);
+    min-width: 0;
+    .o_vh_mod { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cb-ink); }
+    .o_vh_ver { white-space: nowrap; color: var(--cb-ink2); font-variant-numeric: tabular-nums;
+                i { margin: 0 .25rem; color: var(--cb-line3); }
+                em { font-style: normal; font-weight: 700; margin-left: .3rem; } }
+    &.o_vh_up .o_vh_ver { color: var(--cb-steel); }
+    &.o_vh_down .o_vh_ver { color: var(--cb-red); }
+    &.o_vh_install .o_vh_ver { color: var(--cb-steel); font-weight: 700; }
+    &.o_vh_remove { .o_vh_mod { text-decoration: line-through; color: var(--cb-ink2); } }
+}
+
+.o_vh_more { padding: .1rem 0; font-size: .68rem; }
+
+@media (max-width: 767px) {
+    .o_vh_day { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+    .o_vh_changes { grid-template-columns: minmax(0, 1fr); }
+    // 手機：表格改成一站一塊（站名＋落後一行，從哪天、哪些模組在下面），不用在框裡左右捲
+    .o_vh_table {
+        min-width: 0;
+        border-width: 1px;
+        thead { display: none; }
+        tbody { display: block; }
+        tr {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            border-top: 1px solid var(--cb-line2);
+            &:first-child { border-top: 0; }
+        }
+        td, th[scope="row"] { display: block; border: 0; }
+        .o_vh_since, .o_vh_mods { grid-column: 1 / -1; padding-top: 0; }
+        .o_vh_since:empty, .o_vh_mods:empty { display: none; }
+    }
+}

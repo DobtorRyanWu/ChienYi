@@ -1,6 +1,6 @@
 {
     "name": "工程監造系統 - 控台（站台健康＋工程總覽快照）",
-    "version": "18.0.1.3.0",
+    "version": "18.0.1.4.0",
     "category": "Construction/Supervision",
     "summary": "千溢控台：各站健康燈號、模組版本對照、各監造公司庫的工程總覽快照（正式站只裝在千溢自己的庫 qy）",
     "description": """
@@ -29,11 +29,18 @@ console.server、console.job、主機代理白名單留給控台專案本身（�
 待處理（異常、注意分組列出）、站卡（一站一張卡、九格）；第四顆鈕開原本的清單。記住上次看哪一種（存在瀏覽器）。
 資料一次從 console.site.get_board() 拿（照看的人自己的權限讀）。
 
+時間軸（18.0.1.4.0）：replace_health() 同一個交易裡寫每站每天一筆（console.site.day，同一天重跑就蓋掉），
+畫面上黃、紅燈旁寫「第 N 天」（連續幾天有狀況，中間沒量到就斷）、庫大小旁寫近 7 天長多少（主機看 30 天）；
+回傳的 new_red 是今天新變紅的格子（拉資料程式拿去發 Discord；第一天、補寫過去、同一天重跑都不重複）。
+「換版紀錄」頁跟同一站上一個有量到的那天比模組版號：每站現在落後幾個、從哪天起；近 60 天每天換了什麼。
+新紅燈也在站內「小控台」頻道由 OdooBot 說一聲（只有控台檢視群組的人看得到、自動加入；不寄 email）。
+
 * 資料全部由正式站主機自己量：量測程式（tools/console_agent/nas/console_measure.py）每天量一次，
   拉資料程式（tools/console_agent/pull_health.py）判好燈號，用 replace_health() 整批寫進來
 * console.health.source：量測來源（量測時間、上次成功、上次失敗與原因；「控台 › 量測狀態」）
 * console.site／console.site.light／console.site.finding：站台、燈號、明細
 * console.module.version：模組版本對照（一個模組一列：線上程式｜各站庫裡），庫沒升級的格子標紅
+* console.site.day：每站每天一筆（燈號、庫大小、模組版號、落後的模組），所有帳號唯讀
 * 規矩與 replace_snapshot() 相同：先整批檢查（每站該有的燈要齊全：站台九類、主機兩類），不合格舊資料不動；
   所有帳號對這幾張表唯讀；超過 26 小時沒有新的量測，整列變灰
 
@@ -48,12 +55,13 @@ console.server、console.job、主機代理白名單留給控台專案本身（�
     """,
     "author": "Engineering Supervision System",
     "license": "LGPL-3",
-    "depends": ["base", "web"],
+    "depends": ["base", "web", "mail"],     # mail：站內「小控台」頻道（18.0.1.4.0；qy 經儀表板早就裝了）
     "data": [
         "security/groups.xml",
         "security/ir.model.access.csv",
         "views/console_views.xml",
         "data/console_health_data.xml",
+        "data/console_channel_data.xml",
         "views/console_health_views.xml",
     ],
     "assets": {
@@ -62,6 +70,9 @@ console.server、console.job、主機代理白名單留給控台專案本身（�
             "construction_console/static/src/board/site_health_board.js",
             "construction_console/static/src/board/site_health_board.xml",
             "construction_console/static/src/board/site_health_board.scss",
+            "construction_console/static/src/history/version_history.js",
+            "construction_console/static/src/history/version_history.xml",
+            "construction_console/static/src/history/version_history.scss",
         ],
     },
     "installable": True,

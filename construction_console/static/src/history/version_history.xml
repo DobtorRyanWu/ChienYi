@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 換版紀錄：上半各站現在落後幾個、從哪天；下半近 60 天每天的變化（新的在上） -->
+    <t t-name="construction_console.VersionHistory">
+        <div class="o_action o_console_history_action">
+            <Layout display="{ controlPanel: {} }" className="'o_console_board o_console_history'">
+                <div t-if="data" class="o_cb_body">
+                    <div t-if="!data.first_day" class="o_cb_empty">
+                        <h2>還沒有每天的紀錄</h2>
+                        <p>正式站主機每天 18:30 量一次各站的模組版號；從第二天起，跟前一天比就看得出哪一站換了版。</p>
+                    </div>
+                    <t t-else="">
+                        <section class="o_vh_now">
+                            <header class="o_vh_head">
+                                <h1>各站現在</h1>
+                                <p>
+                                    <t t-if="behindTotal"><b class="o_cb_t_warning"><t t-esc="behindTotal"/> 站有模組沒升</b>：</t>
+                                    <t t-else=""><b class="o_cb_t_ok">每一站都跟上線上程式</b>。</t>
+                                    落後＝庫裡的版號跟線上程式不一樣（要升級才會跟上），跟「版本」燈同一條規則。
+                                    <button type="button" class="o_cb_linkish o_vh_link" t-on-click="openMatrix">看模組版本對照</button>
+                                </p>
+                            </header>
+                            <div class="o_cb_table_wrap">
+                                <table class="o_vh_table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col" class="o_vh_site_h">站台</th>
+                                            <th scope="col" class="o_vh_count_h">落後</th>
+                                            <th scope="col" class="o_vh_since_h">從哪天</th>
+                                            <th scope="col">哪些模組</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr t-foreach="data.sites" t-as="site" t-key="site.name"
+                                            t-att-class="'o_cb_' + behindLevel(site) + (isTemplate(site) ? ' o_cb_tpl' : '')"
+                                            t-att-data-site="site.name">
+                                            <th scope="row" class="o_vh_site">
+                                                <t t-esc="site.name"/><span t-if="isTemplate(site)" class="o_cb_tag">範本庫</span>
+                                            </th>
+                                            <td class="o_vh_count">
+                                                <t t-set="cell" t-value="markCell(site)"/>
+                                                <t t-call="construction_console.SiteHealthBoard.mark"/>
+                                                <span t-esc="behindText(site)"/>
+                                            </td>
+                                            <td class="o_vh_since" t-esc="sinceText(site)"/>
+                                            <td class="o_vh_mods" t-esc="modulesText(site)"/>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        <section class="o_vh_log">
+                            <header class="o_vh_head">
+                                <h1>近 <t t-esc="data.days"/> 天的換版</h1>
+                                <p>
+                                    紀錄從 <t t-esc="data.first_day"/> 開始。每天 18:30 量一次，跟同一站上一個有量到的那天比；
+                                    同一天換兩次會併成一筆，看不到 commit 編號。
+                                </p>
+                            </header>
+                            <p t-if="!data.events.length" class="o_vh_none">這段時間沒有換版。</p>
+                            <ol t-else="" class="o_vh_days">
+                                <li t-foreach="data.events" t-as="event" t-key="event.day" class="o_vh_day" t-att-data-day="event.day">
+                                    <time class="o_vh_date" t-att-datetime="event.day" t-esc="event.label"/>
+                                    <div class="o_vh_blocks">
+                                        <div t-if="event.deploy.length" class="o_vh_block o_vh_deploy" data-site="線上程式">
+                                            <h3><i class="fa fa-upload"/>線上程式換了 <t t-esc="event.deploy.length"/> 個模組</h3>
+                                            <t t-call="construction_console.VersionHistory.changes">
+                                                <t t-set="who" t-value="'deploy'"/>
+                                                <t t-set="changes" t-value="event.deploy"/>
+                                            </t>
+                                        </div>
+                                        <t t-foreach="event.sites" t-as="block" t-key="block.sites.join(',')">
+                                            <div t-if="block.same_as_deploy" class="o_vh_block o_vh_followed"
+                                                 t-att-data-site="block.sites.join(',')">
+                                                <h3><i class="fa fa-check"/><b t-esc="block.sites.join('、')"/>當天跟上（同上 <t t-esc="block.changes.length"/> 個）</h3>
+                                            </div>
+                                            <div t-else="" class="o_vh_block" t-att-data-site="block.sites.join(',')">
+                                                <h3><b t-esc="block.sites.join('、')"/><span t-esc="siteSummary(block)"/></h3>
+                                                <t t-call="construction_console.VersionHistory.changes">
+                                                    <t t-set="who" t-value="block.sites.join(',')"/>
+                                                    <t t-set="changes" t-value="block.changes"/>
+                                                </t>
+                                            </div>
+                                        </t>
+                                    </div>
+                                </li>
+                            </ol>
+                        </section>
+                    </t>
+                </div>
+            </Layout>
+        </div>
+    </t>
+
+    <!-- 一塊裡的模組：名稱＋舊版→新版；新裝、拿掉另外寫 -->
+    <t t-name="construction_console.VersionHistory.changes">
+        <ul class="o_vh_changes">
+            <li t-foreach="shown(event, who, changes)" t-as="change" t-key="change.name"
+                class="o_vh_chg" t-att-class="'o_vh_' + change.kind">
+                <span class="o_vh_mod" t-esc="change.name"/>
+                <span class="o_vh_ver">
+                    <t t-if="change.kind === 'install'">新裝 <t t-esc="change.new"/></t>
+                    <t t-elif="change.kind === 'remove'">拿掉（原本 <t t-esc="change.old"/>）</t>
+                    <t t-else=""><t t-esc="change.old"/><i class="fa fa-long-arrow-right" aria-label="到"/><t t-esc="change.new"/><em t-if="change.kind === 'down'">降版</em></t>
+                </span>
+            </li>
+        </ul>
+        <button t-if="hiddenCount(event, who, changes)" type="button" class="btn btn-link btn-sm o_vh_more"
+                t-on-click="() => this.expand(event, who)">
+            還有 <t t-esc="hiddenCount(event, who, changes)"/> 個
+        </button>
+    </t>
+
+</templates>

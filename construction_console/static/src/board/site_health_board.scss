@@ -75,6 +75,23 @@
     white-space: nowrap;
 }
 
+// 時間感（第 C 段）：第 N 天、近 7 天長多少。字小、不搶燈號的顏色
+.o_cb_streak {
+    display: block;
+    font-size: .56rem;
+    font-weight: 700;
+    letter-spacing: .02em;
+    line-height: 1.2;
+    font-style: normal;
+    .o_cb_warning & { color: var(--cb-ochre); }
+    .o_cb_danger & { color: var(--cb-red); }
+}
+.o_cb_growth { color: var(--cb-steel); white-space: nowrap; }
+.o_cb_titleblock .o_cb_growth { display: block; font-size: .62rem; margin-top: .05rem; }
+.o_cb_item_val .o_cb_streak { margin-top: .05rem; }
+.o_cb_lb .o_cb_streak { display: inline; margin-left: .35rem; }
+.o_cb_band_m .o_cb_growth { font-size: .68rem; }
+
 // 記號（○△×／）：形狀＋顏色
 .o_cb_mark {
     width: 1.2rem;

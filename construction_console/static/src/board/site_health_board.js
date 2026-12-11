@@ -117,7 +117,17 @@ export class SiteHealthBoard extends Component {
 
     cellTitle(site, cell) {
         const detail = this.detail(cell);
-        return `${site.name}：${cell.label} ${cell.value}${detail ? `（${detail}）` : ""}`;
+        const streak = this.streakText(cell);
+        return `${site.name}：${cell.label} ${cell.value}${streak ? ` ${streak}` : ""}${detail ? `（${detail}）` : ""}`;
+    }
+
+    /** 黃、紅燈連續亮了幾天（第 C 段；每天的紀錄算出來的，中間有一天沒量到就從 1 重算）。 */
+    streakText(cell) {
+        return cell.streak_days ? _t("第 %s 天", cell.streak_days) : "";
+    }
+
+    hostGrowth() {
+        return this.board.host ? this.board.host.growth_text : "";
     }
 
     sheetText(site, cell) {
