@@ -1,6 +1,6 @@
 {
     "name": "工程監造系統 - 控台（站台健康＋工程總覽快照）",
-    "version": "18.0.1.4.0",
+    "version": "18.0.1.5.0",
     "category": "Construction/Supervision",
     "summary": "千溢控台：各站健康燈號、模組版本對照、各監造公司庫的工程總覽快照（正式站只裝在千溢自己的庫 qy）",
     "description": """
@@ -35,12 +35,19 @@ console.server、console.job、主機代理白名單留給控台專案本身（�
 「換版紀錄」頁跟同一站上一個有量到的那天比模組版號：每站現在落後幾個、從哪天起；近 60 天每天換了什麼。
 新紅燈也在站內「小控台」頻道由 OdooBot 說一聲（只有控台檢視群組的人看得到、自動加入；不寄 email）。
 
+客戶使用度與每週摘要（18.0.1.5.0）：客戶站的 dash_console_usage()（construction_company_dashboard）只回數字——
+近 7 天有在用的人（登入或建過日誌／照片／自主檢查／缺失／留言；千溢的管理員、代操作員、控台讀取帳號不算）、
+日誌填寫率（施工中工程昨天往前 7 天的工作天）、上傳照片；拉資料程式拉完工程總覽後用 replace_usage() 寫進來
+（console.tenant 的使用度欄位＋console.tenant.usage.day 每天一筆）。「客戶使用度」頁一站一列，跟上週比、近 4 週折線。
+「每週摘要」頁＝QWeb 報表（網頁；列印＝同一份模板的 A4 PDF）；weekly_digest_text() 給 NAS 每週一 08:30 發 Discord。
+
 * 資料全部由正式站主機自己量：量測程式（tools/console_agent/nas/console_measure.py）每天量一次，
   拉資料程式（tools/console_agent/pull_health.py）判好燈號，用 replace_health() 整批寫進來
 * console.health.source：量測來源（量測時間、上次成功、上次失敗與原因；「控台 › 量測狀態」）
 * console.site／console.site.light／console.site.finding：站台、燈號、明細
 * console.module.version：模組版本對照（一個模組一列：線上程式｜各站庫裡），庫沒升級的格子標紅
 * console.site.day：每站每天一筆（燈號、庫大小、模組版號、落後的模組），所有帳號唯讀
+* console.tenant.usage.day：每個租戶每天的使用度，所有帳號唯讀
 * 規矩與 replace_snapshot() 相同：先整批檢查（每站該有的燈要齊全：站台九類、主機兩類），不合格舊資料不動；
   所有帳號對這幾張表唯讀；超過 26 小時沒有新的量測，整列變灰
 
@@ -63,6 +70,8 @@ console.server、console.job、主機代理白名單留給控台專案本身（�
         "data/console_health_data.xml",
         "data/console_channel_data.xml",
         "views/console_health_views.xml",
+        "report/console_weekly_report.xml",
+        "views/console_usage_views.xml",
     ],
     "assets": {
         "web.assets_backend": [
@@ -73,6 +82,9 @@ console.server、console.job、主機代理白名單留給控台專案本身（�
             "construction_console/static/src/history/version_history.js",
             "construction_console/static/src/history/version_history.xml",
             "construction_console/static/src/history/version_history.scss",
+            "construction_console/static/src/usage/usage_board.js",
+            "construction_console/static/src/usage/usage_board.xml",
+            "construction_console/static/src/usage/usage_board.scss",
         ],
     },
     "installable": True,

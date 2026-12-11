@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 客戶使用度：一站一列，三個數，各有上週比較與近 4 週小折線 -->
+    <t t-name="construction_console.UsageBoard">
+        <div class="o_action o_console_usage_action">
+            <Layout display="{ controlPanel: {} }" className="'o_console_board o_console_usage'">
+                <div t-if="data" class="o_cb_body">
+                    <div t-if="!data.rows.length" class="o_cb_empty">
+                        <h2>還沒有租戶</h2>
+                        <p>在「租戶」頁登錄客戶站後，NAS 每天 18:30 拉工程數字時會一起拉使用度。</p>
+                    </div>
+                    <section t-else="" class="o_us_sheet">
+                        <header class="o_vh_head">
+                            <h1>客戶有沒有在用</h1>
+                            <p>近 <t t-esc="data.window_days"/> 天。只算客戶自己的人：千溢的管理員、代操作員、控台讀取帳號做的事都不算（這次共排除 <t t-esc="excludedTotal"/> 個帳號）。
+                                日誌填寫率＝施工中工程的工作天裡有寫日誌的比例（昨天往前算，不含今天）。小折線是近 4 週每天量到的數字。</p>
+                        </header>
+                        <div class="o_us_table" role="table">
+                            <div class="o_us_row o_us_headrow" role="row">
+                                <div class="o_us_site_h" role="columnheader">站台</div>
+                                <div t-foreach="metrics" t-as="metric" t-key="metric.key" class="o_us_metric_h" role="columnheader" t-esc="metric.label"/>
+                            </div>
+                            <div t-foreach="data.rows" t-as="row" t-key="row.id" role="row"
+                                 t-att-class="'o_us_row o_cb_' + stateLevel(row)" t-att-data-tenant="row.db_name">
+                                <div class="o_us_site" role="rowheader">
+                                    <b t-esc="row.name"/>
+                                    <span class="o_us_state">
+                                        <t t-set="cell" t-value="markCell(row)"/>
+                                        <t t-call="construction_console.SiteHealthBoard.mark"/>
+                                        <t t-esc="stateText(row)"/>
+                                    </span>
+                                    <span t-if="row.failure_reason" class="o_us_reason" t-esc="row.failure_reason" t-att-title="row.failure_reason"/>
+                                </div>
+                                <div t-foreach="metrics" t-as="metric" t-key="metric.key" role="cell"
+                                     class="o_us_metric" t-att-data-metric="metric.key">
+                                    <span class="o_us_label" t-esc="metric.label"/>
+                                    <span class="o_us_value" t-esc="valueText(row, metric)"/>
+                                    <span t-if="detailText(row, metric)" class="o_us_detail" t-esc="detailText(row, metric)"/>
+                                    <t t-set="cmp" t-value="compare(row, metric)"/>
+                                    <span t-if="cmp" t-att-class="'o_us_cmp o_us_' + cmp.dir" t-esc="cmp.text"/>
+                                    <svg t-if="sparkPoints(row, metric)" class="o_us_spark" t-att-viewBox="sparkBox"
+                                         preserveAspectRatio="none" role="img" t-att-aria-label="sparkTitle(row, metric)">
+                                        <title t-esc="sparkTitle(row, metric)"/>
+                                        <polyline t-att-points="sparkPoints(row, metric)"/>
+                                    </svg>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </Layout>
+        </div>
+    </t>
+
+</templates>

@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 每週摘要（小控台第 D 段）：同一份模板出網頁與 A4 PDF（報表頁的「列印」）。資料來自 get_weekly_data()。 -->
+<odoo>
+    <record id="report_console_weekly" model="ir.actions.report">
+        <field name="name">小控台每週摘要</field>
+        <field name="model">console.health.source</field>
+        <field name="report_type">qweb-html</field>
+        <field name="report_name">construction_console.report_console_weekly_document</field>
+        <field name="report_file">construction_console.report_console_weekly_document</field>
+        <field name="print_report_name">'小控台每週摘要'</field>
+        <field name="paperformat_id" ref="base.paperformat_euro"/>
+        <field name="groups_id" eval="[(4, ref('construction_console.group_console_user'))]"/>
+    </record>
+
+    <template id="report_console_weekly_document">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="source">
+                <t t-set="w" t-value="weekly[source.id]"/>
+                <t t-call="web.basic_layout">
+                    <div class="page o_cw_page">
+                        <style>
+                            .o_cw_page { font-family: "Noto Sans CJK TC", "Noto Sans TC", sans-serif; color: #24323d; font-size: 11pt; }
+                            .o_cw_page h1 { font-size: 20pt; font-weight: 700; margin: 0 0 2pt; }
+                            .o_cw_page .o_cw_sub { color: #5b6872; font-size: 9.5pt; margin: 0 0 10pt; }
+                            .o_cw_page h2 { font-size: 12.5pt; font-weight: 700; margin: 14pt 0 5pt; padding-bottom: 2pt;
+                                            border-bottom: 1.5pt solid #3d6a8c; }
+                            .o_cw_page table { width: 100%; border-collapse: collapse; }
+                            .o_cw_page th, .o_cw_page td { border: 0.6pt solid #c9cfd3; padding: 3.5pt 6pt; text-align: left; }
+                            .o_cw_page thead th { background: #eef1f2; font-size: 9.5pt; border-bottom: 1.2pt solid #3d6a8c; }
+                            .o_cw_page td.o_cw_num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+                            .o_cw_page .o_cw_red { color: #a32b2b; font-weight: 700; }
+                            .o_cw_page .o_cw_yel { color: #8a6417; font-weight: 700; }
+                            .o_cw_page .o_cw_mute { color: #8a949b; }
+                            .o_cw_page .o_cw_prev { color: #5b6872; font-size: 9pt; }
+                            .o_cw_page tr.o_cw_tpl td { background: #f4f4f1; }
+                            .o_cw_page .o_cw_note { color: #5b6872; font-size: 9pt; margin-top: 4pt; }
+                            .o_cw_page .o_cw_host { font-size: 11pt; }
+                        </style>
+                        <h1>小控台每週摘要 <t t-esc="w['start_text']"/>～<t t-esc="w['end_text']"/></h1>
+                        <p class="o_cw_sub">
+                            <t t-esc="w['start']"/> 到 <t t-esc="w['end']"/>（台灣日期），每天 18:30 量一次。產生時間 <t t-esc="generated_at"/>。
+                        </p>
+                        <t t-if="not w['measured']">
+                            <p>這一週沒有任何一天的量測紀錄：正式站主機每天 18:30 的排程可能沒在跑，請看「量測狀態」。</p>
+                        </t>
+                        <t t-else="">
+                            <h2>站台：這週幾天有紅燈、黃燈</h2>
+                            <table>
+                                <thead>
+                                    <tr><th>站台</th><th>紅燈</th><th>黃燈</th><th>換版</th><th>量到</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="w['sites']" t-as="row" t-att-class="row['template'] and 'o_cw_tpl' or ''">
+                                        <td><b t-esc="row['name']"/><span t-if="row['template']" class="o_cw_mute">（範本庫）</span></td>
+                                        <td t-attf-class="o_cw_num #{row['red_days'] and 'o_cw_red' or 'o_cw_mute'}"><t t-esc="row['red_days']"/> 天</td>
+                                        <td t-attf-class="o_cw_num #{row['yellow_days'] and 'o_cw_yel' or 'o_cw_mute'}"><t t-esc="row['yellow_days']"/> 天</td>
+                                        <td t-attf-class="o_cw_num #{not row['change_days'] and 'o_cw_mute' or ''}"><t t-esc="row['change_days']"/> 天</td>
+                                        <td t-attf-class="o_cw_num #{row['measured_days'] &lt; w['days'] and 'o_cw_yel' or 'o_cw_mute'}"><t t-esc="row['measured_days']"/>／<t t-esc="w['days']"/> 天</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <p class="o_cw_note">一天裡只要有一顆紅燈就算紅燈那天；沒有紅燈、有黃燈算黃燈那天。換版＝庫裡的模組版號跟前一天不一樣。</p>
+
+                            <h2>客戶有沒有在用（近 7 天；小字是上週）</h2>
+                            <table>
+                                <thead>
+                                    <tr><th>站台</th><th>有在用的人</th><th>其中登入</th><th>日誌填寫率</th><th>上傳照片</th></tr>
+                                </thead>
+                                <tbody>
+                                    <t t-foreach="w['sites']" t-as="row">
+                                        <tr t-if="not row['template']">
+                                            <t t-set="u" t-value="row['usage']"/>
+                                            <t t-set="p" t-value="u and u['previous'] or {}"/>
+                                            <td><b t-esc="row['name']"/></td>
+                                            <t t-if="u">
+                                                <td class="o_cw_num"><t t-esc="u['active_users']"/> 人
+                                                    <span t-if="p" class="o_cw_prev">（<t t-esc="p['active_users']"/>）</span></td>
+                                                <td class="o_cw_num"><t t-esc="u['login_users']"/> 人</td>
+                                                <td class="o_cw_num">
+                                                    <t t-if="u['log_rate'] is None">—</t><t t-else=""><t t-esc="u['log_rate']"/>%</t>
+                                                    <span t-if="p" class="o_cw_prev">（<t t-if="p['log_rate'] is None">—</t><t t-else=""><t t-esc="p['log_rate']"/>%</t>）</span></td>
+                                                <td class="o_cw_num"><t t-esc="u['photo_count']"/> 張
+                                                    <span t-if="p" class="o_cw_prev">（<t t-esc="p['photo_count']"/>）</span></td>
+                                            </t>
+                                            <td t-elif="row['tenant']" colspan="4" class="o_cw_yel">沒量到（客戶站還沒換新版，或拉資料失敗；看「客戶使用度」頁）</td>
+                                            <td t-else="" colspan="4" class="o_cw_mute">不拉（「租戶」頁沒登錄這一站）</td>
+                                        </tr>
+                                    </t>
+                                </tbody>
+                            </table>
+                            <p class="o_cw_note">只算客戶自己的人：千溢的管理員、代操作員、控台讀取帳號做的事都不算。日誌填寫率＝施工中工程的工作天裡有寫日誌的比例；沒有施工中工程寫「—」。</p>
+
+                            <t t-if="w['host']">
+                                <h2>主機</h2>
+                                <p class="o_cw_host">資料庫合計 <b t-esc="w['host']['total_text']"/>
+                                    <t t-if="w['host']['growth_text']">，這週 <t t-esc="w['host']['growth_text']"/></t>
+                                    <t t-if="w['host']['deploy_days']">；線上程式換了 <t t-esc="w['host']['deploy_days']"/> 天</t>。</p>
+                            </t>
+                        </t>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- 選單「每週摘要」：打開量測來源的這份報表 -->
+    <record id="action_console_weekly" model="ir.actions.server">
+        <field name="name">每週摘要</field>
+        <field name="model_id" ref="construction_console.model_console_health_source"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_open_weekly()</field>
+        <field name="groups_id" eval="[(4, ref('construction_console.group_console_user'))]"/>
+    </record>
+</odoo>

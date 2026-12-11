@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 第 D 段：客戶使用度頁、每週摘要（報表與它的伺服器動作在 report/console_weekly_report.xml） -->
+<odoo>
+    <record id="action_console_usage_board" model="ir.actions.client">
+        <field name="name">客戶使用度</field>
+        <field name="tag">construction_console.usage_board</field>
+    </record>
+
+    <!-- 租戶表單：看得到使用度的數字與失敗原因（唯讀，只由拉資料程式寫） -->
+    <record id="view_console_tenant_form_usage" model="ir.ui.view">
+        <field name="name">console.tenant.form.usage</field>
+        <field name="model">console.tenant</field>
+        <field name="inherit_id" ref="construction_console.view_console_tenant_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="客戶使用度（近 7 天）" name="usage">
+                    <group>
+                        <field name="usage_state"/>
+                        <field name="usage_computed_at"/>
+                        <field name="usage_success_at"/>
+                        <field name="usage_failure_at"/>
+                        <field name="usage_failure_reason" invisible="not usage_failure_reason"/>
+                    </group>
+                    <group>
+                        <field name="active_users"/>
+                        <field name="login_users"/>
+                        <field name="excluded_users"/>
+                        <field name="log_filled"/>
+                        <field name="log_workdays"/>
+                        <field name="photo_count"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <menuitem id="menu_console_usage" name="客戶使用度" parent="menu_console_root"
+              action="action_console_usage_board" sequence="12"/>
+    <menuitem id="menu_console_weekly" name="每週摘要" parent="menu_console_root"
+              action="action_console_weekly" sequence="14"/>
+</odoo>

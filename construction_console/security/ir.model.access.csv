@@ -8,3 +8,4 @@ access_console_site_light_user,控台檢視 讀 站台燈號,model_console_site_
 access_console_site_finding_user,控台檢視 讀 站台明細,model_console_site_finding,group_console_user,1,0,0,0
 access_console_module_version_user,控台檢視 讀 模組版本對照,model_console_module_version,group_console_user,1,0,0,0
 access_console_site_day_user,控台檢視 讀 站台每日紀錄,model_console_site_day,group_console_user,1,0,0,0
+access_console_tenant_usage_day_user,控台檢視 讀 租戶每日使用度,model_console_tenant_usage_day,group_console_user,1,0,0,0

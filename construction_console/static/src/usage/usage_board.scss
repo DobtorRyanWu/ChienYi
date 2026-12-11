@@ -1,0 +1,101 @@
+// 客戶使用度：跟站台健康同一套紙與鋼藍（顏色變數在 .o_console_board，site_health_board.scss）。
+// 字級全用 rem（正式站後台根字級 20px）；斷點用 px。
+
+.o_console_usage {
+    .o_cb_body { max-width: 72rem; }
+}
+
+.o_us_sheet {
+    background: var(--cb-sheet);
+    border: 1px solid var(--cb-line2);
+    padding: .8rem 1rem .9rem;
+}
+
+.o_us_table {
+    border: 2px solid var(--cb-steel);
+}
+
+.o_us_row {
+    display: grid;
+    grid-template-columns: minmax(10rem, 1.3fr) repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--cb-line2);
+    &:first-child { border-top: 0; }
+    > * { padding: .45rem .6rem; border-left: 1px solid var(--cb-line2); min-width: 0; }
+    > :first-child { border-left: 0; }
+}
+
+.o_us_headrow {
+    background: #eef1f2;
+    border-bottom: 2px solid var(--cb-steel);
+    > * { font-size: .72rem; font-weight: 700; padding-top: .3rem; padding-bottom: .3rem; }
+}
+
+.o_us_site {
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+    b { font-size: 1rem; color: var(--cb-ink); }
+}
+
+.o_us_state {
+    font-size: .68rem;
+    color: var(--cb-ink2);
+    .o_cb_mark { display: inline-block; vertical-align: -.2rem; width: .85rem; height: .85rem; margin-right: .25rem; }
+    .o_cb_danger & { color: var(--cb-red); font-weight: 700; }
+    .o_cb_warning & { color: var(--cb-ochre); font-weight: 700; }
+}
+
+.o_us_reason {
+    font-size: .64rem;
+    color: var(--cb-ink2);
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+}
+
+.o_us_metric {
+    display: flex;
+    flex-direction: column;
+    gap: .05rem;
+    .o_cb_danger & { background: var(--cb-red-t); }
+}
+
+.o_us_label { display: none; font-size: .66rem; color: var(--cb-ink2); }
+.o_us_value {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--cb-ink);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+.o_us_detail { font-size: .64rem; color: var(--cb-ink2); }
+.o_us_cmp {
+    font-size: .66rem;
+    color: var(--cb-ink2);
+    font-variant-numeric: tabular-nums;
+    &.o_us_up { color: var(--cb-steel); font-weight: 700; }
+    &.o_us_down { color: var(--cb-ochre); font-weight: 700; }
+}
+
+.o_us_spark {
+    width: 100%;
+    max-width: 9rem;
+    height: 1.4rem;
+    margin-top: .15rem;
+    polyline { fill: none; stroke: var(--cb-steel); stroke-width: 1.6; vector-effect: non-scaling-stroke;
+               stroke-linejoin: round; stroke-linecap: round; }
+}
+
+// 手機：一站一塊，站名在上、三個數排成一列一個
+@media (max-width: 767px) {
+    .o_us_table { border-width: 1px; }
+    .o_us_headrow { display: none; }
+    .o_us_row {
+        grid-template-columns: minmax(0, 1fr);
+        > * { border-left: 0; }
+    }
+    .o_us_metric { border-top: 1px dotted var(--cb-line2); }
+    .o_us_label { display: block; }
+}
