@@ -20,10 +20,13 @@ COMPUTED_AT_TAIPEI = '11-05 09:00'       # COMPUTED_AT（UTC）換成 Asia/Taipe
 HOURS_JUST_FRESH = 1
 HOURS_LONG_AGO = 30
 # 與 tools/console_agent/pull_health.py 送來的鍵與類別相同（測試這邊獨立寫一份）
-CATEGORIES = ('web', 'version', 'data', 'key', 'project', 'backup')
+CATEGORIES = ('web', 'version', 'data', 'key', 'project', 'backup', 'cert', 'cron', 'error')   # 正式站、範本庫
+HOST_CATEGORIES = ('disk', 'database')                                                         # 主機卡
+ALL_CATEGORIES = CATEGORIES + HOST_CATEGORIES
+KIND_CATEGORIES = {'site': CATEGORIES, 'template': CATEGORIES, 'host': HOST_CATEGORIES}
 PAYLOAD_KEYS = ('computed_at', 'sites', 'lights', 'findings', 'modules',
                 'site_count', 'light_count', 'finding_count', 'module_count')
-SITE_KEYS = ('name', 'db_name', 'kind', 'sequence')
+SITE_KEYS = ('name', 'db_name', 'kind', 'sequence', 'db_size_mb')
 LIGHT_KEYS = ('site', 'category', 'level', 'value', 'note')
 FINDING_KEYS = ('site', 'category', 'title', 'message')
 MODULE_KEYS = ('name', 'disk_version', 'installs')
@@ -31,7 +34,7 @@ OK_TEXT = '正常'
 
 
 def make_site(name, kind='site', sequence=10, **overrides):
-    row = {'name': name, 'db_name': f'db_{name}', 'kind': kind, 'sequence': sequence}
+    row = {'name': name, 'db_name': f'db_{name}', 'kind': kind, 'sequence': sequence, 'db_size_mb': False}
     assert set(row) == set(SITE_KEYS)
     row.update(overrides)
     return row
@@ -43,10 +46,10 @@ def make_light(site, category, level='ok', value=OK_TEXT, note=False):
     return row
 
 
-def make_lights(site, **custom):
-    """一站六顆燈：沒指定的是綠燈「正常」；custom＝{類別: (燈號, 字[, 說明])}。"""
+def make_lights(site, kind='site', **custom):
+    """一站該有的燈（正式站九顆、主機兩顆）：沒指定的是綠燈「正常」；custom＝{類別: (燈號, 字[, 說明])}。"""
     rows = []
-    for category in CATEGORIES:
+    for category in KIND_CATEGORIES[kind]:
         level, value, *note = custom.get(category, ('ok', OK_TEXT))
         rows.append(make_light(site, category, level, value, note[0] if note else False))
     return rows
@@ -67,9 +70,9 @@ def make_module(name, disk='18.0.1.0.0', installs=()):
 
 
 def make_payload(sites, lights=None, findings=(), modules=(), computed_at=COMPUTED_AT, **overrides):
-    """lights 沒給：每一站六顆綠燈。"""
+    """lights 沒給：每一站該有的燈全部綠燈。"""
     if lights is None:
-        lights = [light for site in sites for light in make_lights(site['name'])]
+        lights = [light for site in sites for light in make_lights(site['name'], site['kind'])]
     findings, modules = list(findings), list(modules)
     payload = {
         'computed_at': computed_at, 'sites': sites, 'lights': lights, 'findings': findings, 'modules': modules,
@@ -111,7 +114,7 @@ class TestConsoleHealth(TransactionCase):
         self.env.invalidate_all()
         sites = source.site_ids
         return (
-            {site.name: (site.db_name, site.kind, site.sequence) for site in sites},
+            {site.name: (site.db_name, site.kind, site.sequence, site.db_size_mb) for site in sites},
             {(light.site_id.name, light.category): (light.level, light.value, light.note or False)
              for light in sites.light_ids},
             {(finding.site_id.name, finding.category, finding.title): finding.message or False
@@ -128,7 +131,7 @@ class TestConsoleHealth(TransactionCase):
              make_finding('jt', 'version', 'mod_b')],
             [make_module('mod_a', installs=(('jt', '18.0.1.0.0'), ('golden', False)))])
         self.assertEqual(self._replace(payload),
-                         {'ok': True, 'sites': 2, 'lights': 12, 'findings': 2, 'modules': 1})
+                         {'ok': True, 'sites': 2, 'lights': 18, 'findings': 2, 'modules': 1})
         return self._state()
 
     def _good(self):
@@ -162,7 +165,7 @@ class TestConsoleHealth(TransactionCase):
         self._seed()
         self.assertEqual(self._replace(self._good())['ok'], True)
         sites, lights, findings, modules = self._state()
-        self.assertEqual(sites, {'th': ('db_th', 'site', 10), 'hj': ('db_hj', 'site', 10)}, '舊的兩站整批換掉，不是附加')
+        self.assertEqual(sites, {'th': ('db_th', 'site', 10, 0), 'hj': ('db_hj', 'site', 10, 0)}, '舊的兩站整批換掉，不是附加')
         self.assertEqual(set(lights), {(site, category) for site in ('th', 'hj') for category in CATEGORIES})
         self.assertEqual(findings, {('th', 'web', '登入頁'): '回 502'})
         self.assertEqual(modules, {'mod_x': ('18.0.1.0.0', [['th', '18.0.1.0.0'], ['hj', False]])})
@@ -216,6 +219,8 @@ class TestConsoleHealth(TransactionCase):
         cases = (
             ('sites', 0, dict(make_site('th'), extra=1), '鍵不符'),
             ('sites', 0, dict(make_site('th'), sequence='1'), 'sequence'),
+            ('sites', 0, dict(make_site('th'), db_size_mb='1 GB'), 'db_size_mb'),
+            ('sites', 0, {key: value for key, value in make_site('th').items() if key != 'db_size_mb'}, '鍵不符'),
             ('lights', 0, dict(make_light('th', 'web'), value=''), 'value'),
             ('lights', 0, dict(make_light('th', 'web'), note=3), 'note'),
             ('findings', 0, dict(make_finding('th', 'web', '登入頁'), title=False), 'title'),
@@ -242,15 +247,16 @@ class TestConsoleHealth(TransactionCase):
         payload['findings'][0]['category'] = 'weather'
         self._assert_rejected(payload, '類別不認得', before)
 
-    def test_each_site_needs_all_six_lights(self):
-        """每站六類燈要齊全：少一顆、多一顆同類的都拒（畫面一欄一顆燈，缺了會讓人以為那一類正常）。"""
+    def test_each_site_needs_all_its_lights(self):
+        """每站該有的燈要齊全：少一顆、多一顆同類的都拒（畫面一格一顆燈，缺了會讓人以為那一類正常）。"""
         before = self._seed()
-        payload = self._good()
-        payload['lights'] = [light for light in payload['lights']
-                             if (light['site'], light['category']) != ('hj', 'backup')]
-        payload['light_count'] = len(payload['lights'])
-        result = self._assert_rejected(payload, '六類燈要齊全', before)
-        self.assertIn('hj 少了備份', result['reason'])
+        for category, label in (('backup', '備份'), ('error', '錯誤')):
+            payload = self._good()
+            payload['lights'] = [light for light in payload['lights']
+                                 if (light['site'], light['category']) != ('hj', category)]
+            payload['light_count'] = len(payload['lights'])
+            result = self._assert_rejected(payload, '該有的燈要齊全', before)
+            self.assertIn(f'hj 少了{label}', result['reason'])
         payload = self._good()
         payload['lights'].append(make_light('th', 'key', 'danger', '已過期'))
         payload['light_count'] += 1
@@ -266,6 +272,79 @@ class TestConsoleHealth(TransactionCase):
         payload['findings'].append(make_finding('nowhere', 'web', 'x'))
         payload['finding_count'] += 1
         self._assert_rejected(payload, '明細指到不存在的站', before)
+
+    # ── 主機卡 ──────────────────────────────────────────────────────────
+    def _with_host(self):
+        """_good() 再加一張主機卡（排第一）。"""
+        payload = self._good()
+        payload['sites'].insert(0, make_site('主機', kind='host', sequence=0, db_name='(host)'))
+        payload['lights'] = make_lights('主機', 'host', disk=('warning', '已用 85%')) + payload['lights']
+        payload['site_count'], payload['light_count'] = len(payload['sites']), len(payload['lights'])
+        return payload
+
+    def test_host_card_accepted_and_kept_out_of_module_columns(self):
+        """主機卡兩顆燈（磁碟、資料庫）；模組版本對照一庫一欄，主機卡不是庫、不在欄裡。"""
+        self.assertEqual(self._replace(self._with_host())['ok'], True)
+        sites, lights, _findings, modules = self._state()
+        self.assertEqual(sites['主機'], ('(host)', 'host', 0, 0))
+        self.assertEqual({category for site, category in lights if site == '主機'}, set(HOST_CATEGORIES))
+        self.assertEqual(modules, {'mod_x': ('18.0.1.0.0', [['th', '18.0.1.0.0'], ['hj', False]])})
+        payload = self._with_host()
+        payload['modules'][0]['installs'].insert(0, {'site': '主機', 'version': False})
+        self._assert_rejected(payload, '主機卡除外', self._state())
+
+    def test_host_and_site_lights_must_fit_their_kind(self):
+        """主機卡只有磁碟、資料庫；站台沒有這兩類；主機卡最多一張、不能只有主機卡、庫大小不能是負的。"""
+        before = self._seed()
+        payload = self._with_host()
+        payload['lights'] = [light for light in payload['lights'] if light['category'] != 'database']
+        payload['light_count'] = len(payload['lights'])
+        self.assertIn('主機 少了資料庫', self._assert_rejected(payload, '該有的燈要齊全', before)['reason'])
+        payload = self._with_host()
+        payload['lights'].append(make_light('th', 'disk'))
+        payload['light_count'] += 1
+        self._assert_rejected(payload, '跟站的種類不合', before)
+        payload = self._with_host()
+        payload['lights'].append(make_light('主機', 'web'))
+        payload['light_count'] += 1
+        self._assert_rejected(payload, '跟站的種類不合', before)
+        payload = self._with_host()
+        payload['findings'].append(make_finding('th', 'database', 'x'))
+        payload['finding_count'] += 1
+        self._assert_rejected(payload, '明細的類別跟站的種類不合', before)
+        payload = self._with_host()
+        payload['sites'].append(make_site('主機2', kind='host', db_name='(host2)'))
+        payload['lights'] += make_lights('主機2', 'host')
+        payload['site_count'], payload['light_count'] = len(payload['sites']), len(payload['lights'])
+        self._assert_rejected(payload, '主機卡最多 1 張', before)
+        only_host = make_payload([make_site('主機', kind='host', db_name='(host)')],
+                                 modules=[make_module('mod_a')])     # 有模組：確定是「只有主機卡」擋的，不是模組變 0
+        self._assert_rejected(only_host, '只有主機卡', before)
+        payload = self._good()
+        payload['sites'][0]['db_size_mb'] = -1
+        self._assert_rejected(payload, '庫大小是負的', before)
+
+    def test_host_card_shown(self):
+        """主機卡：總燈只看自己的兩顆；站台那九類在主機卡上是灰、沒有字；標題旁不寫庫大小。"""
+        self.assertEqual(self._replace(self._with_host())['ok'], True)
+        host = self._site('主機').with_user(self.viewer)
+        self.assertEqual((host.overall_level, host.overall_value), ('warning', '注意 1'))
+        self.assertEqual((host.disk_level, host.disk_value), ('warning', '已用 85%'))
+        self.assertEqual((host.database_level, host.database_value), ('ok', OK_TEXT))
+        self.assertEqual({(host[f'{c}_level'], host[f'{c}_value']) for c in CATEGORIES}, {('muted', False)})
+        self.assertFalse(host.db_size_text)
+        th = self._site('th').with_user(self.viewer)
+        self.assertEqual({(th[f'{c}_level'], th[f'{c}_value']) for c in HOST_CATEGORIES}, {('muted', False)},
+                         '站台上沒有磁碟、資料庫')
+        self.assertEqual(self.source.site_ids.mapped('name')[0], '主機', '主機卡排第一')
+
+    def test_db_size_text(self):
+        """卡片標題旁的庫大小：1 GB 以上寫 GB（一位小數），以下寫 MB，沒量到不寫。"""
+        payload = make_payload([make_site('a', db_size_mb=1536), make_site('b', db_size_mb=800),
+                                make_site('c', db_size_mb=1024), make_site('d')])
+        self.assertEqual(self._replace(payload)['ok'], True)
+        shown = {name: self._site(name).with_user(self.viewer).db_size_text for name in 'abcd'}
+        self.assertEqual(shown, {'a': '庫 1.5 GB', 'b': '庫 800 MB', 'c': '庫 1.0 GB', 'd': False})
 
     def test_duplicate_site_rejected(self):
         before = self._seed()
@@ -371,11 +450,12 @@ class TestConsoleHealth(TransactionCase):
         site = self._site(name).with_user(self.viewer)
         return {category: (site[f'{category}_level'], site[f'{category}_value']) for category in CATEGORIES}
 
-    def test_six_lights_shown_per_category(self):
+    def test_nine_lights_shown_per_category(self):
         self._seed()
         self.assertEqual(self._shown('jt'), {
             'web': ('ok', OK_TEXT), 'version': ('danger', '2 個沒升'), 'data': ('ok', OK_TEXT),
-            'key': ('ok', OK_TEXT), 'project': ('ok', OK_TEXT), 'backup': ('ok', OK_TEXT)})
+            'key': ('ok', OK_TEXT), 'project': ('ok', OK_TEXT), 'backup': ('ok', OK_TEXT),
+            'cert': ('ok', OK_TEXT), 'cron': ('ok', OK_TEXT), 'error': ('ok', OK_TEXT)})
         jt = self._site('jt').with_user(self.viewer)
         self.assertEqual((jt.overall_level, jt.overall_value, jt.is_stale, jt.note), ('danger', '異常 1', False, False))
 
@@ -396,7 +476,7 @@ class TestConsoleHealth(TransactionCase):
             self.assertEqual((site.overall_level, site.overall_value), want, custom)
 
     def test_stale_turns_grey(self):
-        """超過 26 小時沒有新的量測：六顆燈與總燈全部變灰（字還在），提醒寫出最後一次量測的時間。"""
+        """超過 26 小時沒有新的量測：每顆燈與總燈全部變灰（字還在），提醒寫出最後一次量測的時間。"""
         self._seed()
         now = fields.Datetime.now()
         self.source.sudo().write({'last_success_at': now - timedelta(hours=HOURS_JUST_FRESH)})
@@ -427,7 +507,7 @@ class TestConsoleHealth(TransactionCase):
         self.assertFalse(self._site('golden').tenant_id)
 
     def test_order(self):
-        """站台照量測的順序；一站的燈照六類的順序。"""
+        """站台照量測的順序；一站的燈照類別的順序。"""
         payload = make_payload([make_site('late', sequence=5), make_site('early', sequence=1)])
         self.assertEqual(self._replace(payload)['ok'], True)
         self.assertEqual(self.source.site_ids.mapped('name'), ['early', 'late'])
@@ -448,24 +528,42 @@ class TestConsoleHealth(TransactionCase):
         self._seed()
         jt = self._site('jt').with_user(self.viewer)
         for method in ('action_open_web', 'action_open_data', 'action_open_key', 'action_open_project',
-                       'action_open_backup'):
+                       'action_open_backup', 'action_open_cert', 'action_open_cron', 'action_open_error'):
             action = getattr(jt, method)()
             self.assertEqual((action['type'], action['tag']), ('ir.actions.client', 'display_notification'), method)
             self.assertIn(OK_TEXT, action['params']['message'])
             self.assertTrue(action['params']['title'].startswith('jt：'))
+
+    def test_new_lights_open_their_findings(self):
+        """這一段新加的五類（憑證、排程、錯誤、磁碟、資料庫）點下去也是只開那一站那一類。"""
+        payload = self._with_host()
+        payload['findings'] += [make_finding('th', 'cron', '郵件排程', '拖了 3 小時'),
+                                make_finding('th', 'error', 'odoo.http', '昨天 4 筆'),
+                                make_finding('主機', 'disk', '/data', '已用 85%')]
+        payload['finding_count'] = len(payload['findings'])
+        self.assertEqual(self._replace(payload)['ok'], True)
+        for name, method, want in (('th', 'action_open_cron', {('th', 'cron', '郵件排程')}),
+                                   ('th', 'action_open_error', {('th', 'error', 'odoo.http')}),
+                                   ('主機', 'action_open_disk', {('主機', 'disk', '/data')})):
+            action = getattr(self._site(name).with_user(self.viewer), method)()
+            opened = self.env['console.site.finding'].with_user(self.viewer).search(action['domain'])
+            self.assertEqual({(f.site_id.name, f.category, f.title) for f in opened}, want, method)
+        action = self._site('主機').with_user(self.viewer).action_open_database()
+        self.assertEqual((action['tag'], action['params']['title']), ('display_notification', '主機：資料庫'))
 
     # ── 畫面與選單 ──────────────────────────────────────────────────────
     def test_views_load_for_viewer(self):
         self._seed()
         Site = self.env['console.site'].with_user(self.viewer)
         views = Site.get_views([(False, 'kanban'), (False, 'list'), (False, 'form'), (False, 'search')])['views']
-        for category in CATEGORIES:
+        for category in ALL_CATEGORIES:
             self.assertIn(f'name="action_open_{category}"', views['kanban']['arch'])
             self.assertTrue(callable(getattr(Site, f'action_open_{category}')), category)
             for view in ('kanban', 'list'):
                 self.assertIn(f'name="{category}_value"', views[view]['arch'], view)
                 self.assertIn(f'name="{category}_level"', views[view]['arch'], view)
-        for needle in ('name="overall_value"', 'name="note"', 'o_console_site_stale'):
+        for needle in ('name="overall_value"', 'name="note"', 'o_console_site_stale', 'name="db_size_text"',
+                       'o_console_site_host'):
             self.assertIn(needle, views['kanban']['arch'])
         for needle in ('name="light_ids"', 'name="finding_ids"', 'name="tenant_id"'):
             self.assertIn(needle, views['form']['arch'])
@@ -473,8 +571,8 @@ class TestConsoleHealth(TransactionCase):
         Finding.get_views([(False, 'list'), (False, 'form'), (False, 'search')])
         self.env['console.health.source'].with_user(self.viewer).get_views([(False, 'form')])
         # 看板真的讀得到每一張卡要顯示的欄位
-        names = ['name', 'kind', 'is_stale', 'note', 'overall_level', 'overall_value'] + [
-            f'{category}_{part}' for category in CATEGORIES for part in ('level', 'value')]
+        names = ['name', 'kind', 'is_stale', 'note', 'overall_level', 'overall_value', 'db_size_text'] + [
+            f'{category}_{part}' for category in ALL_CATEGORIES for part in ('level', 'value')]
         rows = Site.search_read([('source_id', '=', self.source.id)], names)
         self.assertEqual([row['name'] for row in rows], ['jt', 'golden'])
 

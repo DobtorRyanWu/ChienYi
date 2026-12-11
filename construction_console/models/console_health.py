@@ -1,20 +1,22 @@
 # -*- coding: utf-8 -*-
-"""站台健康（2026-12-10）：每個客戶站一列，一顆總燈＋六顆小燈（網頁、版本、資料、金鑰、工程、備份）。
+"""站台健康（2026-12-10）：每個客戶站一列，一顆總燈＋九顆小燈（網頁、版本、資料、金鑰、工程、備份、憑證、排程、錯誤），
+最前面一張「主機」卡（磁碟、資料庫）。
 
 資料全部由正式站主機自己量：NAS 上的量測程式（tools/console_agent/nas/console_measure.py）每天量一次，
-拉資料程式（tools/console_agent/pull_health.py）把量測結果、控台庫裡的租戶與工程總覽整理成每站六顆燈與明細，
+拉資料程式（tools/console_agent/pull_health.py）把量測結果、控台庫裡的租戶與工程總覽整理成每站的燈與明細，
 用 replace_health() 整批寫進來。**燈號（紅黃綠灰）由拉資料程式判**，本模組只負責把關、存、顯示——
 之後多量什麼，多半只改主機上的工具，不必換這個模組的版本。
 
 * console.health.source：一個量測來源（code＝measure）。記資料時間、上次成功、上次失敗與原因。
-* console.site：一站一列（站名、庫名、正式站或範本庫）；六顆燈與總燈由 console.site.light 算出來顯示。
+* console.site：一站一列（站名、庫名、種類：正式站／範本庫／主機、庫大小）；燈與總燈由 console.site.light 算出來顯示。
+  每種站該有哪幾類燈見 KIND_CATEGORIES（正式站與範本庫九類、主機兩類）。
 * console.site.light：一站一類一筆（燈號、徽章上的字、說明）。
 * console.site.finding：點小燈看到的明細（哪一站、哪一類、對象、訊息）。
 * console.module.version（console_module_version.py）：模組版本對照（一個模組一列：線上程式｜各站庫裡）。
 
 這幾張表所有帳號唯讀（ACL 只給讀）。寫入只有兩個方法，規矩與 console.tenant.replace_snapshot() 相同：
 * replace_health(payload)：只有「控台拉資料」帳號能呼叫；先整批檢查（鍵、型別、筆數、互相對得上、
-  每站六類燈齊全），全部合格才在同一個交易裡刪舊建新；任何一項不合格 → 舊資料不動、記失敗原因、
+  每站該有的燈齊全），全部合格才在同一個交易裡刪舊建新；任何一項不合格 → 舊資料不動、記失敗原因、
   回 {'ok': False, 'reason'}。
 * record_pull_failure(reason)：拉資料程式在量測那一端失敗時呼叫，只記失敗。
 """
@@ -26,13 +28,18 @@ from .console_tenant import (
     REPORT_LIMIT, STALE_AFTER, _is_int, _value_ok,
 )
 
-# ── 六類燈（順序＝畫面上的順序）。tools/console_agent/pull_health.py 的 CATEGORIES 要相同 ──
+# ── 燈的類別（順序＝畫面上的順序）。tools/console_agent/pull_health.py 的 CATEGORIES／HOST_CATEGORIES 要相同 ──
 CATEGORY_WEB = 'web'            # 網頁：登入頁有沒有回應
 CATEGORY_VERSION = 'version'    # 版本：庫裡的版號跟線上程式一不一樣
 CATEGORY_DATA = 'data'          # 資料：工程數字有沒有拉到
 CATEGORY_KEY = 'key'            # 金鑰：拉資料用的金鑰還剩幾天
 CATEGORY_PROJECT = 'project'    # 工程：沒寫日誌、逾期缺失、檢驗待補
-CATEGORY_BACKUP = 'backup'      # 備份（之後才量）
+CATEGORY_BACKUP = 'backup'      # 備份：最近一份備份是多久以前
+CATEGORY_CERT = 'cert'          # 憑證：網址的 TLS 憑證還剩幾天
+CATEGORY_CRON = 'cron'          # 排程：有沒有該跑沒跑的排程
+CATEGORY_ERROR = 'error'        # 錯誤：昨天 odoo.log 的錯誤、近 24 小時的寄信失敗
+CATEGORY_DISK = 'disk'          # （主機）磁碟：最滿的那個掛載點
+CATEGORY_DATABASE = 'database'  # （主機）資料庫：各庫合計多大
 CATEGORY_SELECTION = [
     (CATEGORY_WEB, '網頁'),
     (CATEGORY_VERSION, '版本'),
@@ -40,8 +47,16 @@ CATEGORY_SELECTION = [
     (CATEGORY_KEY, '金鑰'),
     (CATEGORY_PROJECT, '工程'),
     (CATEGORY_BACKUP, '備份'),
+    (CATEGORY_CERT, '憑證'),
+    (CATEGORY_CRON, '排程'),
+    (CATEGORY_ERROR, '錯誤'),
+    (CATEGORY_DISK, '磁碟'),
+    (CATEGORY_DATABASE, '資料庫'),
 ]
 CATEGORIES = tuple(code for code, _label in CATEGORY_SELECTION)
+SITE_CATEGORIES = (CATEGORY_WEB, CATEGORY_VERSION, CATEGORY_DATA, CATEGORY_KEY, CATEGORY_PROJECT, CATEGORY_BACKUP,
+                   CATEGORY_CERT, CATEGORY_CRON, CATEGORY_ERROR)
+HOST_CATEGORIES = (CATEGORY_DISK, CATEGORY_DATABASE)
 CATEGORY_SEQUENCE = {code: index for index, code in enumerate(CATEGORIES)}
 
 LEVEL_OK = 'ok'
@@ -59,7 +74,16 @@ LEVEL_RANK = {LEVEL_MUTED: 0, LEVEL_OK: 1, LEVEL_WARNING: 2, LEVEL_DANGER: 3}   
 
 SITE_KIND_SITE = 'site'         # 正式站
 SITE_KIND_TEMPLATE = 'template'  # 開新站用的範本庫（只比版號）
-SITE_KIND_SELECTION = [(SITE_KIND_SITE, '正式站'), (SITE_KIND_TEMPLATE, '範本庫')]
+SITE_KIND_HOST = 'host'         # 正式站主機本身（磁碟、資料庫合計）：一張卡，不是一個庫
+SITE_KIND_SELECTION = [(SITE_KIND_SITE, '正式站'), (SITE_KIND_TEMPLATE, '範本庫'), (SITE_KIND_HOST, '主機')]
+# 每種站該有哪幾類燈（缺一類、多一類都拒寫）
+KIND_CATEGORIES = {
+    SITE_KIND_SITE: SITE_CATEGORIES,
+    SITE_KIND_TEMPLATE: SITE_CATEGORIES,
+    SITE_KIND_HOST: HOST_CATEGORIES,
+}
+HOST_MAX = 1                    # 主機卡最多一張（只有一台正式站主機）
+MB_PER_GB = 1024
 
 TEXT_MAX = 2000                              # 一則訊息最多幾個字（拉資料程式要先截短；超過就拒寫）
 NAME_MAX = 200                               # 站名、徽章文字、對象這類短字串最多幾個字
@@ -70,7 +94,8 @@ SEPARATOR = '｜'
 PAYLOAD_KEYS = frozenset({'computed_at', 'sites', 'lights', 'findings', 'modules',
                           'site_count', 'light_count', 'finding_count', 'module_count'})
 # 型別代號沿用 console_tenant._value_ok；另加 datetime、installs（見 _health_value_ok）
-SITE_SCHEMA = {'name': 'str', 'db_name': 'str', 'kind': 'str', 'sequence': 'int'}
+# db_size_mb：庫的大小（MB；主機卡是 False）。用 MB 不用 byte：XML-RPC 的整數只到 2^31，幾 GB 的庫會超過
+SITE_SCHEMA = {'name': 'str', 'db_name': 'str', 'kind': 'str', 'sequence': 'int', 'db_size_mb': 'int_or_false'}
 LIGHT_SCHEMA = {'site': 'str', 'category': 'str', 'level': 'str', 'value': 'str', 'note': 'str_or_false'}
 FINDING_SCHEMA = {'site': 'str', 'category': 'str', 'title': 'str', 'message': 'str_or_false'}
 MODULE_SCHEMA = {
@@ -216,9 +241,8 @@ class ConsoleHealthSource(models.Model):
             problem = self._console_rows_problem(rows, schema, label)
             if problem:
                 return problem
-        names = [site['name'] for site in sites]
-        return (self._console_sites_problem(sites) or self._console_lights_problem(names, lights)
-                or self._console_findings_problem(names, findings) or self._console_modules_problem(names, modules))
+        return (self._console_sites_problem(sites) or self._console_lights_problem(sites, lights)
+                or self._console_findings_problem(sites, findings) or self._console_modules_problem(sites, modules))
 
     def _console_sites_problem(self, sites):
         names = [site['name'] for site in sites]
@@ -232,17 +256,29 @@ class ConsoleHealthSource(models.Model):
         odd = [site['name'] for site in sites if site['kind'] not in kinds]
         if odd:
             return _('站台的種類不認得（只收 %(kinds)s），拒寫：%(names)s', kinds=', '.join(kinds), names=_listed(odd))
+        hosts = [site['name'] for site in sites if site['kind'] == SITE_KIND_HOST]
+        if len(hosts) > HOST_MAX:
+            return _('主機卡最多 %(max)s 張，送來 %(count)s 張，拒寫：%(names)s', max=HOST_MAX, count=len(hosts),
+                     names=_listed(hosts))
+        if len(hosts) == len(sites):
+            return _('只有主機卡、一個庫都沒有：拒寫，保留舊資料（控台伺服器檢查）。')
+        negative = [site['name'] for site in sites if site['db_size_mb'] is not False and site['db_size_mb'] < 0]
+        if negative:
+            return _('庫大小是負的，拒寫：%s', _listed(negative))
         return None
 
-    def _console_lights_problem(self, names, lights):
-        """每一站六類燈各一顆、燈號是認得的值；回傳拒寫原因或 None。"""
-        known = set(names)
-        strays = sorted({light['site'] for light in lights if light['site'] not in known})
+    def _console_lights_problem(self, sites, lights):
+        """每一站該有的燈（KIND_CATEGORIES）各一顆、不多不少、燈號是認得的值；回傳拒寫原因或 None。"""
+        kinds = {site['name']: site['kind'] for site in sites}
+        strays = sorted({light['site'] for light in lights if light['site'] not in kinds})
         if strays:
             return _('燈號指到不存在的站，拒寫：%s', _listed(strays))
         odd = sorted({light['category'] for light in lights if light['category'] not in CATEGORY_SEQUENCE})
         if odd:
             return _('燈號的類別不認得（只收 %(want)s），拒寫：%(got)s', want=', '.join(CATEGORIES), got=_listed(odd))
+        wrong = self._console_wrong_kind(kinds, lights)
+        if wrong:
+            return _('燈號的類別跟站的種類不合（主機只有磁碟、資料庫；站台沒有這兩類），拒寫：%s', _listed(wrong))
         odd = sorted({light['level'] for light in lights if light['level'] not in LEVELS})
         if odd:
             return _('燈號的值不認得（只收 %(want)s），拒寫：%(got)s', want=', '.join(sorted(LEVELS)), got=_listed(odd))
@@ -255,27 +291,38 @@ class ConsoleHealthSource(models.Model):
             return _('同一站同一類的燈出現多次，拒寫：%s', _listed(doubled))
         got = set(pairs)
         labels = dict(CATEGORY_SELECTION)
-        missing = [f'{name} 少了{labels[category]}' for name in names for category in CATEGORIES
+        missing = [f'{name} 少了{labels[category]}' for name, kind in kinds.items() for category in KIND_CATEGORIES[kind]
                    if (name, category) not in got]
         if missing:
-            return _('每一站六類燈要齊全，拒寫：%s', _listed(missing))
+            return _('每一站該有的燈要齊全，拒寫：%s', _listed(missing))
         return None
 
-    def _console_findings_problem(self, names, findings):
-        known = set(names)
-        strays = sorted({finding['site'] for finding in findings if finding['site'] not in known})
+    @api.model
+    def _console_wrong_kind(self, kinds, rows):
+        """類別不是這種站該有的那幾列（站名／類別）。站名與類別都已確認認得。"""
+        return sorted({f"{row['site']}／{row['category']}" for row in rows
+                       if row['category'] not in KIND_CATEGORIES[kinds[row['site']]]})
+
+    def _console_findings_problem(self, sites, findings):
+        kinds = {site['name']: site['kind'] for site in sites}
+        strays = sorted({finding['site'] for finding in findings if finding['site'] not in kinds})
         if strays:
             return _('明細指到不存在的站，拒寫：%s', _listed(strays))
         odd = sorted({finding['category'] for finding in findings if finding['category'] not in CATEGORY_SEQUENCE})
         if odd:
             return _('明細的類別不認得，拒寫：%s', _listed(odd))
+        wrong = self._console_wrong_kind(kinds, findings)
+        if wrong:
+            return _('明細的類別跟站的種類不合，拒寫：%s', _listed(wrong))
         long_titles = [finding['title'][:NAME_MAX] for finding in findings if len(finding['title']) > NAME_MAX]
         if long_titles:
             return _('明細的對象太長（超過 %(max)s 字），拒寫：%(titles)s', max=NAME_MAX, titles=_listed(long_titles))
         return None
 
-    def _console_modules_problem(self, names, modules):
-        """模組版本對照那幾列互相對不對得上；回傳拒寫原因或 None。格式已經由 MODULE_SCHEMA 查過。"""
+    def _console_modules_problem(self, sites, modules):
+        """模組版本對照那幾列互相對不對得上；回傳拒寫原因或 None。格式已經由 MODULE_SCHEMA 查過。
+        對照表一庫一欄：主機卡不是庫，不在欄裡。"""
+        names = [site['name'] for site in sites if site['kind'] != SITE_KIND_HOST]
         module_names = [row['name'] for row in modules]
         if len(set(module_names)) != len(module_names):
             return _('同一個模組出現多次（name 重複），拒寫')
@@ -288,7 +335,8 @@ class ConsoleHealthSource(models.Model):
         # 對照表一站一欄：每一列的站台要跟站台清單一樣、順序也一樣
         ragged = [row['name'] for row in modules if [cell['site'] for cell in row['installs']] != names]
         if ragged:
-            return _('模組版本每一列的站台要跟站台清單相同（順序也要相同），這幾列不一樣，拒寫：%s', _listed(ragged))
+            return _('模組版本每一列的站台要跟站台清單相同（主機卡除外；順序也要相同），這幾列不一樣，拒寫：%s',
+                     _listed(ragged))
         return None
 
     def replace_health(self, payload):
@@ -340,12 +388,14 @@ class ConsoleSite(models.Model):
     db_name = fields.Char(string='庫名', required=True)
     kind = fields.Selection(SITE_KIND_SELECTION, string='種類', required=True, default=SITE_KIND_SITE)
     sequence = fields.Integer(string='排序', default=10)
+    db_size_mb = fields.Integer(string='庫大小（MB）', help='量測那時這個庫在資料庫裡佔多大（不含附件檔案區）；主機卡沒有')
+    db_size_text = fields.Char(string='庫大小', compute='_compute_db_size_text')
     light_ids = fields.One2many('console.site.light', 'site_id', string='燈號')
     finding_ids = fields.One2many('console.site.finding', 'site_id', string='明細')
     tenant_id = fields.Many2one('console.tenant', string='租戶', compute='_compute_tenant',
                                 help='控台「租戶」裡庫名相同的那一筆（拉工程數字用）')
     data_computed_at = fields.Datetime(related='source_id.data_computed_at', string='量測時間')
-    # 畫面上顯示的：六顆燈＋總燈。量測過時（太久沒有新的）全部變灰，字還在
+    # 畫面上顯示的：每類一顆燈＋總燈（這種站沒有的類別是灰、沒有字）。量測過時（太久沒有新的）全部變灰，字還在
     is_stale = fields.Boolean(string='量測過時', compute='_compute_lights')
     note = fields.Char(string='提醒', compute='_compute_lights', help='量測過時、或上次量測失敗（顯示的是舊資料）時寫在這裡')
     overall_level = fields.Selection(LEVEL_SELECTION, string='總燈', compute='_compute_lights')
@@ -362,6 +412,16 @@ class ConsoleSite(models.Model):
     project_value = fields.Char(string='工程', compute='_compute_lights')
     backup_level = fields.Selection(LEVEL_SELECTION, string='備份燈號', compute='_compute_lights')
     backup_value = fields.Char(string='備份', compute='_compute_lights')
+    cert_level = fields.Selection(LEVEL_SELECTION, string='憑證燈號', compute='_compute_lights')
+    cert_value = fields.Char(string='憑證', compute='_compute_lights')
+    cron_level = fields.Selection(LEVEL_SELECTION, string='排程燈號', compute='_compute_lights')
+    cron_value = fields.Char(string='排程', compute='_compute_lights')
+    error_level = fields.Selection(LEVEL_SELECTION, string='錯誤燈號', compute='_compute_lights')
+    error_value = fields.Char(string='錯誤', compute='_compute_lights')
+    disk_level = fields.Selection(LEVEL_SELECTION, string='磁碟燈號', compute='_compute_lights')
+    disk_value = fields.Char(string='磁碟', compute='_compute_lights')
+    database_level = fields.Selection(LEVEL_SELECTION, string='資料庫燈號', compute='_compute_lights')
+    database_value = fields.Char(string='資料庫', compute='_compute_lights')
 
     @api.depends('db_name')
     def _compute_tenant(self):
@@ -371,8 +431,19 @@ class ConsoleSite(models.Model):
         for site in self:
             site.tenant_id = tenants.get(site.db_name) or Tenant
 
-    @api.depends('light_ids.level', 'light_ids.value', 'source_id.last_success_at', 'source_id.last_failure_at',
-                 'source_id.data_computed_at')
+    @api.depends('db_size_mb', 'kind')
+    def _compute_db_size_text(self):
+        for site in self:
+            size = site.db_size_mb
+            if site.kind == SITE_KIND_HOST or not size:
+                site.db_size_text = False
+            elif size >= MB_PER_GB:
+                site.db_size_text = _('庫 %s GB', f'{size / MB_PER_GB:.1f}')
+            else:
+                site.db_size_text = _('庫 %s MB', size)
+
+    @api.depends('kind', 'light_ids.level', 'light_ids.value', 'source_id.last_success_at',
+                 'source_id.last_failure_at', 'source_id.data_computed_at')
     def _compute_lights(self):
         labels = dict(LEVEL_SELECTION)
         for site in self:
@@ -381,8 +452,13 @@ class ConsoleSite(models.Model):
             site.is_stale = stale
             site.note = site._console_source_note(state)
             by_category = {light.category: light for light in site.light_ids}
+            own = KIND_CATEGORIES.get(site.kind, SITE_CATEGORIES)
             levels = []
             for category in CATEGORIES:
+                if category not in own:          # 這種站沒有這一類（例：主機沒有網頁、站台沒有磁碟）
+                    site[f'{category}_level'] = LEVEL_MUTED
+                    site[f'{category}_value'] = False
+                    continue
                 light = by_category.get(category)
                 level = light.level if light and light.level in LEVELS else LEVEL_MUTED
                 levels.append(level)
@@ -392,7 +468,7 @@ class ConsoleSite(models.Model):
 
     @api.model
     def _console_overall(self, levels, stale):
-        """總燈：六顆裡最嚴重的那一顆（灰的不算）；字寫出幾顆紅、幾顆黃。"""
+        """總燈：這張卡的燈裡最嚴重的那一顆（灰的不算）；字寫出幾顆紅、幾顆黃。"""
         if stale:
             return LEVEL_MUTED, _('過時')
         worst = max(levels, key=lambda level: LEVEL_RANK[level], default=LEVEL_MUTED)
@@ -452,6 +528,21 @@ class ConsoleSite(models.Model):
 
     def action_open_backup(self):
         return self._console_open_light(CATEGORY_BACKUP)
+
+    def action_open_cert(self):
+        return self._console_open_light(CATEGORY_CERT)
+
+    def action_open_cron(self):
+        return self._console_open_light(CATEGORY_CRON)
+
+    def action_open_error(self):
+        return self._console_open_light(CATEGORY_ERROR)
+
+    def action_open_disk(self):
+        return self._console_open_light(CATEGORY_DISK)
+
+    def action_open_database(self):
+        return self._console_open_light(CATEGORY_DATABASE)
 
 
 class ConsoleSiteLight(models.Model):

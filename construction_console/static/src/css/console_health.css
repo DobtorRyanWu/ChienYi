@@ -1,6 +1,6 @@
 /* 控台 › 站台健康（console.site 看板）與模組版本對照自己的樣式；只作用在這兩頁。 */
 
-/* 一張卡放得下六顆燈（三欄兩列）：卡片比預設的 320px 寬；正式站後台是大字（20px），寬度用 rem 跟著放大。
+/* 一張卡放得下九顆燈（三欄三列）：卡片比預設的 320px 寬；正式站後台是大字（20px），寬度用 rem 跟著放大。
    Odoo 18 把 <kanban class="…"> 放在外層的 controller 上，不在 .o_kanban_renderer 本身，所以寫成「裡面的」 */
 .o_console_site_kanban .o_kanban_renderer {
     --KanbanRecord-width: 30rem;
@@ -31,11 +31,25 @@
     line-height: 1.3;
 }
 
+/* 標題旁的庫大小：小一點、不換行 */
+.o_console_site_kanban .o_console_site_size {
+    font-size: 0.85em;
+    white-space: nowrap;
+}
+
+/* 主機卡（磁碟、資料庫）：跟站卡分開看——淡藍底、左邊一條色帶；自己佔一整列
+   （只有兩顆燈，跟站卡並排會被拉成站卡的高度、下面空一大塊） */
+.o_console_site_kanban .o_kanban_record:has(.o_console_site_host) {
+    background: var(--bs-info-bg-subtle, #cff4fc);
+    border-left: 4px solid var(--bs-info, #0dcaf0);
+    flex-basis: 100%;
+}
+
 .o_console_site_kanban .o_console_site_note {
     color: var(--bs-warning-text-emphasis, #997404);
 }
 
-/* 六顆小燈：固定三欄兩列（每一站同一個位置是同一類，一眼對得起來）；手機寬度改兩欄 */
+/* 小燈：固定三欄（站卡九顆＝三列、主機卡兩顆；每一站同一個位置是同一類，一眼對得起來）；手機寬度改兩欄 */
 .o_console_site_kanban .o_console_lights {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
