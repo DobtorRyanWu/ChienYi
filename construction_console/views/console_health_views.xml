@@ -1,130 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- 站台健康（2026-12-10）：一個客戶站一張卡／一列，一顆總燈＋九顆小燈；最前面一張主機卡（磁碟、資料庫）。
-         點小燈看那一站那一類的明細。 -->
+    <!-- 站台健康（2026-12-10）：一個客戶站一列，一顆總燈＋九顆小燈；最前面是主機（磁碟、資料庫）。
+         點小燈看那一站那一類的明細。首頁是 client action（三種長相），清單、表單、明細照舊。 -->
 
-    <!-- ═══ 站台健康：看板 ═══ -->
-    <record id="view_console_site_kanban" model="ir.ui.view">
-        <field name="name">console.site.kanban</field>
-        <field name="model">console.site</field>
-        <field name="arch" type="xml">
-            <kanban class="o_console_site_kanban" create="false" edit="false" delete="false"
-                    group_create="false" group_edit="false" group_delete="false">
-                <field name="is_stale"/>
-                <field name="note"/>
-                <field name="kind"/>
-                <field name="db_size_text"/>
-                <field name="overall_level"/>
-                <field name="web_level"/>
-                <field name="version_level"/>
-                <field name="data_level"/>
-                <field name="key_level"/>
-                <field name="project_level"/>
-                <field name="backup_level"/>
-                <field name="cert_level"/>
-                <field name="cron_level"/>
-                <field name="error_level"/>
-                <field name="disk_level"/>
-                <field name="database_level"/>
-                <templates>
-                    <t t-name="card">
-                        <t t-set="ov" t-value="record.overall_level.raw_value"/>
-                        <t t-set="is_host" t-value="record.kind.raw_value == 'host'"/>
-                        <div t-attf-class="o_console_site w-100 #{is_host ? 'o_console_site_host' : ''} #{record.is_stale.raw_value ? 'o_console_site_stale' : ''}">
-                            <div class="d-flex align-items-center gap-2 mb-2">
-                                <div class="flex-grow-1 o_console_site_head">
-                                    <i t-if="is_host" class="fa fa-server me-2" role="img" aria-label="主機" title="正式站主機"/>
-                                    <span class="fw-bold fs-4"><field name="name"/></span>
-                                    <span t-if="record.kind.raw_value == 'template'" class="text-muted small ms-1">
-                                        <field name="kind"/>
-                                    </span>
-                                    <span t-if="record.db_size_text.raw_value" class="o_console_site_size text-muted ms-2">
-                                        <field name="db_size_text"/>
-                                    </span>
-                                </div>
-                                <span t-attf-class="o_console_badge badge rounded-pill fs-6 #{ov == 'ok' ? 'text-bg-success' : ov == 'warning' ? 'text-bg-warning' : ov == 'danger' ? 'text-bg-danger' : 'text-bg-secondary'}">
-                                    <field name="overall_value"/>
-                                </span>
-                            </div>
-                            <div t-if="record.note.raw_value" class="o_console_site_note small mb-2">
-                                <i class="fa fa-exclamation-triangle me-1" role="img" aria-label="提醒" title="提醒"/>
-                                <field name="note"/>
-                            </div>
-                            <div t-if="is_host" class="o_console_lights">
-                                <div t-attf-class="o_console_light o_console_light_#{record.disk_level.raw_value}">
-                                    <a type="object" name="action_open_disk" class="o_console_light_link" title="看磁碟的明細">
-                                        <span class="o_console_light_label">磁碟</span>
-                                        <span class="o_console_light_value"><field name="disk_value"/></span>
-                                    </a>
-                                </div>
-                                <div t-attf-class="o_console_light o_console_light_#{record.database_level.raw_value}">
-                                    <a type="object" name="action_open_database" class="o_console_light_link" title="看資料庫的明細">
-                                        <span class="o_console_light_label">資料庫</span>
-                                        <span class="o_console_light_value"><field name="database_value"/></span>
-                                    </a>
-                                </div>
-                            </div>
-                            <div t-else="" class="o_console_lights">
-                                <div t-attf-class="o_console_light o_console_light_#{record.web_level.raw_value}">
-                                    <a type="object" name="action_open_web" class="o_console_light_link" title="看網頁的明細">
-                                        <span class="o_console_light_label">網頁</span>
-                                        <span class="o_console_light_value"><field name="web_value"/></span>
-                                    </a>
-                                </div>
-                                <div t-attf-class="o_console_light o_console_light_#{record.version_level.raw_value}">
-                                    <a type="object" name="action_open_version" class="o_console_light_link" title="看版本的明細">
-                                        <span class="o_console_light_label">版本</span>
-                                        <span class="o_console_light_value"><field name="version_value"/></span>
-                                    </a>
-                                </div>
-                                <div t-attf-class="o_console_light o_console_light_#{record.data_level.raw_value}">
-                                    <a type="object" name="action_open_data" class="o_console_light_link" title="看資料的明細">
-                                        <span class="o_console_light_label">資料</span>
-                                        <span class="o_console_light_value"><field name="data_value"/></span>
-                                    </a>
-                                </div>
-                                <div t-attf-class="o_console_light o_console_light_#{record.key_level.raw_value}">
-                                    <a type="object" name="action_open_key" class="o_console_light_link" title="看金鑰的明細">
-                                        <span class="o_console_light_label">金鑰</span>
-                                        <span class="o_console_light_value"><field name="key_value"/></span>
-                                    </a>
-                                </div>
-                                <div t-attf-class="o_console_light o_console_light_#{record.project_level.raw_value}">
-                                    <a type="object" name="action_open_project" class="o_console_light_link" title="看工程的明細">
-                                        <span class="o_console_light_label">工程</span>
-                                        <span class="o_console_light_value"><field name="project_value"/></span>
-                                    </a>
-                                </div>
-                                <div t-attf-class="o_console_light o_console_light_#{record.backup_level.raw_value}">
-                                    <a type="object" name="action_open_backup" class="o_console_light_link" title="看備份的明細">
-                                        <span class="o_console_light_label">備份</span>
-                                        <span class="o_console_light_value"><field name="backup_value"/></span>
-                                    </a>
-                                </div>
-                                <div t-attf-class="o_console_light o_console_light_#{record.cert_level.raw_value}">
-                                    <a type="object" name="action_open_cert" class="o_console_light_link" title="看憑證的明細">
-                                        <span class="o_console_light_label">憑證</span>
-                                        <span class="o_console_light_value"><field name="cert_value"/></span>
-                                    </a>
-                                </div>
-                                <div t-attf-class="o_console_light o_console_light_#{record.cron_level.raw_value}">
-                                    <a type="object" name="action_open_cron" class="o_console_light_link" title="看排程的明細">
-                                        <span class="o_console_light_label">排程</span>
-                                        <span class="o_console_light_value"><field name="cron_value"/></span>
-                                    </a>
-                                </div>
-                                <div t-attf-class="o_console_light o_console_light_#{record.error_level.raw_value}">
-                                    <a type="object" name="action_open_error" class="o_console_light_link" title="看錯誤的明細">
-                                        <span class="o_console_light_label">錯誤</span>
-                                        <span class="o_console_light_value"><field name="error_value"/></span>
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    </t>
-                </templates>
-            </kanban>
-        </field>
+    <!-- ═══ 站台健康：首頁（檢查表／待處理／站卡三種長相，用切換鈕換；static/src/board/）═══
+         原本的看板 18.0.1.3.0 拿掉（站卡就是它的新樣子）；清單、表單照舊，首頁的「清單」鈕開這裡的 action_console_site。 -->
+    <record id="action_console_site_board" model="ir.actions.client">
+        <field name="name">站台健康</field>
+        <field name="tag">construction_console.site_health_board</field>
     </record>
 
     <!-- ═══ 站台健康：清單（一欄一顆燈；欄寬寫死 px、欄名用短的：正式站後台是大字 20px，自動欄寬會截成「網…」）═══ -->
@@ -262,7 +145,7 @@
     <record id="action_console_site" model="ir.actions.act_window">
         <field name="name">站台健康</field>
         <field name="res_model">console.site</field>
-        <field name="view_mode">kanban,list,form</field>
+        <field name="view_mode">list,form</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_empty_folder">還沒有量測資料</p>
             <p>站台健康由正式站主機上的量測程式每天量一次寫進來，這裡只能看。量測有沒有成功、上次失敗的原因，見「控台 › 量測狀態」。</p>
@@ -402,7 +285,7 @@
 
     <!-- ═══ 選單：控台 › 站台健康｜模組版本對照｜工程總覽｜租戶｜量測狀態（工程總覽、租戶在 console_views.xml，原樣不動）═══ -->
     <menuitem id="menu_console_site" name="站台健康" parent="menu_console_root"
-              action="action_console_site" sequence="1"/>
+              action="action_console_site_board" sequence="1"/>
     <menuitem id="menu_console_module_matrix" name="模組版本對照" parent="menu_console_root"
               action="action_console_module_matrix" sequence="7"/>
     <menuitem id="menu_console_measure_source" name="量測狀態" parent="menu_console_root"

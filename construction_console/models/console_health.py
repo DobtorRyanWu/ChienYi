@@ -20,6 +20,8 @@
   回 {'ok': False, 'reason'}。
 * record_pull_failure(reason)：拉資料程式在量測那一端失敗時呼叫，只記失敗。
 """
+from urllib.parse import urlsplit
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
@@ -90,6 +92,9 @@ NAME_MAX = 200                               # 站名、徽章文字、對象這
 TIME_FORMAT = '%m-%d %H:%M'                  # 畫面上的時間格式（看的人的時區）
 REASON_PREVIEW = 80                          # 站台上的失敗原因只顯示前幾個字（全文在「量測狀態」）
 SEPARATOR = '｜'
+MEASURE_SOURCE_CODE = 'measure'             # 模組自己建的那個量測來源（data/console_health_data.xml）
+BOARD_LINE_MAX = 120                        # 站台健康頁上一行說明、一筆明細最多顯示幾個字（全文點進去看）
+FINDING_JOIN = '：'                          # 第一筆明細：「對象：訊息第一行」
 
 PAYLOAD_KEYS = frozenset({'computed_at', 'sites', 'lights', 'findings', 'modules',
                           'site_count', 'light_count', 'finding_count', 'module_count'})
@@ -124,6 +129,12 @@ def _health_value_ok(kind, value):
 
 def _listed(values):
     return '、'.join(str(value) for value in values[:REPORT_LIMIT])
+
+
+def _first_line(text):
+    """多行文字只留第一行（截到 BOARD_LINE_MAX 字）；沒有就是空字串。"""
+    lines = (text or '').strip().splitlines()
+    return lines[0][:BOARD_LINE_MAX] if lines else ''
 
 
 class ConsoleHealthSource(models.Model):
@@ -166,6 +177,19 @@ class ConsoleHealthSource(models.Model):
                 source.pull_state = PULL_STALE
             else:
                 source.pull_state = PULL_OK
+
+    def _console_state_note(self, state):
+        """量測過時、或上次量測失敗時要寫在畫面上的提醒（其他狀態沒有提醒）。"""
+        self.ensure_one()
+        if state == PULL_STALE:
+            when = fields.Datetime.context_timestamp(self, self.data_computed_at).strftime(TIME_FORMAT) \
+                if self.data_computed_at else _('（不明）')
+            return _('量測過時：%s 之後就沒有新的量測，燈號不可當真', when)
+        if state == PULL_FAILED:
+            reason = (self.last_failure_reason or '').strip().splitlines()
+            preview = reason[0][:REASON_PREVIEW] if reason else _('（未提供原因）')
+            return _('上次量測失敗，顯示的是舊資料：%s', preview)
+        return False
 
     # ── 拉資料程式呼叫的兩個方法 ─────────────────────────────────────────
     def _console_check_health_puller(self):
@@ -482,16 +506,80 @@ class ConsoleSite(models.Model):
 
     def _console_source_note(self, state):
         self.ensure_one()
-        source = self.source_id
-        if state == PULL_STALE:
-            when = fields.Datetime.context_timestamp(self, source.data_computed_at).strftime(TIME_FORMAT) \
-                if source.data_computed_at else _('（不明）')
-            return _('量測過時：%s 之後就沒有新的量測，燈號不可當真', when)
-        if state == PULL_FAILED:
-            reason = (source.last_failure_reason or '').strip().splitlines()
-            preview = reason[0][:REASON_PREVIEW] if reason else _('（未提供原因）')
-            return _('上次量測失敗，顯示的是舊資料：%s', preview)
-        return False
+        return self.source_id._console_state_note(state)
+
+    # ── 站台健康頁（檢查表／待處理／站卡三種長相共用的資料） ─────────────────
+    @api.model
+    def get_board(self, source_code=MEASURE_SOURCE_CODE):
+        """整頁要的資料一次給：主機、各站每一格（燈號、字、說明、明細筆數與第一筆）、幾站紅幾站黃、提醒。
+
+        照呼叫的人自己的權限讀（沒有控台權限的人在讀來源時就被擋）；燈號直接用計算欄位，
+        所以「過時整列變灰」等規則跟清單、表單完全一樣。
+        """
+        source = self.env['console.health.source'].search([('code', '=', source_code)], limit=1)
+        state = source.pull_state if source else PULL_NEVER
+        labels = dict(CATEGORY_SELECTION)
+        board = {
+            'computed_at': fields.Datetime.context_timestamp(source, source.data_computed_at).strftime(TIME_FORMAT)
+            if source.data_computed_at else False,
+            'state': state,
+            'stale': state in (PULL_STALE, PULL_NEVER),
+            'note': source._console_state_note(state) if source else False,
+            'host': False,
+            'sites': [],
+            'counts': dict.fromkeys((LEVEL_DANGER, LEVEL_WARNING, LEVEL_OK, LEVEL_MUTED), 0),
+            'categories': [{'code': code, 'label': labels[code]} for code in SITE_CATEGORIES],
+        }
+        for site in self.search([('source_id', '=', source.id)]) if source else self.browse():
+            row = site._console_board_row(labels)
+            if site.kind == SITE_KIND_HOST:
+                board['host'] = board['host'] or row
+                continue
+            board['sites'].append(row)
+            board['counts'][row['overall_level']] += 1
+        return board
+
+    def _console_board_row(self, labels):
+        self.ensure_one()
+        lights = {light.category: light for light in self.light_ids}
+        findings = {}
+        for finding in self.finding_ids:                # 已照類別、對象排好
+            findings.setdefault(finding.category, []).append(finding)
+        cells = []
+        for category in KIND_CATEGORIES.get(self.kind, SITE_CATEGORIES):
+            rows = findings.get(category, [])
+            first = ''
+            if rows:
+                message = _first_line(rows[0].message)
+                first = FINDING_JOIN.join(part for part in (rows[0].title, message) if part)[:BOARD_LINE_MAX]
+            cells.append({
+                'category': category,
+                'label': labels[category],
+                'level': self[f'{category}_level'],
+                'value': self[f'{category}_value'] or '',
+                'note': _first_line(lights[category].note) if category in lights else '',
+                'finding_count': len(rows),
+                'first_finding': first,
+            })
+        levels = [cell['level'] for cell in cells]
+        if self.kind == SITE_KIND_TEMPLATE:
+            subtitle = dict(SITE_KIND_SELECTION)[SITE_KIND_TEMPLATE]
+        else:
+            url = (self.tenant_id.url or '').strip()
+            subtitle = (urlsplit(url).hostname or url) if url else ''
+        return {
+            'id': self.id,
+            'name': self.name,
+            'kind': self.kind,
+            'db_name': self.db_name,
+            'subtitle': subtitle,
+            'db_size_text': self.db_size_text or '',
+            'overall_level': self.overall_level,
+            'overall_value': self.overall_value,
+            'danger_count': levels.count(LEVEL_DANGER),
+            'warning_count': levels.count(LEVEL_WARNING),
+            'lights': cells,
+        }
 
     # ── 點小燈：開那一站那一類的明細 ─────────────────────────────────────
     def _console_open_light(self, category):

@@ -1,6 +1,6 @@
 {
     "name": "工程監造系統 - 控台（站台健康＋工程總覽快照）",
-    "version": "18.0.1.2.0",
+    "version": "18.0.1.3.0",
     "category": "Construction/Supervision",
     "summary": "千溢控台：各站健康燈號、模組版本對照、各監造公司庫的工程總覽快照（正式站只裝在千溢自己的庫 qy）",
     "description": """
@@ -22,8 +22,12 @@ console.server、console.job、主機代理白名單留給控台專案本身（�
 每個客戶站一列：一顆總燈（取最嚴重的那一顆）＋九顆小燈——網頁（登入頁有沒有回應）、版本（庫裡跟線上程式
 不一樣的模組數）、資料（工程數字有沒有拉到）、金鑰（拉資料用的金鑰還剩幾天）、工程（沒寫日誌、逾期缺失、
 檢驗待補）、備份（最近一份是多久以前）、憑證（網址的憑證還剩幾天）、排程（有沒有該跑沒跑的）、
-錯誤（昨天 odoo.log 的錯誤、寄信失敗）；卡片標題旁是庫的大小。最前面一張「主機」卡：磁碟（最滿的掛載點）、
-資料庫（各庫合計）。點小燈看那一站那一類的明細。
+錯誤（量測前 24 小時 odoo.log 的錯誤、有設外寄伺服器的站寄信失敗）；站名旁是庫的大小。最前面是「主機」：
+磁碟（最滿的掛載點）、資料庫（各庫合計）。點小燈看那一站那一類的明細。
+
+首頁（18.0.1.3.0）同一份燈號有三種長相，控制列右邊的切換鈕換：檢查表（一站一列、打 ○△×／、蓋判定章）、
+待處理（異常、注意分組列出）、站卡（一站一張卡、九格）；第四顆鈕開原本的清單。記住上次看哪一種（存在瀏覽器）。
+資料一次從 console.site.get_board() 拿（照看的人自己的權限讀）。
 
 * 資料全部由正式站主機自己量：量測程式（tools/console_agent/nas/console_measure.py）每天量一次，
   拉資料程式（tools/console_agent/pull_health.py）判好燈號，用 replace_health() 整批寫進來
@@ -55,6 +59,9 @@ console.server、console.job、主機代理白名單留給控台專案本身（�
     "assets": {
         "web.assets_backend": [
             "construction_console/static/src/css/console_health.css",
+            "construction_console/static/src/board/site_health_board.js",
+            "construction_console/static/src/board/site_health_board.xml",
+            "construction_console/static/src/board/site_health_board.scss",
         ],
     },
     "installable": True,

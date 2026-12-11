@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- 站台健康頁：控制列右邊四顆切換鈕（長相跟 Odoo 的切換檢視一樣），內容依選的長相換 -->
+    <t t-name="construction_console.SiteHealthBoard">
+        <div class="o_action o_console_board_action">
+            <Layout display="{ controlPanel: {} }" className="'o_console_board'">
+                <t t-set-slot="control-panel-navigation-additional">
+                    <nav class="o_cp_switch_buttons d-print-none d-inline-flex btn-group o_console_board_switch"
+                         aria-label="切換長相">
+                        <t t-foreach="views" t-as="view" t-key="view.key">
+                            <button type="button" class="btn btn-secondary o_switch_view"
+                                    t-att-class="{ active: state.view === view.key }"
+                                    t-att-data-view="view.key" t-att-data-tooltip="view.label"
+                                    t-att-aria-label="view.label" t-att-aria-pressed="state.view === view.key ? 'true' : 'false'"
+                                    t-on-click="() => this.switchView(view.key)">
+                                <i t-att-class="view.icon"/>
+                            </button>
+                        </t>
+                        <button type="button" class="btn btn-secondary o_switch_view" data-view="list"
+                                data-tooltip="清單" aria-label="清單" t-on-click="openList">
+                            <i class="oi oi-view-list"/>
+                        </button>
+                    </nav>
+                </t>
+
+                <div t-if="board" class="o_cb_body" t-att-data-view="state.view">
+                    <div t-if="board.note" class="o_cb_banner" t-att-class="'o_cb_banner_' + board.state" role="status">
+                        <i class="fa fa-exclamation-circle me-2"/>
+                        <span t-esc="board.note"/>
+                        <button type="button" class="btn btn-link btn-sm o_cb_banner_link" t-on-click="openMeasureState">看量測狀態</button>
+                    </div>
+
+                    <div t-if="isEmpty" class="o_cb_empty">
+                        <h2>還沒有量測資料</h2>
+                        <p>正式站主機每天 18:30 量一次各站與主機，量完會出現在這裡。</p>
+                        <button type="button" class="btn btn-secondary" t-on-click="openMeasureState">看量測狀態</button>
+                    </div>
+                    <t t-elif="state.view === 'sheet'" t-call="construction_console.SiteHealthBoard.sheet"/>
+                    <t t-elif="state.view === 'triage'" t-call="construction_console.SiteHealthBoard.triage"/>
+                    <t t-else="" t-call="construction_console.SiteHealthBoard.cards"/>
+                </div>
+            </Layout>
+        </div>
+    </t>
+
+    <!-- 一格裡的記號：○ 正常、△ 注意、× 異常、／ 不量或不適用（形狀＋顏色，色弱也分得出來） -->
+    <t t-name="construction_console.SiteHealthBoard.mark">
+        <svg viewBox="0 0 24 24" class="o_cb_mark" aria-hidden="true">
+            <circle t-if="cell.level === 'ok'" cx="12" cy="12" r="7.5"/>
+            <polygon t-elif="cell.level === 'warning'" points="12,3.8 20.8,19.4 3.2,19.4"/>
+            <path t-elif="cell.level === 'danger'" d="M5.5 5.5 18.5 18.5M18.5 5.5 5.5 18.5"/>
+            <path t-else="" d="M16.5 4 7.5 20"/>
+        </svg>
+    </t>
+
+    <!-- A 檢查表：一站一列、一項一欄，最右邊蓋判定章 -->
+    <t t-name="construction_console.SiteHealthBoard.sheet">
+        <div class="o_cb_sheet">
+            <div class="o_cb_titleblock">
+                <div class="o_cb_tb_title">
+                    <h1>站台健康每日檢查</h1>
+                    <p>正式站主機每天 18:30 自動量，量完填進這張表</p>
+                </div>
+                <div><span class="o_cb_k">量測時間</span><span class="o_cb_v" t-esc="board.computed_at or '—'"/></div>
+                <div t-if="board.host">
+                    <span class="o_cb_k">主機磁碟</span>
+                    <button type="button" class="o_cb_v o_cb_linkish" t-att-data-site="board.host.name" data-category="disk"
+                            t-on-click="() => this.openHost('disk')" t-esc="hostValue('disk')"/>
+                </div>
+                <div t-if="board.host">
+                    <span class="o_cb_k">資料庫</span>
+                    <button type="button" class="o_cb_v o_cb_linkish" t-att-data-site="board.host.name" data-category="database"
+                            t-on-click="() => this.openHost('database')" t-esc="hostValue('database')"/>
+                </div>
+                <div class="o_cb_result">
+                    <span class="o_cb_k">結果</span>
+                    <span class="o_cb_v">
+                        <t t-foreach="siteCounts" t-as="part" t-key="part.level">
+                            <b t-att-class="'o_cb_t_' + part.level" t-esc="part.text"/>
+                        </t>
+                    </span>
+                </div>
+            </div>
+
+            <div class="o_cb_table_wrap">
+                <table class="o_cb_check">
+                    <thead>
+                        <tr>
+                            <th class="o_cb_site_h" scope="col">站台</th>
+                            <th t-foreach="board.categories" t-as="cat" t-key="cat.code" class="o_cb_cat_h" scope="col">
+                                <i t-att-class="icon(cat.code)"/><t t-esc="cat.label"/>
+                            </th>
+                            <th class="o_cb_verdict_h" scope="col">判定</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="board.sites" t-as="site" t-key="site.id" t-att-class="{ o_cb_tpl: isTemplate(site) }">
+                            <th class="o_cb_site" scope="row">
+                                <span class="o_cb_nm" t-esc="site.name"/>
+                                <span t-if="isTemplate(site)" class="o_cb_tag">範本庫</span>
+                                <span t-if="site.subtitle and !isTemplate(site)" class="o_cb_sub o_cb_domain" t-esc="site.subtitle"/>
+                                <span t-if="isTemplate(site)" class="o_cb_sub o_cb_domain">新站範本，只看版本</span>
+                                <span t-if="site.db_size_text" class="o_cb_sub" t-esc="site.db_size_text"/>
+                            </th>
+                            <td t-foreach="site.lights" t-as="cell" t-key="cell.category" class="o_cb_cell"
+                                t-att-class="'o_cb_' + cell.level">
+                                <button type="button" class="o_cb_cellbtn" t-att-data-site="site.name"
+                                        t-att-data-category="cell.category" t-att-title="cellTitle(site, cell)"
+                                        t-att-aria-label="cellTitle(site, cell)"
+                                        t-on-click="() => this.openCell(site, cell)">
+                                    <t t-call="construction_console.SiteHealthBoard.mark"/>
+                                    <span class="o_cb_val" t-esc="sheetText(site, cell)"/>
+                                </button>
+                            </td>
+                            <td class="o_cb_verdict">
+                                <span class="o_cb_stamp" t-att-class="'o_cb_s_' + site.overall_level"
+                                      t-att-style="stampStyle(site_index)" t-esc="stampText(site)"/>
+                                <span class="o_cb_cnt" t-esc="stampNote(site)"/>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="o_cb_legend">
+                <t t-foreach="legend" t-as="cell" t-key="cell.level">
+                    <span t-att-class="'o_cb_' + cell.level">
+                        <t t-call="construction_console.SiteHealthBoard.mark"/>
+                        <t t-esc="cell.text"/>
+                    </span>
+                </t>
+                <span class="o_cb_spacer"/>
+                <span>點格子看那一站那一項的明細</span>
+            </div>
+        </div>
+    </t>
+
+    <!-- B 待處理：異常、注意分組列出，右邊是主機與全部站台 -->
+    <t t-name="construction_console.SiteHealthBoard.triage">
+        <div class="o_cb_triage">
+            <section class="o_cb_main">
+                <h1 t-if="board.stale">量測過時，燈號不可當真</h1>
+                <h1 t-elif="problemTotal">要處理的 <t t-esc="problemTotal"/> 件</h1>
+                <h1 t-else="">全部正常</h1>
+                <p class="o_cb_lead">
+                    <t t-esc="board.computed_at or '—'"/> 量測。每一件點進去是那一站那一項的明細；沒列出來的都正常。
+                </p>
+                <t t-foreach="problemGroups" t-as="group" t-key="group.level">
+                    <h2 class="o_cb_group" t-att-class="'o_cb_t_' + group.level">
+                        <t t-esc="group.title"/> <t t-esc="group.items.length"/> 件<span t-esc="group.hint"/>
+                    </h2>
+                    <ol class="o_cb_list">
+                        <li t-foreach="group.items" t-as="item" t-key="item.key">
+                            <button type="button" class="o_cb_item" t-att-class="'o_cb_' + item.cell.level"
+                                    t-att-data-site="item.site.name" t-att-data-category="item.cell.category"
+                                    t-on-click="() => this.openCell(item.site, item.cell)">
+                                <span class="o_cb_item_site" t-esc="item.site.name"/>
+                                <span class="o_cb_item_cat"><i t-att-class="icon(item.cell.category)"/><t t-esc="item.cell.label"/></span>
+                                <span class="o_cb_item_val" t-esc="item.cell.value"/>
+                                <span class="o_cb_item_det" t-esc="detail(item.cell)"/>
+                                <span class="o_cb_item_go">明細<i class="fa fa-angle-right"/></span>
+                            </button>
+                        </li>
+                    </ol>
+                </t>
+            </section>
+            <aside class="o_cb_side">
+                <div t-if="board.host" class="o_cb_box">
+                    <h3>主機</h3>
+                    <button type="button" class="o_cb_hostrow" t-att-data-site="board.host.name" data-category="disk"
+                            t-att-class="'o_cb_' + hostLevel('disk')"
+                            t-on-click="() => this.openHost('disk')">
+                        <span class="o_cb_hl"><span>磁碟</span><b t-esc="hostValue('disk')"/></span>
+                        <span t-if="diskPercent !== null" class="o_cb_meter"><i t-att-style="'width: ' + diskPercent + '%'"/></span>
+                        <span class="o_cb_hl o_cb_hint"><span>80% 起注意、90% 起異常</span></span>
+                    </button>
+                    <button type="button" class="o_cb_hostrow" t-att-data-site="board.host.name" data-category="database"
+                            t-att-class="'o_cb_' + hostLevel('database')"
+                            t-on-click="() => this.openHost('database')">
+                        <span class="o_cb_hl"><span>資料庫</span><b t-esc="hostValue('database')"/></span>
+                    </button>
+                </div>
+                <div class="o_cb_box">
+                    <h3>全部站台</h3>
+                    <div t-foreach="board.sites" t-as="site" t-key="site.id" class="o_cb_st"
+                         t-att-class="'o_cb_' + site.overall_level + (isTemplate(site) ? ' o_cb_tpl' : '')">
+                        <span class="o_cb_dots" aria-hidden="true">
+                            <i t-foreach="site.lights" t-as="cell" t-key="cell.category"
+                               t-att-class="'o_cb_dot o_cb_' + cell.level" t-att-title="cellTitle(site, cell)"/>
+                        </span>
+                        <span class="o_cb_st_nm"><t t-esc="site.name"/><small t-esc="site.subtitle"/></span>
+                        <span class="o_cb_st_ov"><t t-esc="stampNote(site) or site.overall_value"/><small t-esc="site.db_size_text"/></span>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </t>
+
+    <!-- C 站卡：一站一張卡、九格，正常的不填色、有事的填色加粗 -->
+    <t t-name="construction_console.SiteHealthBoard.cards">
+        <div class="o_cb_cardsview">
+            <div class="o_cb_band">
+                <t t-if="board.host">
+                    <span class="o_cb_band_h"><i class="fa fa-server"/>主機</span>
+                    <button type="button" class="o_cb_band_m" t-att-data-site="board.host.name" data-category="disk"
+                            t-att-class="'o_cb_' + hostLevel('disk')"
+                            t-on-click="() => this.openHost('disk')">
+                        磁碟<span t-if="diskPercent !== null" class="o_cb_meter"><i t-att-style="'width: ' + diskPercent + '%'"/></span>
+                        <b t-esc="hostValue('disk')"/>
+                    </button>
+                    <button type="button" class="o_cb_band_m" t-att-data-site="board.host.name" data-category="database"
+                            t-att-class="'o_cb_' + hostLevel('database')"
+                            t-on-click="() => this.openHost('database')">
+                        資料庫<b t-esc="hostValue('database')"/>
+                    </button>
+                </t>
+                <span class="o_cb_spacer"/>
+                <span class="o_cb_band_m"><t t-esc="board.computed_at or '—'"/> 量測</span>
+                <span class="o_cb_band_sum">
+                    <t t-foreach="siteCounts" t-as="part" t-key="part.level">
+                        <b t-att-class="'o_cb_t_' + part.level" t-esc="part.text"/>
+                    </t>
+                </span>
+            </div>
+            <div class="o_cb_cards">
+                <article t-foreach="board.sites" t-as="site" t-key="site.id" class="o_cb_card"
+                         t-att-class="'o_cb_' + site.overall_level + (isTemplate(site) ? ' o_cb_tpl' : '')">
+                    <header>
+                        <div>
+                            <h2><t t-esc="site.name"/><span t-if="isTemplate(site)" class="o_cb_tag">範本庫</span></h2>
+                            <p>
+                                <span t-if="isTemplate(site)">新站範本，只看版本</span>
+                                <span t-elif="site.subtitle" t-esc="site.subtitle"/>
+                                <span t-if="site.db_size_text" t-esc="site.db_size_text"/>
+                            </p>
+                        </div>
+                        <div class="o_cb_ov"><i t-att-class="overallIcon(site.overall_level)"/><t t-esc="stampNote(site) or site.overall_value"/></div>
+                    </header>
+                    <div class="o_cb_grid">
+                        <button t-foreach="site.lights" t-as="cell" t-key="cell.category" type="button"
+                                class="o_cb_tile" t-att-class="'o_cb_' + cell.level"
+                                t-att-data-site="site.name" t-att-data-category="cell.category"
+                                t-att-title="cellTitle(site, cell)" t-on-click="() => this.openCell(site, cell)">
+                            <i t-att-class="icon(cell.category)"/>
+                            <span class="o_cb_lb" t-esc="cell.label"/>
+                            <span class="o_cb_vl" t-esc="cell.value"/>
+                        </button>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </t>
+
+</templates>

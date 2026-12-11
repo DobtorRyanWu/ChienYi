@@ -555,22 +555,20 @@ class TestConsoleHealth(TransactionCase):
     def test_views_load_for_viewer(self):
         self._seed()
         Site = self.env['console.site'].with_user(self.viewer)
-        views = Site.get_views([(False, 'kanban'), (False, 'list'), (False, 'form'), (False, 'search')])['views']
+        views = Site.get_views([(False, 'list'), (False, 'form'), (False, 'search')])['views']
         for category in ALL_CATEGORIES:
-            self.assertIn(f'name="action_open_{category}"', views['kanban']['arch'])
+            # 首頁（client action）點一格就是呼叫這個方法；清單一欄一顆燈
             self.assertTrue(callable(getattr(Site, f'action_open_{category}')), category)
-            for view in ('kanban', 'list'):
-                self.assertIn(f'name="{category}_value"', views[view]['arch'], view)
-                self.assertIn(f'name="{category}_level"', views[view]['arch'], view)
-        for needle in ('name="overall_value"', 'name="note"', 'o_console_site_stale', 'name="db_size_text"',
-                       'o_console_site_host'):
-            self.assertIn(needle, views['kanban']['arch'])
+            self.assertIn(f'name="{category}_value"', views['list']['arch'])
+            self.assertIn(f'name="{category}_level"', views['list']['arch'])
+        for needle in ('name="overall_value"', 'name="note"', 'name="db_size_text"', 'name="is_stale"'):
+            self.assertIn(needle, views['list']['arch'])
         for needle in ('name="light_ids"', 'name="finding_ids"', 'name="tenant_id"'):
             self.assertIn(needle, views['form']['arch'])
         Finding = self.env['console.site.finding'].with_user(self.viewer)
         Finding.get_views([(False, 'list'), (False, 'form'), (False, 'search')])
         self.env['console.health.source'].with_user(self.viewer).get_views([(False, 'form')])
-        # 看板真的讀得到每一張卡要顯示的欄位
+        # 清單真的讀得到每一列要顯示的欄位
         names = ['name', 'kind', 'is_stale', 'note', 'overall_level', 'overall_value', 'db_size_text'] + [
             f'{category}_{part}' for category in ALL_CATEGORIES for part in ('level', 'value')]
         rows = Site.search_read([('source_id', '=', self.source.id)], names)
@@ -584,8 +582,13 @@ class TestConsoleHealth(TransactionCase):
         menus = [self.env.ref(f'construction_console.{xmlid}') for xmlid in xmlids]
         ordered = self.env['ir.ui.menu'].search([('parent_id', '=', root.id)])
         self.assertEqual(list(ordered), menus, '控台底下就這五個，照這個順序')
-        self.assertEqual(menus[0].action.res_model, 'console.site')
-        self.assertEqual(menus[0].action.view_mode, 'kanban,list,form', '站台健康預設是看板')
+        board = self.env.ref('construction_console.action_console_site_board')
+        self.assertEqual(menus[0].action, board, '站台健康開的是三種長相的首頁')
+        self.assertEqual(board.tag, 'construction_console.site_health_board')
+        site_list = self.env.ref('construction_console.action_console_site')
+        self.assertEqual((site_list.res_model, site_list.view_mode), ('console.site', 'list,form'),
+                         '首頁的「清單」鈕開這裡；舊的看板拿掉了')
+        self.assertFalse(self.env.ref('construction_console.view_console_site_kanban', raise_if_not_found=False))
         measure = self.env.ref('construction_console.health_source_measure')
         for menu in (menus[1], menus[4]):
             self.assertEqual((menu.action.res_model, menu.action.res_id), ('console.health.source', measure.id),
