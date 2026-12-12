@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="dobtor_doc_editor.DocPagePreview">
+        <div class="o_doc_preview">
+            <t t-if="isNew">
+                <div class="o_doc_preview_empty">存檔後就看得到整頁預覽（和匯出的 PDF 一樣）。</div>
+            </t>
+            <t t-else="">
+                <div t-if="isDirty" class="o_doc_preview_note">有還沒存檔的變更，存檔後預覽才會更新。</div>
+                <iframe class="o_doc_preview_frame" t-att-src="src" title="文件整頁預覽"/>
+            </t>
+        </div>
+    </t>
+
+    <t t-name="dobtor_doc_editor.DocSideToggle">
+        <button type="button" t-ref="root"
+                class="btn btn-secondary o_doc_side_toggle"
+                t-att-class="{ 'active': state.open }"
+                t-att-aria-expanded="state.open ? 'true' : 'false'"
+                t-on-click="toggle">
+            <i class="fa fa-sliders me-1" aria-hidden="true"/>版面設定
+            <i t-attf-class="fa ms-1 {{ state.open ? 'fa-angle-left' : 'fa-angle-right' }}" aria-hidden="true"/>
+        </button>
+    </t>
+
+</templates>

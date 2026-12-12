@@ -4,7 +4,8 @@
     <record id="action_doc_template_list" model="ir.actions.act_window">
         <field name="name">文件範本</field>
         <field name="res_model">doc.template</field>
-        <field name="view_mode">list,form</field>
+        <!-- 2026-12-12 使用者：「範本清單…全部都要但可以切換，我主要要看 B 縮圖卡片牆」→ 卡片牆在前（預設），表格可切換 -->
+        <field name="view_mode">kanban,list,form</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 建立第一個文件範本
@@ -12,54 +13,93 @@
         </field>
     </record>
 
-    <!-- ─── 範本列表 View ─── -->
+    <!-- ─── 範本卡片牆（預設畫面，2026-12-12 設計 B）─── -->
+    <record id="view_doc_template_kanban" model="ir.ui.view">
+        <field name="name">doc.template.kanban</field>
+        <field name="model">doc.template</field>
+        <field name="arch" type="xml">
+            <kanban string="文件範本" class="o_doc_tpl_kanban" default_order="category, name">
+                <field name="id"/>
+                <field name="company_id"/>
+                <field name="write_date"/>
+                <templates>
+                    <t t-name="card" class="o_doc_tpl_card p-0">
+                        <div class="o_doc_tpl_thumb">
+                            <field name="thumbnail" widget="image" class="o_doc_tpl_thumb_img"
+                                   invisible="not thumbnail" alt="第一頁縮圖"/>
+                            <div class="o_doc_tpl_thumb_empty" invisible="thumbnail">
+                                <i class="fa fa-file-text-o" aria-hidden="true"/>
+                            </div>
+                            <span t-attf-class="badge o_doc_tpl_scope {{ record.company_id.raw_value ? 'o_doc_tpl_scope_company' : 'o_doc_tpl_scope_shared' }}">
+                                <field name="scope_label"/>
+                            </span>
+                        </div>
+                        <div class="o_doc_tpl_body">
+                            <field name="name" class="fw-bold o_doc_tpl_name"/>
+                            <div class="text-muted small">
+                                <field name="category"/>
+                                <t t-if="record.model_id.raw_value"> ・ <field name="model_id"/></t>
+                            </div>
+                            <div class="text-muted small">修改 <field name="write_date" class="d-inline-block" options="{'show_time': false}"/></div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <!-- ─── 範本表格（可切換，2026-12-12 設計 A）：照分類分段，只留五欄；技術欄位收進右上角欄位選單 ─── -->
     <record id="view_doc_template_list" model="ir.ui.view">
         <field name="name">doc.template.list</field>
         <field name="model">doc.template</field>
         <field name="arch" type="xml">
-            <list string="文件範本">
+            <list string="文件範本" default_group_by="category" expand="1" default_order="name">
                 <field name="name"/>
-                <field name="company_id" optional="show" placeholder="全站共用"/>
-                <field name="category"/>
-                <field name="model_id" optional="show"/>
-                <field name="page_format" optional="show"/>
-                <field name="signer_count" optional="show"/>
-                <field name="field_count" optional="show"/>
-                <field name="alias_count" optional="show" string="對映數"/>
-                <field name="active" optional="show"/>
+                <field name="company_id" column_invisible="True"/>
+                <field name="scope_label" string="所屬" widget="badge"
+                       decoration-info="company_id" decoration-muted="not company_id"/>
+                <field name="category" optional="hide"/>
+                <field name="model_id" string="用在" optional="show"/>
+                <field name="write_date" string="修改" options="{'show_time': false}" optional="show"/>
+                <field name="page_format" optional="hide"/>
+                <field name="signer_count" optional="hide"/>
+                <field name="field_count" optional="hide"/>
+                <field name="alias_count" optional="hide" string="對映數"/>
+                <field name="active" optional="hide"/>
             </list>
         </field>
     </record>
 
-    <!-- ─── 範本表單 View ─── -->
+    <!-- ─── 範本表單 View ───
+         2026-12-12 改成設定頁 C：頂端一句話說清楚共用或本公司（複製按鈕就在旁邊）、分頁改白話、
+         範本內容先看「看起來的樣子」（變數顯示成藍字〔中文〕），要改再展開原本的編輯框；
+         語法說明收成小連結（文字一字未刪）；別名對映、Selection 速查與兩顆對映按鈕搬進「進階」。 -->
     <record id="view_doc_template_form" model="ir.ui.view">
         <field name="name">doc.template.form</field>
         <field name="model">doc.template</field>
         <field name="arch" type="xml">
-            <form string="文件範本">
-                <header>
-                    <!-- 2026-12-11 每家公司各一份：共用範本上才有；已經有自己公司的那份就直接打開它 -->
-                    <button name="action_copy_for_company"
-                            type="object"
-                            string="複製成本公司的版本"
-                            icon="fa-copy"
-                            invisible="company_id or not id"
-                            help="複製一份給你的公司修改。你公司的人產生文件時會用你公司的那份；這份共用範本不受影響。"/>
-                    <button name="action_auto_init_aliases"
-                            type="object"
-                            string="從關聯模型生成對映"
-                            class="btn-primary"
-                            icon="fa-magic"
-                            invisible="not model_id"
-                            help="掃描 model_id 所有欄位，自動建立中文 token + 變數名兩種 alias key（保留既有不覆寫）"/>
-                    <button name="action_clear_aliases"
-                            type="object"
-                            string="清空對映"
-                            icon="fa-trash"
-                            confirm="確定清空所有對映？此操作不可復原。"
-                            invisible="alias_count == 0"/>
-                </header>
+            <form string="文件範本" class="o_doc_tpl_form">
                 <sheet>
+                    <field name="id" invisible="1"/>
+                    <!-- 全站共用：只有文件管理者能改，要改成自己公司的樣子先複製一份（2026-12-11 每家公司各一份） -->
+                    <div class="alert alert-info d-flex flex-wrap align-items-center gap-3 o_doc_tpl_scope_note"
+                         role="status" invisible="company_id or not id">
+                        <div class="flex-grow-1">
+                            這是<strong>全站共用</strong>的範本，大家都在用，只有千溢（文件管理者）能改。
+                            要改成你們公司的樣子，先複製一份。
+                        </div>
+                        <button name="action_copy_for_company"
+                                type="object"
+                                string="複製成本公司的版本"
+                                class="btn btn-primary"
+                                icon="fa-copy"
+                                help="複製一份給你的公司修改。你公司的人產生文件時會用你公司的那份；這份共用範本不受影響。"/>
+                    </div>
+                    <div class="alert alert-success o_doc_tpl_scope_note" role="status" invisible="not company_id">
+                        這是 <strong><field name="scope_label" class="d-inline" nolabel="1"/></strong> 自己的版本
+                        <span invisible="not source_template_id">（複製自「<field name="source_template_id" class="d-inline" nolabel="1"/>」）</span>，
+                        這家公司的人產生文件時會用這一份；全站共用的那份不受影響。
+                    </div>
                     <div class="oe_title">
                         <h1>
                             <field name="name" placeholder="範本名稱" required="1"/>
@@ -68,35 +108,50 @@
                     <group>
                         <group>
                             <field name="category" string="分類"/>
-                            <field name="model_id" string="適用模型"/>
-                            <field name="page_format" string="預設頁面格式"/>
+                            <field name="page_format" string="紙張"/>
                             <field name="active" string="啟用"/>
                         </group>
                         <group>
-                            <field name="company_id" string="所屬公司" placeholder="空白＝全站共用"
+                            <field name="model_id" string="用在" help="這份範本用在哪一種單據（留空＝通用）"/>
+                            <field name="company_id" string="所屬" placeholder="空白＝全站共用"
                                    options="{'no_create': True}"/>
-                            <field name="source_template_id" string="複製自" invisible="not source_template_id"/>
                             <field name="description" string="說明" widget="text"/>
                         </group>
                     </group>
                     <notebook>
-                        <page string="範本內容">
-                            <div class="alert alert-info mb-2" role="alert">
-                                <strong>DOCX 模板語法說明</strong>
-                                <ul class="mb-0 mt-1 small">
-                                    <li>一般變數：<code>{{ 變數名稱 }}</code>（例：<code>{{ project_name }}</code>）</li>
-                                    <li>表格列迴圈：<code>{% tr for item in items %}</code> … <code>{% tr endfor %}</code></li>
-                                    <li>條件顯示：<code>{% if 條件 %}</code> … <code>{% endif %}</code></li>
-                                    <li>⚠️ 舊語法 <code>+++INS 變數名稱+++</code> 上傳時自動轉換，無需手動修改</li>
-                                    <li>⚠️ 在 Word 中輸入 <code>{{</code> 前，請關閉「自動更正彎引號」</li>
-                                </ul>
+                        <page string="範本內容" name="content">
+                            <div class="o_doc_tpl_hint text-muted small mb-2">
+                                藍字〔 〕＝產生文件時自動帶入的資料。
+                                <details class="d-inline-block o_doc_tpl_syntax">
+                                    <summary class="text-primary">語法說明</summary>
+                                    <div class="alert alert-info mt-2 mb-0" role="note">
+                                        <strong>DOCX 模板語法說明</strong>
+                                        <ul class="mb-0 mt-1 small">
+                                            <li>一般變數：<code>{{ 變數名稱 }}</code>（例：<code>{{ project_name }}</code>）</li>
+                                            <li>表格列迴圈：<code>{% tr for item in items %}</code> … <code>{% tr endfor %}</code></li>
+                                            <li>條件顯示：<code>{% if 條件 %}</code> … <code>{% endif %}</code></li>
+                                            <li>⚠️ 舊語法 <code>+++INS 變數名稱+++</code> 上傳時自動轉換，無需手動修改</li>
+                                            <li>⚠️ 在 Word 中輸入 <code>{{</code> 前，請關閉「自動更正彎引號」</li>
+                                        </ul>
+                                    </div>
+                                </details>
                             </div>
-                            <field name="content_html"
-                                   widget="html"
-                                   options="{'resizable': true}"
-                                   style="min-height: 400px;"/>
+                            <div class="o_doc_tpl_preview_box">
+                                <field name="content_preview_html" nolabel="1" readonly="1"
+                                       class="o_doc_tpl_preview" invisible="not content_html"/>
+                                <div class="text-muted o_doc_tpl_preview_empty" invisible="content_html">
+                                    還沒有內容。展開下面的「改內容」開始寫。
+                                </div>
+                            </div>
+                            <details class="o_doc_tpl_edit mt-3">
+                                <summary class="text-primary">改內容（這裡看到的是變數原文）</summary>
+                                <field name="content_html"
+                                       widget="html"
+                                       options="{'resizable': true}"
+                                       style="min-height: 400px;"/>
+                            </details>
                         </page>
-                        <page string="簽約人角色">
+                        <page string="簽名欄" name="signers">
                             <div class="alert alert-light mb-2" role="alert">
                                 <i class="fa fa-info-circle me-1"/>
                                 簽約人是「範本欄位」的填寫對象。在文件編輯器拖入欄位前，請先在此定義角色（例：房東 / 業務 / 見證人）。
@@ -110,7 +165,7 @@
                                 </list>
                             </field>
                         </page>
-                        <page string="填寫欄位">
+                        <page string="要填的欄位" name="fields">
                             <div class="alert alert-light mb-2" role="alert">
                                 <i class="fa fa-info-circle me-1"/>
                                 範本欄位通常在文件編輯器（後台 client action）以拖曳方式新增；此處列出僅供檢視 / 微調。
@@ -127,7 +182,24 @@
                                 </list>
                             </field>
                         </page>
-                        <page string="欄位別名對映" name="aliases">
+                        <page string="進階" name="aliases">
+                            <div class="d-flex flex-wrap gap-2 mb-3">
+                                <button name="action_auto_init_aliases"
+                                        type="object"
+                                        string="從關聯模型生成對映"
+                                        class="btn btn-secondary"
+                                        icon="fa-magic"
+                                        invisible="not model_id"
+                                        help="掃描 model_id 所有欄位，自動建立中文 token + 變數名兩種 alias key（保留既有不覆寫）"/>
+                                <button name="action_clear_aliases"
+                                        type="object"
+                                        string="清空對映"
+                                        class="btn btn-secondary"
+                                        icon="fa-trash"
+                                        confirm="確定清空所有對映？此操作不可復原。"
+                                        invisible="alias_count == 0"/>
+                            </div>
+                            <separator string="欄位別名對映"/>
                             <div class="alert alert-info mb-2" role="alert">
                                 <strong>L2-v2 alias map（範本級）</strong>
                                 <ul class="mb-0 mt-1 small">
@@ -142,8 +214,7 @@
                             <field name="field_aliases_display" nolabel="1" readonly="1"/>
                             <separator string="進階：JSON 直接編輯"/>
                             <field name="field_aliases" nolabel="1" widget="ace" options="{'mode': 'json'}"/>
-                        </page>
-                        <page string="Selection 欄位速查" name="selection_lookup">
+                            <separator string="Selection 欄位速查"/>
                             <div class="alert alert-light mb-2" role="alert">
                                 <i class="fa fa-info-circle me-1"/>
                                 列出「適用模型」中所有 Selection 欄位的可能值。alias expression 用
@@ -176,6 +247,10 @@
                             string="所屬公司"
                             context="{'group_by': 'company_id'}"/>
                 </group>
+                <!-- 2026-12-12：左欄依分類篩選（卡片牆與表格共用） -->
+                <searchpanel>
+                    <field name="category" string="分類" icon="fa-folder-o" enable_counters="1"/>
+                </searchpanel>
             </search>
         </field>
     </record>

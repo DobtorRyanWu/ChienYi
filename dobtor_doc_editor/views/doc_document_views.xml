@@ -59,39 +59,30 @@
         <field name="code">action = records.action_batch_export_pdf_zip()</field>
     </record>
 
-    <!-- ─── 文件表單 View ─── -->
+    <!-- ─── 文件表單 View ───
+         2026-12-12 改成畫面 B（使用者：「後台編輯文件選b」）：打開就是整頁文件（＝匯出 PDF 的同一份），
+         設定收在右邊「版面設定」欄。原本的按鈕、欄位都還在：「快速預覽」「重新套用範本」移到版面設定欄最下面，
+         邊距改用公分＋窄／標準／寬（存的仍是 px，產生 PDF／Word 的程式不動）。 -->
     <record id="view_doc_document_form" model="ir.ui.view">
         <field name="name">doc.document.form</field>
         <field name="model">doc.document</field>
         <field name="arch" type="xml">
-            <form string="文件">
+            <form string="文件" class="o_doc_form_b">
                 <header>
                     <button name="action_open_editor"
                             string="開啟編輯器"
                             type="object"
                             class="btn-primary"
                             icon="fa-edit"/>
-                    <button name="action_quick_preview"
-                            string="快速預覽"
-                            type="object"
-                            icon="fa-eye"
-                            invisible="not model_id or not res_id"
-                            help="不進編輯器直接看渲染結果（自動帶入關聯記錄資料）"/>
                     <button name="action_export_pdf"
                             string="匯出 PDF"
                             type="object"
                             icon="fa-file-pdf-o"/>
                     <button name="action_export_docx"
-                            string="匯出 DOCX"
+                            string="匯出 Word"
                             type="object"
                             icon="fa-file-word-o"/>
-                    <!-- 文件建立後與範本脫鉤；範本改過或當初轉換跑版時，用這顆重來 -->
-                    <button name="action_reapply_template"
-                            string="重新套用範本"
-                            type="object"
-                            icon="fa-refresh"
-                            invisible="not template_id"
-                            confirm="會先把目前內容存成一個版本快照（可從版本歷史還原），再換成範本目前的內容。確定要重新套用嗎？"/>
+                    <widget name="doc_side_toggle"/>
                 </header>
                 <sheet>
                     <!-- Sprint 16：content_html 必須在 form view 中宣告（即使隱藏），
@@ -101,45 +92,80 @@
                          仍顯示舊範本內容。 -->
                     <field name="content_html" invisible="1"/>
                     <field name="content_json" invisible="1"/>
-                    <div class="oe_title">
-                        <h1>
-                            <field name="name" placeholder="文件名稱" required="1"/>
-                        </h1>
+                    <!-- 邊距存的是 px；選預設或填公分時由 onchange 改這四格，存檔才送得出去 -->
+                    <field name="margin_top" invisible="1"/>
+                    <field name="margin_bottom" invisible="1"/>
+                    <field name="margin_left" invisible="1"/>
+                    <field name="margin_right" invisible="1"/>
+                    <field name="res_id" invisible="1"/>
+                    <div class="o_doc_layout">
+                        <div class="o_doc_main">
+                            <div class="oe_title">
+                                <h1>
+                                    <field name="name" placeholder="文件名稱" required="1"/>
+                                </h1>
+                            </div>
+                            <widget name="doc_page_preview"/>
+                            <div class="o_doc_summary">
+                                <field name="layout_summary" nolabel="1"/>
+                            </div>
+                        </div>
+                        <div class="o_doc_side">
+                            <div class="o_doc_side_title">版面設定</div>
+                            <group col="1">
+                                <field name="template_id"
+                                       string="範本"
+                                       domain="[('model_id', '=', model_id)]"/>
+                                <field name="template_scope_label"
+                                       string="範本所屬"
+                                       invisible="not template_id"/>
+                                <field name="model_id"
+                                       string="單據種類"
+                                       help="這份文件用在哪一種單據（可以插入那種單據的欄位）"/>
+                                <field name="source_record_ref"
+                                       string="來自哪張單據"
+                                       invisible="not source_record_ref"/>
+                                <field name="page_format" string="紙張"/>
+                                <field name="page_orientation" string="方向" widget="radio"
+                                       options="{'horizontal': true}"/>
+                                <field name="margin_preset" widget="selection_badge"/>
+                                <field name="margin_top_cm" invisible="margin_preset != 'custom'"/>
+                                <field name="margin_bottom_cm" invisible="margin_preset != 'custom'"/>
+                                <field name="margin_left_cm" invisible="margin_preset != 'custom'"/>
+                                <field name="margin_right_cm" invisible="margin_preset != 'custom'"/>
+                                <field name="collaborator_ids"
+                                       widget="many2many_tags"
+                                       string="協作者"
+                                       help="加入的協作者可以讀取和編輯此文件"/>
+                                <field name="company_id"
+                                       groups="base.group_multi_company"
+                                       string="所屬公司"/>
+                            </group>
+                            <div class="o_doc_side_actions">
+                                <button name="action_quick_preview"
+                                        string="快速預覽（標出帶入的資料）"
+                                        type="object"
+                                        class="btn btn-link p-0"
+                                        icon="fa-eye"
+                                        invisible="not model_id or not res_id"
+                                        help="開新分頁看帶入單據資料後的內容，帶入的地方會標成藍色"/>
+                                <!-- 文件建立後與範本脫鉤；範本改過或當初轉換跑版時，用這顆重來 -->
+                                <button name="action_reapply_template"
+                                        string="重新套用範本"
+                                        type="object"
+                                        class="btn btn-link p-0 text-danger"
+                                        icon="fa-refresh"
+                                        invisible="not template_id"
+                                        confirm="會先把目前內容存成一個版本快照（可從版本歷史還原），再換成範本目前的內容。確定要重新套用嗎？"/>
+                            </div>
+                        </div>
                     </div>
-                    <group>
-                        <group string="文件設定">
-                            <field name="model_id"
-                                   string="關聯模型"
-                                   help="選擇此文件使用的 Odoo 模型，以便插入欄位變數"/>
-                            <field name="template_id"
-                                   string="使用範本"
-                                   domain="[('model_id', '=', model_id)]"/>
-                            <field name="page_format" string="頁面格式"/>
-                        </group>
-                        <group string="頁面邊距 (px)">
-                            <field name="margin_top" string="上"/>
-                            <field name="margin_bottom" string="下"/>
-                            <field name="margin_left" string="左"/>
-                            <field name="margin_right" string="右"/>
-                        </group>
-                    </group>
-                    <group string="協作者">
-                        <field name="collaborator_ids"
-                               widget="many2many_tags"
-                               string="協作者"
-                               help="加入的協作者可以讀取和編輯此文件"/>
-                    </group>
-                    <group>
-                        <field name="company_id"
-                               groups="base.group_multi_company"
-                               string="所屬公司"/>
-                    </group>
+                    <chatter>
+                        <field name="message_follower_ids"/>
+                        <field name="activity_ids"/>
+                        <field name="message_ids"/>
+                    </chatter>
                 </sheet>
-                <chatter>
-                    <field name="message_follower_ids"/>
-                    <field name="activity_ids"/>
-                    <field name="message_ids"/>
-                </chatter>
             </form>
         </field>
     </record>

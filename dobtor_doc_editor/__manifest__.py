@@ -22,7 +22,12 @@
     #        自動產生文件時用操作的人公司的那份（doc_linked_mixin）。新欄位由升級自動加；既有範本所屬公司空白＝全站共用，行為不變。
 #        改完再查一次（models/doc_template_company_guard.py；核心只在改之前查規則，審查第 1 輪：編輯者曾能把自己那份改掛別家、
 #        清成共用、把欄位搬進共用範本）；公司那份封存後再按複製＝打開封存的那份。
-    'version': '18.0.2.5.0',
+    # 2.6.0（2026-12-12，使用者挑設計：「印出或匯出文件有固定格式，不能更動!」「後台編輯文件選b」
+    #        「範本清單設定頁全部都要但可以切換，我主要要看 B 縮圖卡片牆」）：
+    #        文件表單改成整頁預覽（＝匯出 PDF 同一份，/dobtor_doc/page_preview）＋「版面設定」側欄，邊距改公分＋窄／標準／寬
+    #        （存的仍是 px）；範本預設卡片牆（縮圖由排程畫）、可切表格（照分類分段）、左欄分類；範本設定頁 C。
+    #        產生 PDF／Word／批次 zip 的程式一行不改。migration 只把既有範本標成「縮圖要重畫」。
+    'version': '18.0.2.6.0',
     'summary': 'Google Docs 等級的 native Odoo 文件編輯器',
     'description': """
 Dobtor Doc Editor v2.1
@@ -108,6 +113,11 @@ Dobtor Doc Editor v2.1
             'dobtor_doc_editor/static/src/components/doc_version_panel/doc_version_panel.xml',
             'dobtor_doc_editor/static/src/components/doc_version_panel/doc_version_panel.js',
             'dobtor_doc_editor/static/src/components/doc_version_panel/doc_version_panel.css',
+            # 後台文件畫面 B（2026-12-12）：整頁預覽＋版面設定側欄
+            'dobtor_doc_editor/static/src/components/doc_form_layout/doc_form_layout.xml',
+            'dobtor_doc_editor/static/src/components/doc_form_layout/doc_form_layout.js',
+            'dobtor_doc_editor/static/src/components/doc_form_layout/doc_form_layout.css',
+            'dobtor_doc_editor/static/src/components/doc_form_layout/doc_template_layout.css',
             # --- 以下為 HTML/Wysiwyg 時代舊資源，已停用（保留備查）---
             # 'dobtor_doc_editor/static/src/core/pagination_engine.js',
             # 'dobtor_doc_editor/static/src/js/plugins/doc_page_format_plugin.js',

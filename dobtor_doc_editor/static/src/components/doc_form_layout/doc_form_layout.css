@@ -1,0 +1,77 @@
+/* 後台文件畫面 B（2026-12-12）：中間整頁預覽、右側版面設定欄（按「版面設定」才出現） */
+.o_doc_form_b .o_form_sheet_bg > .o_form_sheet {
+    max-width: none;
+}
+.o_doc_layout {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+}
+.o_doc_main {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.o_doc_side {
+    display: none;
+    flex: 0 0 360px;
+    max-width: 360px;
+    border-left: 1px solid var(--bs-border-color, #dee2e6);
+    padding-left: 16px;
+}
+.o_doc_side_open .o_doc_side {
+    display: block;
+}
+.o_doc_side_title {
+    font-weight: 700;
+    margin-bottom: 8px;
+}
+.o_doc_side_actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--bs-border-color, #dee2e6);
+}
+.o_doc_preview {
+    background: var(--bs-gray-200, #e9ecef);
+    border-radius: 6px;
+    padding: 12px;
+}
+.o_doc_preview_frame {
+    display: block;
+    width: 100%;
+    height: calc(100vh - 280px);
+    min-height: 480px;
+    border: 0;
+    background: #fff;
+}
+.o_doc_preview_empty,
+.o_doc_preview_note {
+    color: var(--bs-secondary-color, #6c757d);
+    padding: 8px 4px;
+}
+.o_doc_preview_empty {
+    padding: 48px 16px;
+    text-align: center;
+}
+.o_doc_summary {
+    margin-top: 8px;
+    color: var(--bs-secondary-color, #6c757d);
+}
+.o_doc_side_toggle {
+    margin-left: auto;
+}
+@media (max-width: 991.98px) {
+    .o_doc_layout {
+        flex-direction: column;
+    }
+    .o_doc_side {
+        flex-basis: auto;
+        max-width: none;
+        width: 100%;
+        border-left: 0;
+        padding-left: 0;
+    }
+}
