@@ -219,6 +219,11 @@ def _render_placeholder(src, dst, mapping, record, template=None):
     if template is not None:
         context = _override_context(context, field_overrides(template, record, mapping), template)
     paginate = getattr(mapping, 'PAGINATE', None)
+    if paginate and not xlsx_placeholder.uses_collection(
+            sheets[paginate.get('sheet') or sorted(sheets)[0]], shared, paginate['source']):
+        # 這份樣板沒有要分頁的那個明細表（例：淞源的第二聯不列 payItems、改列全部工項 contractItems）
+        # → 不分頁、整張照常填。照舊分頁的話，明細有幾頁就會把整張表複製幾份。
+        paginate = None
     updates, additions, leftover = {}, {}, set()
 
     # 對照表點名的 token：這一次要自動換行＋撐高列（合併儲存格不會自己長高，見 utils/xlsx_wrap.py）。

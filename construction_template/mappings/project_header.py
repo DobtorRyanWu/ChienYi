@@ -44,6 +44,8 @@ def build_context(project):
         'contractAmount': money(project.contract_amount) if project.contract_amount else '',
         # 附表8-1／8-2「決標金額（千元）」：原始契約金額＝決標金額
         'awardAmountK': ('{:,.0f}'.format(award / THOUSAND)) if award else '',
+        # 決標金額全額（淞源品質計畫表 2-2／2-3 印「45,164,205元」，不是千元）
+        'awardAmount': money(award) if award else '',
         'authorityName': authority_name(project),
         'authorityContact': project.authority_contact_name or '',
         'supervisorName': project.management_company_name or '',

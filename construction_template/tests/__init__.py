@@ -34,3 +34,4 @@ from . import test_daily_log_test_records_20261130  # 11-30：檢試驗紀錄帶
 from . import test_progress_schedule_gantt_20261202  # 預定進度表自動帶工作項目、工作天與長條（甘特圖第五段，2026-12-02）
 from . import test_docx_pdf  # 自主檢查表轉 PDF：照片頁、說明、楷體字型；環境不齊算失敗（淞源 1126，2026-11-30）
 from . import test_songyuan_tokens_20261207  # 淞源版樣板的新欄位：施工相片表一頁三列、日誌第一聯契約編號（m1126-15／22，2026-12-07）
+from . import test_songyuan_qp_20261213  # 淞源品質計畫樣板：第二聯全部工項、不用分頁就不分頁、頻率欄合併照表頭找、7-x 表號與階段頁（2026-12-13）

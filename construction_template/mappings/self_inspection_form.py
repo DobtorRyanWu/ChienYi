@@ -38,6 +38,7 @@ Jinja2 的 `.` 存取是**先找 attribute 再找 key**，而 dict 的 `items` �
 """
 
 import base64
+import re
 from types import SimpleNamespace
 
 from odoo import fields
@@ -103,6 +104,8 @@ TOKEN_SCHEMA = {
         'inspector', 'defectCount', 'note', 'timingBox',
         # 2026-12-07 施工相片表（淞源）用
         'shortName', 'photoSheetPages',
+        # 2026-12-13 淞源品質計畫的檢查表：表號、類型名稱、一個階段一張（八里 (A)(B)(C)）
+        'formNo', 'formCaption', 'formSeq', 'typeName', 'stagePages',
     },
     'inspection.inspectionTiming': set(TIMING_SLOTS),
     'inspection.timingBox': set(TIMING_SLOTS),
@@ -120,6 +123,12 @@ TOKEN_SCHEMA = {
         'image', 'date', 'description', 'isEmpty'},
     'inspection.imagePages[].second': {
         'image', 'date', 'description', 'isEmpty'},
+    'inspection.stagePages[]': {'letter', 'stage', 'timingBox'},
+    'inspection.stagePages[].stage': {'name', 'items'},
+    'inspection.stagePages[].stage.items[]': {
+        'name', 'standard', 'situation', 'result', 'remark',
+        'passMark', 'defectMark', 'naMark', 'partialMark'},
+    'inspection.stagePages[].timingBox': set(TIMING_SLOTS),
     'inspection.photoSheetPages[]': {'rows'},
     'inspection.photoSheetPages[].rows[]': {'image', 'date', 'label', 'isEmpty'},
 }
@@ -201,6 +210,45 @@ def timing_box(codes):
     """檢查時機的勾框版（■／□），給樣板自己印了「□施工前 □施工中」那種字的檢查表"""
     return SimpleNamespace(**{
         slot: (BOX_ON if code in codes else BOX_OFF) for slot, code in TIMING_SLOTS.items()})
+
+
+# 品質計畫的檢查類型代號「QP7-01」→ 表號「7-1」、序號「01」（淞源兩案的類型是照品質計畫建的）
+FORM_CODE_RE = re.compile(r'^QP(\d+)-(\d+)$', re.I)
+# 階段名稱 → 檢查時機的勾框位置、八里那種一個階段一張時的 (A)(B)(C)
+STAGE_SLOTS = (('施工前', 'beforeConstruction', 'A'), ('施工中', 'constructing', 'B'),
+               ('施工後', 'afterConstruction', 'C'), ('施工完成', 'afterConstruction', 'C'))
+
+
+def form_no(code):
+    """(表號, 序號)；代號不是 QP 開頭的回 ('', '')"""
+    m = FORM_CODE_RE.match((code or '').strip())
+    if not m:
+        return '', ''
+    return '%s-%d' % (m.group(1), int(m.group(2))), m.group(2)
+
+
+def _stage_slot(name):
+    for prefix, slot, letter in STAGE_SLOTS:
+        if (name or '').startswith(prefix):
+            return slot, letter
+    return None, ''
+
+
+def stage_pages(stages, codes):
+    """一個階段一張的檢查表（八里品質計畫表 7-x 的 (A) 施工前、(B) 施工中、(C) 施工後）。
+
+    只印這次勾的檢查時機那幾個階段；一個都對不上（沒勾時機、或階段名稱不是施工前／中／後）就全部印，
+    不能整張不見。每張的「檢查時機」只勾它自己那一格。
+    """
+    checked = {slot for slot, code in TIMING_SLOTS.items() if code in codes}
+    pages = []
+    for index, stage in enumerate(stages):
+        slot, letter = _stage_slot(stage.name)
+        pages.append((slot, SimpleNamespace(
+            letter=letter or chr(ord('A') + index), stage=stage,
+            timingBox=SimpleNamespace(**{s: (BOX_ON if s == slot else BOX_OFF) for s in TIMING_SLOTS}))))
+    chosen = [page for slot, page in pages if slot in checked]
+    return chosen or [page for _slot, page in pages]
 
 
 def _stages(record):
@@ -429,6 +477,8 @@ def build_context(record, probe_result=None):
     images = _images(photos)                  # 相片表要對回原照片取說明，所以先排好再轉
     name = record.sub_project_name or ''
 
+    stages = build_stages(record, probe_result)
+    form, seq = form_no(record.inspection_type_id.code)
     inspection = SimpleNamespace(
         no=_inspection_no(record),
         name=record.sub_project_name or '',
@@ -439,7 +489,7 @@ def build_context(record, probe_result=None):
             slot: (TIMING_MARK if code in codes else '')
             for slot, code in TIMING_SLOTS.items()
         }),
-        stages=build_stages(record, probe_result),
+        stages=stages,
         measures=_measures(record),
         inspector=record.inspector_id.name or '',
         defectCount=len(record.checklist_ids.filtered(lambda l: l.check_result == 'defect')),
@@ -461,6 +511,14 @@ def build_context(record, probe_result=None):
         # 施工相片表（淞源樣板用，2026-12-07）
         shortName=short_name(name),
         photoSheetPages=_photo_sheet_pages(photos, images, short_name(name)),
+        # 淞源品質計畫的檢查表（2026-12-13）：系統預設樣板不引用
+        formNo=form,
+        # 表名前綴「表7-3」；代號不是 QP 那種的給空字串。樣板只能放欄位名稱、不能寫運算式
+        # （匯出前的欄位守門會把 {{ "表" + … if … }} 當成拼錯的欄位擋下來）
+        formCaption=('表' + form) if form else '',
+        formSeq=seq,
+        typeName=record.inspection_type_id.name or '',
+        stagePages=stage_pages(stages, codes),
     )
     return {
         'contractor': record.contractor_name or '',

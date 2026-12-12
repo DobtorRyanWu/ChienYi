@@ -232,6 +232,8 @@ def _item(rec, seq):
         'resultDate': roc_date(rec.result_date),
         'archiveNumber': rec.archive_number or '',
         'note': rec.note or '',
+        # 檢(試)驗單位＝試驗機構名稱（淞源品質計畫表 5-2 有這一欄；系統預設樣板不引用）
+        'labName': (rec.lab_name if 'lab_name' in rec._fields else '') or '',
     }
 
 
@@ -281,6 +283,52 @@ def _merge_freq_cell_up(tc):
             paras[0].remove(r)
 
 
+# 表頭裡這一欄的字；POSTPROCESS 用它找「規定抽樣頻率」在第幾欄、表頭佔幾列
+FREQ_HEADER = '規定抽樣頻率'
+
+
+def _tc_text(tc):
+    from docx.oxml.ns import qn
+    return ''.join(t.text or '' for t in tc.iter(qn('w:t')))
+
+
+def _span(tc):
+    from docx.oxml.ns import qn
+    pr = tc.find(qn('w:tcPr'))
+    gs = pr.find(qn('w:gridSpan')) if pr is not None else None
+    return int(gs.get(qn('w:val'))) if gs is not None else 1
+
+
+def _tc_at_grid(row, grid_col):
+    """這一列佔到第 grid_col 個格線欄的那一格（有跨欄時 tc 序號≠格線欄序號）。"""
+    from docx.oxml.ns import qn
+    col = 0
+    for tc in row.findall(qn('w:tc')):
+        if col == grid_col:
+            return tc
+        col += _span(tc)
+        if col > grid_col:
+            return None
+    return None
+
+
+def _layout(rows):
+    """(第一筆資料的列序, 頻率欄的格線欄序)。
+
+    表頭是兩層（上列「規定抽樣頻率」、下列是它的直向合併），資料從表頭第二層的下一列開始。
+    系統預設樣板＝工程資訊 2 列＋表頭 2 列 → 4；淞源品質計畫表 5-2 沒有工程資訊列 → 2。
+    找不到表頭字（樣板被改過）就退回系統預設樣板的固定值。
+    """
+    from docx.oxml.ns import qn
+    for r, row in enumerate(rows):
+        col = 0
+        for tc in row.findall(qn('w:tc')):
+            if FREQ_HEADER in _tc_text(tc).replace(' ', ''):
+                return r + 2, col
+            col += _span(tc)
+    return HEADER_ROWS, None
+
+
 def POSTPROCESS(content, context):
     """同一檢試驗項目的「規定抽樣頻率」欄跨列合併成一格。
 
@@ -288,8 +336,9 @@ def POSTPROCESS(content, context):
     所有進場記錄）；docxtpl 的 {%tr%} 只會原樣複製列，做不出這件事，所以改在
     產出的 docx 上動 vMerge。
 
-    每頁一張表，表格結構固定為：工程資訊 2 列 + 表頭 2 列 + 每筆 2 列 + 簽核 1 列，
-    所以第 j 筆的上列 = rows[HEADER_ROWS + j * ROWS_PER_ITEM]。
+    每頁一張表；表頭佔幾列、頻率在哪一欄照樣板的表頭找（_layout），每筆 2 列，
+    所以第 j 筆的上列 = rows[第一筆資料列 + j * ROWS_PER_ITEM]。
+    2026-12-13 以前寫死「表頭 4 列、第 6 格」，換成表頭 2 列的樣板（淞源）會合併到錯的列。
     """
     merge = context.get('_merge') or []
     if not any(any(page) for page in merge):
@@ -300,15 +349,20 @@ def POSTPROCESS(content, context):
     doc = Document(io.BytesIO(content))
     for table, flags in zip(doc.tables, merge):
         rows = table._tbl.findall(qn('w:tr'))
+        first, grid_col = _layout(rows)
         for j, is_continuation in enumerate(flags):
             if not is_continuation:
                 continue
-            idx = HEADER_ROWS + j * ROWS_PER_ITEM
+            idx = first + j * ROWS_PER_ITEM
             if idx >= len(rows):
                 break
-            cells = rows[idx].findall(qn('w:tc'))
-            if len(cells) > FREQ_COL:
-                _merge_freq_cell_up(cells[FREQ_COL])
+            if grid_col is None:
+                cells = rows[idx].findall(qn('w:tc'))
+                tc = cells[FREQ_COL] if len(cells) > FREQ_COL else None
+            else:
+                tc = _tc_at_grid(rows[idx], grid_col)
+            if tc is not None:
+                _merge_freq_cell_up(tc)
     out = io.BytesIO()
     doc.save(out)
     return out.getvalue()

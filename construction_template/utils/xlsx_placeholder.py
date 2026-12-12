@@ -276,6 +276,20 @@ def _fill_scalars(sheet_xml, getter, shared):
     return CELL_RE.sub(one, sheet_xml)
 
 
+def uses_collection(sheet_xml, shared, name):
+    """工作表裡有沒有用到 name 這個明細集合。
+
+    集合名稱可能帶子路徑：自主檢查總表一列放左右兩筆，寫成 ${table:inspections.left.x}，
+    _collections_of 回的是「inspections.left」——要算成用到了 inspections（resolve_collection 同一套）。
+    """
+    for m in ROW_RE.finditer(sheet_xml):
+        body = m.group(3)
+        if body and any(found == name or found.startswith(name + '.')
+                        for found in _collections_of(body, shared)):
+            return True
+    return False
+
+
 def has_placeholders(sheet_xml, shared):
     """這張表是不是佔位符樣板"""
     for col, row, attrs, body in CELL_RE.findall(sheet_xml):
