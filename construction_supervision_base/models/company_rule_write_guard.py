@@ -128,6 +128,7 @@ COMPANY_RULE_FIELDS = {
     'reservation.notification.slip.suspension': frozenset({'slip_id'}),
     'supervision.folder': frozenset({'project_id'}),
     'supervision.project.member': frozenset({'project_id'}),
+    'supervision.project.suspension': frozenset({'project_id'}),  # 2026-12-20 工程停工紀錄
     'supervision.review.application': frozenset({'project_id'}),
     'supervision.document': frozenset({'project_id'}),
     'project.task': frozenset({'project_id'}),

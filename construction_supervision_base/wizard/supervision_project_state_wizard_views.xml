@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- 工程停工／復工／終止共用精靈：依 mode 只顯示該動作要填的欄位（2026-12-20） -->
+    <record id="view_supervision_project_state_wizard_form" model="ir.ui.view">
+        <field name="name">supervision.project.state.wizard.form</field>
+        <field name="model">supervision.project.state.wizard</field>
+        <field name="arch" type="xml">
+            <form string="工程狀態">
+                <field name="mode" invisible="1" force_save="1"/>
+                <group>
+                    <field name="project_id" readonly="1" force_save="1"/>
+                </group>
+
+                <!-- 停工 -->
+                <group invisible="mode != 'suspend'">
+                    <field name="suspend_date" required="mode == 'suspend'"/>
+                    <field name="suspend_reason" required="mode == 'suspend'"
+                           placeholder="例：機關通知暫停施工、用地未取得、颱風…"/>
+                </group>
+
+                <!-- 復工 -->
+                <group invisible="mode != 'resume'">
+                    <field name="open_suspend_date" readonly="1"/>
+                    <field name="open_suspend_reason" readonly="1"/>
+                    <field name="resume_date" required="mode == 'resume'"/>
+                </group>
+
+                <!-- 終止 -->
+                <div class="alert alert-warning" role="alert" invisible="mode != 'terminate'">
+                    終止後無法復原。終止日期之後可以在工程表單上修改。
+                </div>
+                <group invisible="mode != 'terminate'">
+                    <field name="termination_date" required="mode == 'terminate'"/>
+                </group>
+
+                <div class="text-muted" invisible="mode == 'terminate'">
+                    日期之後可以在工程表單的「停工紀錄」頁籤修改。
+                </div>
+
+                <footer>
+                    <button name="action_confirm" type="object" string="確定"
+                            class="btn-primary" data-hotkey="q"/>
+                    <button string="取消" class="btn-secondary" special="cancel" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+</odoo>

@@ -85,7 +85,9 @@ FEATURES = (
     # 同步就是在工程底下建、改工項；不拆的話開「增」連別家公司的人建工程也一起開了（見 ROLE_SEED_OPS）
     _f('b.project', _B, '工程管理', '工程主檔', role_read='both', read_locked=True,
        models=('project.project', 'project.milestone', 'project.project.stage', 'project.update',
-               'project.collaborator', 'supervision.project.member')),
+               'project.collaborator', 'supervision.project.member',
+               # 2026-12-20 工程停工紀錄與停工／復工／終止精靈
+               'supervision.project.suspension', 'supervision.project.state.wizard')),
     _f('b.task', _B, '工程管理', '工項', role_read='both', read_locked=True,
        models=('project.task', 'project.task.type', 'project.tags', 'project.task.recurrence', 'project.task.version'),
        hint='心智圖「同步到工程」要這一列的增、改'),

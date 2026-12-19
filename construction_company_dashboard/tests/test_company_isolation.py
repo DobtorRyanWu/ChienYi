@@ -123,6 +123,9 @@ EXPECT_COMPANY_MODELS = {
     'supervision.review.application': 'construction_review.rule_company_global_supervision_review_application',
     'supervision.folder': 'construction_supervision_base.rule_company_global_supervision_folder',
     'supervision.project.member': 'construction_supervision_base.rule_company_global_supervision_project_member',
+    # 2026-12-20 工程停工紀錄（pg18 本地；歸 S4 那一類：走工程的公司、project_id 必填）
+    'supervision.project.suspension':
+        'construction_supervision_base.rule_company_global_supervision_project_suspension',
     'supervision.document': 'construction_supervision_base.rule_company_global_supervision_document',
     'project.task': 'construction_supervision_base.rule_company_global_project_task',
     # ── S5（2026-11-18）──
@@ -162,6 +165,7 @@ INTERNAL_USER_MODELS = frozenset({
     'payment.estimate.extra.line', 'work.acceptance', 'work.acceptance.line', 'project.task.version',
     # S4：盤點「連一般內部帳號都讀得到」的三個
     'supervision.folder', 'supervision.project.member', 'project.task',
+    'supervision.project.suspension',   # 2026-12-20 工程停工紀錄（base.group_user 讀）
     # S5：base.group_user 有讀取 ACL 的（文件樣板、會議記錄、驗收與結案七個）
     'document.template', 'construction.meeting.record',
     'acceptance.preliminary', 'acceptance.preliminary.line', 'acceptance.final', 'acceptance.final.line',
@@ -255,6 +259,7 @@ REPARENT_CELLS = (
     ('reservation.notification.slip.suspension', 'slip_id', 'reservation.notification.slip'),
     ('supervision.folder', 'project_id', TARGET_PROJECT),
     ('supervision.project.member', 'project_id', TARGET_PROJECT),
+    ('supervision.project.suspension', 'project_id', TARGET_PROJECT),   # 2026-12-20
     ('supervision.review.application', 'project_id', TARGET_PROJECT),
     ('supervision.document', 'project_id', TARGET_PROJECT),
     ('project.task', 'project_id', TARGET_PROJECT),
@@ -337,10 +342,11 @@ S4_RULES_IN_S3_MODULES = frozenset({
     'construction_general.rule_company_global_general_defect_improvement',
     'construction_supervision_base.rule_company_global_supervision_folder',
     'construction_supervision_base.rule_company_global_supervision_project_member',
+    'construction_supervision_base.rule_company_global_supervision_project_suspension',   # 2026-12-20
     'construction_supervision_base.rule_company_global_supervision_document',
     'construction_supervision_base.rule_company_global_project_task',
 })
-S4_RULE_COUNT = 29
+S4_RULE_COUNT = 30   # 2026-12-20 加工程停工紀錄（原 29）
 # S5（2026-11-18）：本輪的規則模型（測試獨立寫一份；有幾條規則和 S4 在同一個模組，所以用模型名分，不用模組分）
 S5_RULE_MODELS = frozenset({
     'self.inspection.type', 'self.inspection.type.timing', 'self.inspection.type.stage', 'self.inspection.type.item',
@@ -503,6 +509,10 @@ class TestCompanyIsolation(RoleMatrixCase):
             note(env['supervision.folder'].create({'name': 'S4 資料夾', 'project_id': project.id}), project)
             note(env['supervision.project.member'].create({'project_id': project.id, 'user_id': members[company].id}),
                  project)
+            # 2026-12-20 工程停工紀錄：已復工的一段（未復工的要工程在停工狀態）
+            day = project.actual_start_date or fields.Date.today()
+            note(env['supervision.project.suspension'].create({
+                'project_id': project.id, 'suspend_date': day, 'resume_date': day, 'reason': 'S4 停工'}), project)
             note(env['supervision.review.application'].create({'name': 'S4 送審', 'project_id': project.id}), project)
             note(env['supervision.document'].create({
                 'name': 'S4 文件', 'project_id': project.id, 'document_category_id': category.id}), project)

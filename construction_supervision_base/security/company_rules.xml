@@ -73,6 +73,12 @@
         <!-- 契約工項／任務（核心熱表）：核心全域規則 85（company_id in company_ids + [False]）保留不動，這條再 AND 上去——
              工項自己的 company_id 空白時核心放行（dev 有 2924 筆是別家公司工程的工項）。沒有工程的工項（私人任務）
              維持核心原狀（私人任務另有核心規則只給被指派的人）。寫法同上面的工項版本 -->
+        <!-- 工程停工紀錄（2026-12-20）：project_id 必填，不需要「工程空白放行」 -->
+        <record id="rule_company_global_supervision_project_suspension" model="ir.rule">
+            <field name="name">工程停工紀錄 - 公司隔離（全域）</field>
+            <field name="model_id" ref="model_supervision_project_suspension"/>
+            <field name="domain_force">[('project_id.company_id', 'in', company_ids)]</field>
+        </record>
         <record id="rule_company_global_project_task" model="ir.rule">
             <field name="name">工項 - 公司隔離（全域，S4）</field>
             <field name="model_id" ref="project.model_project_task"/>

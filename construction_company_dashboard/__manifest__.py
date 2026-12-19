@@ -178,7 +178,7 @@
     #        ② 舊的營造廠主管讀得到自己提的意見回饋（_dash_sync_feedback_acl 多給營造方標記群組）。
     #        ③ 文件範本每家公司各一份（使用者「1改」；搭配 dobtor_doc_editor 2.5.0）：別家公司的人照表能複製、改自己公司那份
     #           （rule_scope SWITCH_READ_ALL_WRITE_OWN／SWITCH_WRITE_SPEC、partner_guard、method_gate）。沒有資料庫欄位異動。
-    "version": "18.0.2.33.0",
+    "version": "18.0.2.33.1",  # 2.33.1（2026-12-20）：營造廠範圍規則加工程停工紀錄（rule_scope.PROJECT_LEVEL），搭配 construction_supervision_base 6.21.0
     "category": "Construction/Supervision",
     "summary": "公司儀表板：營造廠主管（唯讀）／監造主管／千溢內部各看各的；營造廠歸屬、工作天、指標",
     "description": """

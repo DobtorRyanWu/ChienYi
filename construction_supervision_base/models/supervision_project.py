@@ -508,6 +508,14 @@ class SupervisionProject(models.Model):
         ('correction', '更正中'),
     ], string='狀態', default='draft', tracking=True, index=True)
 
+    # 停工／復工／終止的紀錄（2026-12-20）：停工可多次，一次一列；終止只有一次，記在工程上。
+    # 按鈕開精靈問日期；日期事後都可以在表單上改（停工紀錄頁籤、終止日期欄）。
+    suspension_ids = fields.One2many(
+        'supervision.project.suspension', 'project_id', string='停工紀錄')
+    termination_date = fields.Date(
+        string='終止日期', tracking=True, copy=False,
+        help='按「終止」時填的日期；之後可以在這裡改')
+
     pre_correction_state = fields.Char(
         string='更正前狀態', readonly=True, copy=False,
         help='提出更正前的原始狀態，完成更正後自動回復')
@@ -872,26 +880,105 @@ class SupervisionProject(models.Model):
                 raise UserError('只有驗收中狀態可以結案')
             project.state = 'closed'
 
-    def action_suspend(self):
-        """停工"""
+    # --- 停工／復工／終止（2026-12-20 起留紀錄）---
+    # 按鈕開精靈問日期；真正的動作是下面帶參數的方法（不帶日期＝今天，RPC 照舊叫得動）。
+    def _open_state_wizard(self, mode, title):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': title,
+            'res_model': 'supervision.project.state.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {'default_project_id': self.id, 'default_mode': mode},
+        }
+
+    def action_open_suspend_wizard(self):
+        return self._open_state_wizard('suspend', '停工')
+
+    def action_open_resume_wizard(self):
+        return self._open_state_wizard('resume', '復工')
+
+    def action_open_terminate_wizard(self):
+        return self._open_state_wizard('terminate', '終止')
+
+    def action_suspend(self, suspend_date=None, reason=None):
+        """停工：新增一筆未復工的停工紀錄。"""
+        reason = (reason or '').strip()
         for project in self:
             if project.state not in ('construction', 'completion'):
                 raise UserError('只有施工中或已竣工狀態可以停工')
-            project.state = 'suspended'
+            if not reason:
+                raise UserError('請填寫停工原因')
+            day = fields.Date.to_date(suspend_date) or fields.Date.context_today(project)
+            # 狀態與紀錄同一次 write：分兩次寫，中間那一刻會被一致性約束擋下
+            project.write({
+                'state': 'suspended',
+                'suspension_ids': [Command.create({'suspend_date': day, 'reason': reason})],
+            })
+        return True
 
-    def action_resume(self):
-        """復工"""
+    def action_resume(self, resume_date=None):
+        """復工：補上未復工那一筆的復工日。"""
         for project in self:
             if project.state != 'suspended':
                 raise UserError('只有停工狀態可以復工')
-            project.state = 'construction'
+            open_line = project.suspension_ids.filtered(lambda s: not s.resume_date)
+            if not open_line:
+                raise UserError('找不到未復工的停工紀錄。請先在「停工紀錄」頁籤補上這次停工的停工日與原因，再按復工。')
+            day = fields.Date.to_date(resume_date) or fields.Date.context_today(project)
+            project.write({
+                'state': 'construction',
+                'suspension_ids': [Command.update(open_line.id, {'resume_date': day})],
+            })
+        return True
 
-    def action_terminate(self):
-        """終止"""
+    def action_terminate(self, termination_date=None):
+        """終止：記下終止日期。停工中被終止的，那一筆停工紀錄復工日留空、天數算到終止日期。"""
         for project in self:
             if project.state in ('closed', 'terminated'):
                 raise UserError('已結案或已終止的專案無法再次終止')
-            project.state = 'terminated'
+            day = fields.Date.to_date(termination_date) or fields.Date.context_today(project)
+            project.write({'state': 'terminated', 'termination_date': day})
+        return True
+
+    @api.constrains('state', 'termination_date', 'suspension_ids', 'actual_start_date')
+    def _check_suspension_state(self):
+        for project in self:
+            project._check_suspension_consistency()
+
+    def _check_suspension_consistency(self):
+        """停工紀錄、終止日期要跟狀態對得上。
+
+        * 未復工的紀錄最多一筆，而且只有停工（或停工中被終止）的工程可以有。
+        * 終止日期只有已終止的工程能填；停工紀錄的日期都不能晚於終止日期。
+        刻意不在這裡要求「停工一定有未復工紀錄」「終止一定有終止日期」：同事的測試夾具與舊資料會直接寫
+        state（不走按鈕），硬擋會讓它們全部建不起來。按鈕一定會帶出紀錄；表單上終止日期在已終止時必填；
+        停工狀態沒有紀錄的（舊資料）按復工會請人先補登。
+        停工紀錄本身被修改時（復工日清空等）也會呼叫這裡。
+        """
+        self.ensure_one()
+        open_lines = self.suspension_ids.filtered(lambda s: not s.resume_date)
+        if len(open_lines) > 1:
+            raise ValidationError(
+                f'{self.display_name}：同時有 {len(open_lines)} 筆未填復工日的停工紀錄，最多只能有一筆')
+        if open_lines and self.state not in ('suspended', 'terminated'):
+            raise ValidationError(
+                f'{self.display_name}：有未填復工日的停工紀錄（停工日 {open_lines.suspend_date}），'
+                '但工程不是停工狀態。請填上復工日。')
+        if self.state == 'terminated' and self.termination_date:
+            late = self.suspension_ids.filtered(
+                lambda s: s.suspend_date > self.termination_date
+                or (s.resume_date and s.resume_date > self.termination_date))
+            if late:
+                raise ValidationError(
+                    f'{self.display_name}：停工紀錄（停工日 {late[0].suspend_date}）晚於終止日期 '
+                    f'{self.termination_date}')
+            if self.actual_start_date and self.termination_date < self.actual_start_date:
+                raise ValidationError(
+                    f'終止日期（{self.termination_date}）不可早於實際開工日（{self.actual_start_date}）')
+        elif self.termination_date:
+            raise ValidationError(f'{self.display_name}：還沒終止的工程不能填終止日期')
 
     # === 檢視動作 ===
     def action_view_documents(self):

@@ -109,6 +109,7 @@ PROJECT_LEVEL = {
     'reservation.notification.slip': 'project_id',
     'reservation.notification.slip.line': 'slip_id.project_id',
     'reservation.notification.slip.suspension': 'slip_id.project_id',
+    'supervision.project.suspension': 'project_id',   # 2026-12-20 工程停工紀錄
     # 合約 §0b-6：都掛在工程底下，營造廠是契約當事人、前台本來就給成員看
     'supervision.folder': 'project_id',
     'supervision.test.standard': 'project_id',

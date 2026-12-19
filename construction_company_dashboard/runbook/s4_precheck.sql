@@ -42,6 +42,7 @@ UNION ALL SELECT 'reservation_notification_slip_suspension', count(*) FROM reser
           LEFT JOIN reservation_notification_slip s ON s.id = x.slip_id LEFT JOIN project_project p ON p.id = s.project_id WHERE p.company_id IS NULL
 UNION ALL SELECT 'supervision_folder', count(*) FROM supervision_folder x JOIN project_project p ON p.id = x.project_id WHERE p.company_id IS NULL
 UNION ALL SELECT 'supervision_project_member', count(*) FROM supervision_project_member x LEFT JOIN project_project p ON p.id = x.project_id WHERE p.company_id IS NULL
+UNION ALL SELECT 'supervision_project_suspension', count(*) FROM supervision_project_suspension x LEFT JOIN project_project p ON p.id = x.project_id WHERE p.company_id IS NULL
 UNION ALL SELECT 'supervision_review_application', count(*) FROM supervision_review_application x LEFT JOIN project_project p ON p.id = x.project_id WHERE p.company_id IS NULL
 UNION ALL SELECT 'supervision_document', count(*) FROM supervision_document x JOIN project_project p ON p.id = x.project_id WHERE p.company_id IS NULL
 UNION ALL SELECT 'project_task', count(*) FROM project_task x JOIN project_project p ON p.id = x.project_id WHERE p.company_id IS NULL;
