@@ -21,7 +21,7 @@
             <xpath expr="//group[@name='qy_penalty']/field[@name='qy_penalty_note']" position="after">
                 <div colspan="2" class="text-muted"
                      invisible="qy_penalty_basis != 'contract' or qy_penalty_daily">
-                    要先在「來源」選工程，而且那個工程要有契約金額，才算得出每日罰款。
+                    要先在「來源」選工程，而且那個工程要有契約金額，才算得出一天罰多少。
                 </div>
             </xpath>
         </field>

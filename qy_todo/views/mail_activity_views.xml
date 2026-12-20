@@ -200,9 +200,10 @@
                 <field name="qy_due_bucket" column_invisible="1"/>
                 <field name="qy_overdue_days" string="逾期天數" optional="hide"
                        invisible="not qy_overdue_days"/>
-                <field name="qy_penalty_daily" string="每日罰款" optional="show"
+                <!-- width：欄名五個字，後台 20px 大字下預設欄寬會被截成「一天罰…」（12-21 實看抓到） -->
+                <field name="qy_penalty_daily" string="一天罰多少" optional="show" width="136px"
                        invisible="not qy_penalty_daily"/>
-                <field name="qy_penalty_total" string="累計罰款" optional="show" sum="累計罰款合計"
+                <field name="qy_penalty_total" string="已經被罰" optional="show" sum="已經被罰合計"
                        invisible="not qy_penalty_total" decoration-danger="qy_penalty_total &gt; 0"/>
                 <field name="qy_urgency" widget="badge" decoration-danger="qy_urgency == 'urgent'"
                        decoration-info="qy_urgency == 'standard'" optional="show"/>
@@ -270,7 +271,7 @@
                         </group>
                         <!-- 1.10.0：這件事逾期一天罰多少、到今天累計罰了多少。
                              每日罰款只有「定額」能手填；其他依據是算出來的（照契約金額算見 qy_todo_office） -->
-                        <group string="逾期罰款" name="qy_penalty">
+                        <group string="逾期會被罰多少" name="qy_penalty">
                             <field name="qy_due_bucket" widget="badge" invisible="not active"
                                    decoration-warning="qy_due_bucket == '1_soon'"
                                    decoration-danger="qy_due_bucket == '2_overdue'"/>
@@ -353,7 +354,7 @@
                 <filter name="due_today" string="今天到期" domain="[('date_deadline', '=', context_today().strftime('%Y-%m-%d'))]"/>
                 <filter name="unscheduled" string="還沒排日期" domain="[('qy_plan_date', '=', False)]"/>
                 <filter name="postponed" string="延期過" domain="[('qy_postpone_count', '&gt;', 0)]"/>
-                <filter name="has_penalty" string="有罰款" domain="[('qy_penalty_daily', '&gt;', 0)]"/>
+                <filter name="has_penalty" string="會被罰的" domain="[('qy_penalty_daily', '&gt;', 0)]"/>
                 <separator/>
                 <filter name="done" string="已完成（有保留的）" domain="[('active', '=', False)]"/>
                 <group expand="0" string="分組">

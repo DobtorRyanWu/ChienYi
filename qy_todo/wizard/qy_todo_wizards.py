@@ -32,11 +32,11 @@ class QyTodoCreateWizard(models.TransientModel):
     # 逾期罰款（1.10.0）：選項與金額的位數跟待辦本身同一份（別的模組加的依據這裡也選得到）
     penalty_basis = fields.Selection(
         selection=lambda self: self.env['mail.activity']._fields['qy_penalty_basis']._description_selection(self.env),
-        string='罰款依據', default=PENALTY_NONE, required=True,
-        help='這件事逾期會不會被罰。定額：法規或契約寫死一天罰多少，自己填金額。')
-    penalty_daily = fields.Float(string='每日罰款', digits=PENALTY_FIELD_DIGITS,
-                                 help='逾期一天罰多少（元）。只有「定額」要填。')
-    penalty_note = fields.Char(string='罰款條款', help='依據哪一條法規或契約條款（可不填）。')
+        string='怎麼罰', default=PENALTY_NONE, required=True,
+        help='這件事逾期會不會被罰。一天罰固定金額：法規或契約寫死一天罰多少，自己填金額。')
+    penalty_daily = fields.Float(string='一天罰多少', digits=PENALTY_FIELD_DIGITS,
+                                 help='逾期一天罰多少（元）。選「一天罰固定金額」才要填。')
+    penalty_note = fields.Char(string='依據哪一條', help='法規或契約的哪一條（可不填）。')
     note = fields.Html(string='說明')
 
     @api.model

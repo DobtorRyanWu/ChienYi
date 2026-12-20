@@ -12,6 +12,6 @@ class ProjectProject(models.Model):
     _inherit = 'project.project'
 
     qy_penalty_daily_permille = fields.Float(
-        string='逾期違約金每日比率（‰）', digits=PERMILLE_FIELD_DIGITS, default=DEFAULT_PENALTY_DAILY_PERMILLE,
-        help='逾期一天罰契約金額的千分之幾，請照契約填（預設千分之一）。\n'
-             '罰款依據選「照契約金額算」的待辦：每日罰款＝契約金額 × 這個比率。')
+        string='逾期一天罰契約金額的千分之幾', digits=PERMILLE_FIELD_DIGITS, default=DEFAULT_PENALTY_DAILY_PERMILLE,
+        help='請照契約填（預設千分之一）。\n'
+             '待辦的「怎麼罰」選「照契約金額的千分之幾罰」時：一天罰多少＝契約金額 × 這個千分比。')

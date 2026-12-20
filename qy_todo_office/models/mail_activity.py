@@ -16,7 +16,7 @@ class MailActivity(models.Model):
 
     # 選項順序：沒有罰款 → 照契約金額算 → 定額（後面那個只寫 key＝把新選項插在它前面）
     qy_penalty_basis = fields.Selection(
-        selection_add=[(PENALTY_CONTRACT, '照契約金額算（自動）'), (PENALTY_FIXED,)],
+        selection_add=[(PENALTY_CONTRACT, '照契約金額的千分之幾罰（自動算）'), (PENALTY_FIXED,)],
         ondelete={PENALTY_CONTRACT: 'set default'})
 
     @api.depends('qy_project_id.contract_amount', 'qy_project_id.qy_penalty_daily_permille')

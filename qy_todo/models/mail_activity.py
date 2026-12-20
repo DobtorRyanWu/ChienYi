@@ -74,11 +74,12 @@ DUE_LATER = '3_later'
 DUE_BUCKETS = [(DUE_SOON, '即將逾期'), (DUE_OVERDUE, '已逾期'), (DUE_LATER, '之後')]
 # 今天起幾天內到期算「即將逾期」（今天到期也算；使用者 12-20 選 7 天）
 DUE_SOON_DAYS = 7
-# 罰款依據：沒有罰款／定額（法規或契約寫死一天罰多少，手填）。
-# 有公式可以自動算的依據由別的模組用 selection_add 加（照契約金額算見 qy_todo_office）
+# 怎麼罰：不會罰／一天罰固定金額（法規或契約寫死一天罰多少，手填）。
+# 有公式可以自動算的由別的模組用 selection_add 加（照契約金額的千分之幾罰見 qy_todo_office）
+# 畫面上的字照口語寫（使用者 12-21：「像會議記錄中我與老闆口述的感覺」——「一天罰一萬五」「已經被罰了三十萬」）
 PENALTY_NONE = 'none'
 PENALTY_FIXED = 'fixed'
-PENALTY_BASIS = [(PENALTY_NONE, '沒有罰款'), (PENALTY_FIXED, '定額（法規或契約明定）')]
+PENALTY_BASIS = [(PENALTY_NONE, '不會罰'), (PENALTY_FIXED, '一天罰固定金額')]
 # 罰款金額算到元（不留小數）：存進資料庫與拿來比對都用同一個位數，排程才不會每次都覺得「有變」
 PENALTY_DIGITS = 0
 PENALTY_FIELD_DIGITS = (16, PENALTY_DIGITS)
@@ -155,17 +156,17 @@ class MailActivity(models.Model):
     qy_overdue_days = fields.Integer(
         string='逾期天數', compute='_compute_qy_due_state', store=True, aggregator=None)
     qy_penalty_basis = fields.Selection(
-        PENALTY_BASIS, string='罰款依據', default=PENALTY_NONE, required=True,
-        help='這件事逾期會不會被罰、一天罰多少是怎麼來的。\n'
-             '定額：法規或契約寫死一天罰多少，自己填金額。')
+        PENALTY_BASIS, string='怎麼罰', default=PENALTY_NONE, required=True,
+        help='這件事逾期會不會被罰、一天罰多少。\n'
+             '一天罰固定金額：法規或契約寫死一天罰多少，自己填金額。')
     qy_penalty_daily = fields.Float(
-        string='每日罰款', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_penalty_daily', store=True,
+        string='一天罰多少', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_penalty_daily', store=True,
         readonly=False,
         help='逾期一天罰多少（元）。清單在同一區裡把罰得多的排前面。')
-    qy_penalty_note = fields.Char(string='罰款條款', help='依據哪一條法規或契約條款（可不填）。')
+    qy_penalty_note = fields.Char(string='依據哪一條', help='法規或契約的哪一條（可不填）。')
     qy_penalty_total = fields.Float(
-        string='累計罰款', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_due_state', store=True,
-        help='已經逾期的：逾期天數 × 每日罰款，到今天為止累計罰了多少（元）。')
+        string='已經被罰', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_due_state', store=True,
+        help='已經逾期的：逾期幾天 × 一天罰多少，到今天為止已經被罰了多少（元）。')
 
     # ------------------------------------------------------------------
     # 計算欄位
