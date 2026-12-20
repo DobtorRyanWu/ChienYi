@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': '待辦圖層：工程行事曆',
-    'version': '18.0.1.2.0',
+    'version': '18.0.1.3.0',
     'category': 'Productivity',
     'summary': '「工程管理 > 行事曆」也有我的待辦，並和主選單的「行事曆」內容互通（工程事項、行程兩邊都看得到）',
     'description': """
@@ -14,11 +14,15 @@
 * 1.2.0 行事曆互通：把工程事項登記成「來源」——主選單的「行事曆」也畫出工程事項（顏色照燈號），
   工程行事曆也畫出自己的行程（qy_todo 登記的會議來源）；工具列各有一顆開關，點一筆跳它自己的表單視窗
 
+* 1.3.0 逾期罰款「照契約金額算」：待辦的罰款依據多這一種，每日罰款＝工程的契約金額 × 每日比率
+  （工程表單「契約資訊」多一欄「逾期違約金每日比率（‰）」，預設千分之一）；累計罰款以契約金額兩成為上限。
+  只能掛自己讀得到的工程（由 construction_supervision_base 既有的關聯欄位守衛擋）
+
 工程行事曆原本的東西（期限待辦表、燈號顏色、權責人篩選、拖曳改時間）都不變。
 帳號叫不到待辦資料時（公司儀表板的方法閘門擋後台唯讀帳號）整組不顯示，也不跳錯誤。
 
 為什麼另開一個模組：qy_todo 只依賴 Odoo 核心；construction_office 在 addons（另一個 repo），
-不能寫到 qy 的東西。兩個都裝了才會自動安裝。沒有 Python 模型；
+不能寫到 qy 的東西。兩個都裝了才會自動安裝。Python 模型只有 1.3.0 的逾期罰款（models/）；
 data/ 只把「活動」檢視加到工程行事曆的動作上（改資料庫紀錄，不改 construction_office 的檔案）。
 """,
     'author': 'QYTech',
@@ -26,6 +30,7 @@ data/ 只把「活動」檢視加到工程行事曆的動作上（改資料庫�
     'depends': ['qy_todo', 'construction_office'],
     'data': [
         'data/office_calendar_action.xml',
+        'views/penalty_views.xml',
     ],
     'uninstall_hook': '_qy_todo_office_uninstall',
     'assets': {

@@ -169,13 +169,19 @@
 
     <!-- 「待辦事項」選單用的清單：只看自己的，所以不放負責人欄；
          後台字是 20px（8069／正式站），欄位少一點標題才不會被擠掉。
-         清單不能直接新增（要走精靈），所以抬頭放一顆「新增待辦」（display="always"：沒勾選也看得到） -->
+         清單不能直接新增（要走精靈），所以抬頭放一顆「新增待辦」（display="always"：沒勾選也看得到）
+         1.10.0（1209 會議老闆交辦）：預設照「到期狀況」分三區，由上到下是即將逾期、已逾期、之後
+         （順序＝qy_due_bucket 的值）；同一區裡罰得多的排前面——已逾期看累計罰款，其餘看每日罰款，
+         一樣多再看截止日。分區寫在清單上而不是動作的 context：寫在動作上會連看板一起改分組。
+         default_order 第一項一定要是 qy_due_bucket：畫面分組時會拿「有加總的欄位」去排各區，
+         少了它「已逾期」會因為累計罰款合計最大而跑到最上面（12-20 實看抓到） -->
     <record id="view_qy_todo_activity_list_mine" model="ir.ui.view">
         <field name="name">qy.todo.mail.activity.list.mine</field>
         <field name="model">mail.activity</field>
         <field name="priority">95</field>
         <field name="arch" type="xml">
-            <list string="待辦事項" create="0" default_order="date_deadline, qy_sort_score desc, id"
+            <list string="待辦事項" create="0" default_group_by="qy_due_bucket" expand="1"
+                  default_order="qy_due_bucket, qy_penalty_total desc, qy_penalty_daily desc, date_deadline, qy_sort_score desc, id"
                   decoration-danger="state == 'overdue'" decoration-warning="state == 'today'"
                   decoration-muted="not active">
                 <header>
@@ -191,6 +197,13 @@
                 <field name="qy_plan_date" string="計畫日"/>
                 <field name="date_deadline" string="截止日"/>
                 <field name="qy_due_time" string="時間" optional="show"/>
+                <field name="qy_due_bucket" column_invisible="1"/>
+                <field name="qy_overdue_days" string="逾期天數" optional="hide"
+                       invisible="not qy_overdue_days"/>
+                <field name="qy_penalty_daily" string="每日罰款" optional="show"
+                       invisible="not qy_penalty_daily"/>
+                <field name="qy_penalty_total" string="累計罰款" optional="show" sum="累計罰款合計"
+                       invisible="not qy_penalty_total" decoration-danger="qy_penalty_total &gt; 0"/>
                 <field name="qy_urgency" widget="badge" decoration-danger="qy_urgency == 'urgent'"
                        decoration-info="qy_urgency == 'standard'" optional="show"/>
                 <field name="qy_importance" widget="badge" decoration-primary="qy_importance == 'important'"
@@ -254,6 +267,20 @@
                             <field name="qy_project_id" options="{'no_create': true}" readonly="not active"/>
                             <field name="qy_task_id" options="{'no_create': true}" readonly="not active"
                                    domain="[('project_id', '=', qy_project_id)]" invisible="not qy_project_id"/>
+                        </group>
+                        <!-- 1.10.0：這件事逾期一天罰多少、到今天累計罰了多少。
+                             每日罰款只有「定額」能手填；其他依據是算出來的（照契約金額算見 qy_todo_office） -->
+                        <group string="逾期罰款" name="qy_penalty">
+                            <field name="qy_due_bucket" widget="badge" invisible="not active"
+                                   decoration-warning="qy_due_bucket == '1_soon'"
+                                   decoration-danger="qy_due_bucket == '2_overdue'"/>
+                            <field name="qy_penalty_basis" readonly="not active"/>
+                            <field name="qy_penalty_daily" invisible="qy_penalty_basis == 'none'"
+                                   readonly="not active or qy_penalty_basis != 'fixed'"/>
+                            <field name="qy_penalty_note" invisible="qy_penalty_basis == 'none'"
+                                   readonly="not active" placeholder="例如：契約第 17 條"/>
+                            <field name="qy_overdue_days" invisible="not qy_overdue_days"/>
+                            <field name="qy_penalty_total" invisible="not qy_penalty_total"/>
                         </group>
                     </group>
                     <notebook>
@@ -321,13 +348,16 @@
                 <filter name="urgent" string="緊急" domain="[('qy_urgency', '=', 'urgent')]"/>
                 <filter name="important" string="重要" domain="[('qy_importance', '=', 'important')]"/>
                 <separator/>
+                <filter name="due_soon" string="即將逾期" domain="[('qy_due_bucket', '=', '1_soon')]"/>
                 <filter name="overdue" string="逾期" domain="[('date_deadline', '&lt;', context_today().strftime('%Y-%m-%d'))]"/>
                 <filter name="due_today" string="今天到期" domain="[('date_deadline', '=', context_today().strftime('%Y-%m-%d'))]"/>
                 <filter name="unscheduled" string="還沒排日期" domain="[('qy_plan_date', '=', False)]"/>
                 <filter name="postponed" string="延期過" domain="[('qy_postpone_count', '&gt;', 0)]"/>
+                <filter name="has_penalty" string="有罰款" domain="[('qy_penalty_daily', '&gt;', 0)]"/>
                 <separator/>
                 <filter name="done" string="已完成（有保留的）" domain="[('active', '=', False)]"/>
                 <group expand="0" string="分組">
+                    <filter name="group_due_bucket" string="到期狀況" context="{'group_by': 'qy_due_bucket'}"/>
                     <filter name="group_slot" string="排在哪一天" context="{'group_by': 'qy_plan_slot'}"/>
                     <filter name="group_user" string="負責人" context="{'group_by': 'user_id'}"/>
                     <filter name="group_type" string="類型" context="{'group_by': 'activity_type_id'}"/>

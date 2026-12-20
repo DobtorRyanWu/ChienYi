@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# 這個模組沒有自己的 Python 模型：畫面在 static/src，資料檔 data/ 只把「活動」檢視加到工程行事曆的動作上
+# 行事曆圖層的畫面在 static/src，資料檔 data/ 只把「活動」檢視加到工程行事曆的動作上；
+# models/ 是 1.3.0 加的：待辦的逾期罰款「照契約金額算」（工程的契約金額 × 每日比率）
+from . import models
 
 # 工程行事曆的動作（construction_office）
 OFFICE_CALENDAR_ACTION_XMLID = 'construction_office.action_calendar_event'

@@ -4,7 +4,7 @@ from datetime import timedelta
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
-from ..models.mail_activity import DUE_TIME_OPTIONS
+from ..models.mail_activity import DUE_TIME_OPTIONS, PENALTY_FIELD_DIGITS, PENALTY_NONE
 from ..models.qy_todo_log import IMPORTANCE, URGENCY
 from ..models.week_utils import WEEK_START_CONTEXT_KEY, to_date, week_start_of
 
@@ -28,6 +28,15 @@ class QyTodoCreateWizard(models.TransientModel):
     estimated_hours = fields.Float(string='預估工時')
     importance = fields.Selection(IMPORTANCE, string='重要性', default='normal', required=True)
     urgency = fields.Selection(URGENCY, string='緊急程度', default='standard', required=True)
+    project_id = fields.Many2one('project.project', string='專案')
+    # 逾期罰款（1.10.0）：選項與金額的位數跟待辦本身同一份（別的模組加的依據這裡也選得到）
+    penalty_basis = fields.Selection(
+        selection=lambda self: self.env['mail.activity']._fields['qy_penalty_basis']._description_selection(self.env),
+        string='罰款依據', default=PENALTY_NONE, required=True,
+        help='這件事逾期會不會被罰。定額：法規或契約寫死一天罰多少，自己填金額。')
+    penalty_daily = fields.Float(string='每日罰款', digits=PENALTY_FIELD_DIGITS,
+                                 help='逾期一天罰多少（元）。只有「定額」要填。')
+    penalty_note = fields.Char(string='罰款條款', help='依據哪一條法規或契約條款（可不填）。')
     note = fields.Html(string='說明')
 
     @api.model
@@ -57,6 +66,10 @@ class QyTodoCreateWizard(models.TransientModel):
             'qy_due_time': self.due_time,
             'qy_notify': self.notify,
             'note': self.note,
+            'qy_project_id': self.project_id.id,
+            'qy_penalty_basis': self.penalty_basis,
+            'qy_penalty_daily': self.penalty_daily,
+            'qy_penalty_note': self.penalty_note,
         })
         return {'type': 'ir.actions.act_window_close'}
 

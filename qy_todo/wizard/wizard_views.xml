@@ -24,6 +24,18 @@
                         <field name="importance" widget="radio" options="{'horizontal': true}"/>
                     </group>
                 </group>
+                <!-- 逾期罰款（1.10.0）：沒有罰款時只佔一列；選了依據才出現金額、條款 -->
+                <group name="qy_penalty">
+                    <group>
+                        <field name="penalty_basis"/>
+                        <field name="project_id" options="{'no_create': true}"/>
+                    </group>
+                    <group invisible="penalty_basis == 'none'">
+                        <field name="penalty_daily" invisible="penalty_basis != 'fixed'"
+                               required="penalty_basis == 'fixed'"/>
+                        <field name="penalty_note" placeholder="例如：契約第 17 條"/>
+                    </group>
+                </group>
                 <field name="note" placeholder="說明（可不填）"/>
                 <footer>
                     <button name="action_create" type="object" string="新增" class="btn-primary" data-hotkey="q"/>

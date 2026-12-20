@@ -6,7 +6,7 @@ from markupsafe import Markup
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
-from odoo.tools import is_html_empty
+from odoo.tools import float_round, is_html_empty
 
 from .qy_todo_log import (
     IMPORTANCE, SCHEDULE_FIRST, SCHEDULE_MOVE, SCHEDULE_POSTPONE, SCHEDULE_UNSCHEDULE, URGENCY,
@@ -66,6 +66,39 @@ NOTIFY_RESET_FIELDS = ('date_deadline', 'qy_due_time', 'qy_notify', 'user_id')
 NOTIFY_BUS_TYPE = 'simple_notification'
 ODOOBOT_PARTNER_XMLID = 'base.partner_root'
 
+# ---- 到期狀況與逾期罰款（1.10.0；1209 會議老闆：「即將逾期的比逾期的重要」「以金額來排序」）----
+# 到期狀況：清單照它分區。值開頭的數字就是分區由上到下的順序（即將逾期排最上面）
+DUE_SOON = '1_soon'
+DUE_OVERDUE = '2_overdue'
+DUE_LATER = '3_later'
+DUE_BUCKETS = [(DUE_SOON, '即將逾期'), (DUE_OVERDUE, '已逾期'), (DUE_LATER, '之後')]
+# 今天起幾天內到期算「即將逾期」（今天到期也算；使用者 12-20 選 7 天）
+DUE_SOON_DAYS = 7
+# 罰款依據：沒有罰款／定額（法規或契約寫死一天罰多少，手填）。
+# 有公式可以自動算的依據由別的模組用 selection_add 加（照契約金額算見 qy_todo_office）
+PENALTY_NONE = 'none'
+PENALTY_FIXED = 'fixed'
+PENALTY_BASIS = [(PENALTY_NONE, '沒有罰款'), (PENALTY_FIXED, '定額（法規或契約明定）')]
+# 罰款金額算到元（不留小數）：存進資料庫與拿來比對都用同一個位數，排程才不會每次都覺得「有變」
+PENALTY_DIGITS = 0
+PENALTY_FIELD_DIGITS = (16, PENALTY_DIGITS)
+# 排程重算到期狀況時多看一天：排程用 UTC 的今天找候選，負責人的時區可能已經是明天
+DUE_REFRESH_TZ_BUFFER_DAYS = 1
+
+
+def due_state(deadline, today):
+    """截止日對今天 → (到期狀況, 逾期天數)。沒有截止日當成「之後」。
+
+    今天到期還沒逾期（還有救），算即將逾期；DUE_SOON_DAYS 天內到期的也是。
+    """
+    if not deadline:
+        return DUE_LATER, 0
+    if deadline < today:
+        return DUE_OVERDUE, (today - deadline).days
+    if (deadline - today).days <= DUE_SOON_DAYS:
+        return DUE_SOON, 0
+    return DUE_LATER, 0
+
 
 class MailActivity(models.Model):
     _inherit = 'mail.activity'
@@ -113,6 +146,26 @@ class MailActivity(models.Model):
         string='到期時間', compute='_compute_qy_due_datetime', store=True, index=True,
         help='截止日期＋時間換算成的時間點（依負責人的時區）；沒填時間就是空的。排程用它判斷該不該通知。')
     qy_notified_at = fields.Datetime(string='通知發出時間', readonly=True, copy=False)
+    # 到期狀況與逾期罰款（1.10.0）。這三個欄位跟「今天」有關：截止日、每日罰款一改就重算，
+    # 日期過了由排程每小時重算一次（data/cron.xml → _qy_todo_refresh_due_state）
+    qy_due_bucket = fields.Selection(
+        DUE_BUCKETS, string='到期狀況', compute='_compute_qy_due_state', store=True, index=True,
+        help='即將逾期：今天起 7 天內到期（今天到期也算）。已逾期：過了截止日。之後：7 天以後才到期。')
+    # 天數加總沒有意義：清單分區那一列不要出現一個總和
+    qy_overdue_days = fields.Integer(
+        string='逾期天數', compute='_compute_qy_due_state', store=True, aggregator=None)
+    qy_penalty_basis = fields.Selection(
+        PENALTY_BASIS, string='罰款依據', default=PENALTY_NONE, required=True,
+        help='這件事逾期會不會被罰、一天罰多少是怎麼來的。\n'
+             '定額：法規或契約寫死一天罰多少，自己填金額。')
+    qy_penalty_daily = fields.Float(
+        string='每日罰款', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_penalty_daily', store=True,
+        readonly=False,
+        help='逾期一天罰多少（元）。清單在同一區裡把罰得多的排前面。')
+    qy_penalty_note = fields.Char(string='罰款條款', help='依據哪一條法規或契約條款（可不填）。')
+    qy_penalty_total = fields.Float(
+        string='累計罰款', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_due_state', store=True,
+        help='已經逾期的：逾期天數 × 每日罰款，到今天為止累計罰了多少（元）。')
 
     # ------------------------------------------------------------------
     # 計算欄位
@@ -212,6 +265,67 @@ class MailActivity(models.Model):
             activity.qy_sort_score = (URGENCY_SCORE.get(activity.qy_urgency, 0)
                                       + IMPORTANCE_SCORE.get(activity.qy_importance, 0))
 
+    @api.depends('qy_penalty_basis')
+    def _compute_qy_penalty_daily(self):
+        """沒有罰款 → 0；定額 → 留著使用者填的金額。有公式的依據由加它的模組覆寫這裡算"""
+        for activity in self:
+            if activity.qy_penalty_basis == PENALTY_NONE:
+                activity.qy_penalty_daily = 0.0
+            else:
+                activity.qy_penalty_daily = activity.qy_penalty_daily
+
+    def _qy_todo_today(self):
+        """負責人那邊的今天。
+
+        不用 context_today：排程跑的時候沒有時區，台灣 0～8 點會被當成前一天，
+        今天剛逾期的就會晚 8 小時才換區。
+        """
+        self.ensure_one()
+        return datetime.now(self._qy_todo_user_timezone()).date()
+
+    def _qy_penalty_cap(self):
+        """累計罰款的上限（元）；0＝沒有上限。照契約金額算的上限見 qy_todo_office"""
+        self.ensure_one()
+        return 0.0
+
+    def _qy_due_state_vals(self):
+        """這筆待辦現在的到期狀況、逾期天數、累計罰款"""
+        self.ensure_one()
+        bucket, overdue_days = due_state(self.date_deadline, self._qy_todo_today())
+        total = overdue_days * self.qy_penalty_daily
+        cap = self._qy_penalty_cap()
+        if cap:
+            total = min(total, cap)
+        return {
+            'qy_due_bucket': bucket,
+            'qy_overdue_days': overdue_days,
+            'qy_penalty_total': float_round(total, precision_digits=PENALTY_DIGITS),
+        }
+
+    @api.depends('date_deadline', 'qy_penalty_daily', 'user_id', 'user_id.tz')
+    def _compute_qy_due_state(self):
+        for activity in self:
+            activity.update(activity._qy_due_state_vals())
+
+    @api.model
+    def _qy_todo_refresh_due_state(self):
+        """日期過了之後重算到期狀況、逾期天數、累計罰款（排程每小時叫一次）。回傳改了幾筆。
+
+        名稱用底線開頭：只給排程叫。只看有可能變的（快到期的、已經不在「之後」那一區的），
+        而且只寫真的有變的：大多數待辦一天最多變一次，其他時候這裡什麼都不寫。
+        """
+        horizon = fields.Date.today() + timedelta(days=DUE_SOON_DAYS + DUE_REFRESH_TZ_BUFFER_DAYS)
+        candidates = self.search([
+            '|', ('date_deadline', '<=', horizon), ('qy_due_bucket', '!=', DUE_LATER),
+        ])
+        changed = 0
+        for activity in candidates:
+            vals = activity._qy_due_state_vals()
+            if any(activity[name] != value for name, value in vals.items()):
+                activity.write(vals)
+                changed += 1
+        return changed
+
     @api.depends('res_model', 'res_id')
     def _compute_qy_project(self):
         """來源是任務或專案時自動帶出專案；其他來源保留使用者手填的值"""
@@ -266,9 +380,11 @@ class MailActivity(models.Model):
         plan_date = to_date(vals.get('qy_plan_date')) or False
         deadline = to_date(vals.get('date_deadline')) or plan_date or today
         for_other = user != self.env.user
+        # 掛上去的專案要操作的人自己讀得到（替別人開待辦時下面是用 sudo 建的，這裡先用本人的身分查）
+        self.env['project.project'].browse(vals.get('qy_project_id') or []).check_access('read')
         inbox = self.env[INBOX_MODEL]._qy_get_for_user(user)
         Activity = self.sudo() if for_other else self
-        activity = Activity.create({
+        create_vals = {
             'res_model_id': self.env['ir.model']._get_id(INBOX_MODEL),
             'res_id': inbox.id,
             'activity_type_id': self._qy_todo_type().id,
@@ -282,7 +398,14 @@ class MailActivity(models.Model):
             'qy_urgency': vals.get('qy_urgency') or 'standard',
             'qy_due_time': vals.get('qy_due_time') or False,
             'qy_notify': vals.get('qy_notify', True),
-        })
+            'qy_project_id': vals.get('qy_project_id') or False,
+            'qy_penalty_basis': vals.get('qy_penalty_basis') or PENALTY_NONE,
+            'qy_penalty_note': vals.get('qy_penalty_note') or False,
+        }
+        if create_vals['qy_penalty_basis'] == PENALTY_FIXED:
+            # 只有定額才收手填的金額；其他依據不帶這一欄，讓系統自己算（帶了就不會算）
+            create_vals['qy_penalty_daily'] = vals.get('qy_penalty_daily') or 0.0
+        activity = Activity.create(create_vals)
         return activity.sudo(False)
 
     # ------------------------------------------------------------------
