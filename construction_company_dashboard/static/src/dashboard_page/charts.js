@@ -57,6 +57,19 @@ const LINE_WIDTH = 2;
 const POINT_RADIUS = 4;
 const PIE_GAP = 2;
 const PIE_MAX_SLICES = 6;           // 圓餅最多幾塊（含「其他」），再多就看不清
+// 圓餅的字直接標在圖上（2026-12-09 會議老闆：「他沒有秀字」「因為它如果要輸出到簡報上」）：
+// 每一塊在外側拉一條引導線，寫「名稱 占比」；右邊圖例照舊（名稱＋數值＋占比）
+const PIE_RADIUS_PERCENT = "70%";   // 圓餅縮到可用範圍的七成，四周留位置給標籤
+const PIE_LABEL_FONT_SIZE = 15;
+const PIE_LABEL_LINE_HEIGHT = 1.3;  // 行高＝字級的幾倍
+const PIE_LEADER_RADIAL = 12;       // 引導線：從扇形邊緣往外的那一段
+const PIE_LEADER_HORIZONTAL = 14;   // 引導線：拉向文字的那一段
+const PIE_LEADER_WIDTH = 1;
+const PIE_LABEL_TEXT_GAP = 6;       // 引導線尾端到文字
+const PIE_LABEL_GAP = 6;            // 上下兩個標籤之間至少留多少
+const PIE_LABEL_MIN_CHARS = 4;      // 位置再窄，一行至少放幾個字
+const PIE_SIDE_RIGHT = 1;
+const PIE_SIDE_LEFT = -1;
 const RADAR_MIN_CATEGORIES = 3;
 const HORIZONTAL_LABEL_LENGTH = 6;  // 類別名稱超過這個字數，柱狀圖改成橫條（名稱才排得下）
 const HORIZONTAL_CATEGORY_COUNT = 8;
@@ -118,6 +131,104 @@ const barValueLabelPlugin = {
                 ctx.fillText(text, bar.x, bar.y - options.offset / 2);
             }
         });
+        ctx.restore();
+    },
+};
+
+/**
+ * 把圓餅標籤「名稱 占比」折成放得進 maxWidth 的幾行：名稱逐字折（一行至少 minChars 個字），
+ * 占比不拆開，最後一行放得下就接在後面，放不下自己一行。measure(文字) 回寬度（像素）。
+ */
+export function wrapPieLabel(measure, name, share, maxWidth, minChars) {
+    const lines = [];
+    let line = "";
+    for (const char of String(name)) {
+        if (line.length >= minChars && measure(line + char) > maxWidth) {
+            lines.push(line);
+            line = char;
+        } else {
+            line += char;
+        }
+    }
+    if (!line) {
+        return [...lines, share];
+    }
+    const joined = `${line} ${share}`;
+    return measure(joined) > maxWidth ? [...lines, line, share] : [...lines, joined];
+}
+
+/**
+ * 同一側的標籤由上到下排開：各自盡量靠近自己那一塊，彼此至少隔 gap，不超出 top～bottom。
+ * items：[{ y（中心）, height }]，直接改寫 y；放不下時（標籤總高超過範圍）以不超出下緣為準。
+ */
+export function spreadPieLabels(items, top, bottom, gap) {
+    items.sort((first, second) => first.y - second.y);
+    let floor = top;
+    for (const item of items) {
+        item.y = Math.max(item.y, floor + item.height / 2);
+        floor = item.y + item.height / 2 + gap;
+    }
+    let ceiling = bottom;
+    for (const item of [...items].reverse()) {
+        item.y = Math.min(item.y, ceiling - item.height / 2);
+        ceiling = item.y - item.height / 2 - gap;
+    }
+    return items;
+}
+
+/** 圓餅：每一塊在外側拉引導線寫「名稱 占比」（畫面與下載的圖都畫；字級、線長由 options 帶進來，跟著倍率放大） */
+const pieSliceLabelPlugin = {
+    id: "dashPieSliceLabel",
+    afterDatasetsDraw(chart, _args, options) {
+        if (!options || !options.enabled) {
+            return;
+        }
+        const { ctx, chartArea } = chart;
+        const lineHeight = options.fontSize * PIE_LABEL_LINE_HEIGHT;
+        const sides = { [PIE_SIDE_LEFT]: [], [PIE_SIDE_RIGHT]: [] };
+        ctx.save();
+        ctx.font = `${options.fontSize}px sans-serif`;
+        const measure = (text) => ctx.measureText(text).width;
+        chart.getDatasetMeta(0).data.forEach((arc, index) => {
+            const { x, y, startAngle, endAngle, outerRadius } =
+                arc.getProps(["x", "y", "startAngle", "endAngle", "outerRadius"], true);
+            const middle = (startAngle + endAngle) / 2;
+            const cos = Math.cos(middle);
+            const sin = Math.sin(middle);
+            const side = cos >= 0 ? PIE_SIDE_RIGHT : PIE_SIDE_LEFT;
+            // 同一側的文字對齊成一直行：起點固定在圓餅外緣再往外「兩段引導線＋間隔」
+            const textX = x + side * (outerRadius + options.leaderRadial + options.leaderHorizontal + options.textGap);
+            const room = side === PIE_SIDE_RIGHT ? chartArea.right - textX : textX - chartArea.left;
+            const { name, share } = options.format(index);
+            const lines = wrapPieLabel(measure, name, share, Math.max(room, 0), PIE_LABEL_MIN_CHARS);
+            const elbowRadius = outerRadius + options.leaderRadial;
+            sides[side].push({
+                side,
+                textX,
+                lines,
+                edge: [x + cos * outerRadius, y + sin * outerRadius],
+                elbow: [x + cos * elbowRadius, y + sin * elbowRadius],
+                y: y + sin * elbowRadius,
+                height: lines.length * lineHeight,
+            });
+        });
+        ctx.strokeStyle = MUTE_COLOR;
+        ctx.lineWidth = options.lineWidth;
+        ctx.fillStyle = INK_COLOR;
+        ctx.textBaseline = "middle";
+        for (const items of Object.values(sides)) {
+            spreadPieLabels(items, chartArea.top, chartArea.bottom, options.labelGap);
+            for (const item of items) {
+                ctx.beginPath();
+                ctx.moveTo(...item.edge);
+                ctx.lineTo(...item.elbow);
+                ctx.lineTo(item.textX - item.side * options.textGap, item.y);
+                ctx.stroke();
+                ctx.textAlign = item.side === PIE_SIDE_RIGHT ? "left" : "right";
+                item.lines.forEach((line, lineIndex) =>
+                    ctx.fillText(line, item.textX, item.y - item.height / 2 + lineHeight * (lineIndex + 0.5)));
+            }
+        }
         ctx.restore();
     },
 };
@@ -529,6 +640,18 @@ export class CompanyDashboardCharts extends Component {
                 index,
             }));
         options.plugins.legend.onClick = () => {};      // 圓餅不做點圖例隱藏（占比會跟著變、容易誤讀）
+        // 字直接標在每一塊外側（名稱＋占比），圓餅縮小留位置；下載的圖用同一份設定，所以也有字
+        options.radius = PIE_RADIUS_PERCENT;
+        options.plugins.dashPieSliceLabel = {
+            enabled: true,
+            fontSize: this.px(PIE_LABEL_FONT_SIZE),
+            leaderRadial: this.px(PIE_LEADER_RADIAL),
+            leaderHorizontal: this.px(PIE_LEADER_HORIZONTAL),
+            textGap: this.px(PIE_LABEL_TEXT_GAP),
+            labelGap: this.px(PIE_LABEL_GAP),
+            lineWidth: this.px(PIE_LEADER_WIDTH),
+            format: (index) => ({ name: slices[index].label, share: share(slices[index].value) }),
+        };
         options.plugins.tooltip.callbacks.label = (context) =>
             `${context.label}：${formatQty(context.parsed)} ${unit}（${share(context.parsed)}）`;
         return {
@@ -543,7 +666,7 @@ export class CompanyDashboardCharts extends Component {
                 }],
             },
             options,
-            plugins: [whiteBackgroundPlugin],
+            plugins: [whiteBackgroundPlugin, pieSliceLabelPlugin],
         };
     }
 

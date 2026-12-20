@@ -29,6 +29,9 @@ SPEC_BLOCK = re.compile(r'TIMELINE_ROW_SPECIFICATION\s*=\s*\{(.*?)\n\};', re.S)
 SPEC_KEY = re.compile(r'^\s*([a-z_]+)\s*:', re.M)
 ORDER_CONST = re.compile(r'TIMELINE_ROW_ORDER\s*=\s*"([^"]+)"')
 MIN_SPEC_FIELDS = 10                     # 掃描器要真的掃到東西：規格至少這麼多欄
+# 工期那一條的文字「第幾／共幾工作天，剩幾工作天」要讀的欄位（2026-12-21 每個工程兩條：工期、進度）
+WORKDAY_FIELDS = ('dash_workday_elapsed', 'dash_workday_total', 'dash_workday_remaining',
+                  'dash_workday_note', 'dash_workday_state')
 SAMPLE_LIMIT = 3
 
 
@@ -83,6 +86,12 @@ class TestDashboardTimeline(TransactionCase):
             for name in names:
                 self.assertIn(name, record)
 
+    def test_row_specification_reads_workday_fields(self):
+        """工期那一條的數字用後端現成的工作天欄位：規格漏了任何一個，那一條旁邊只會寫 0 或空白。"""
+        names = self._specification()
+        for name in WORKDAY_FIELDS:
+            self.assertIn(name, names, f'工程時程頁的規格沒有讀 {name}，工期那一條寫不出工作天')
+
     def test_overview_has_entry_and_page_is_registered(self):
         self.assertIn(f'TIMELINE_PAGE_TAG = "{PAGE_TAG}"', _read(MODULE, PAGE_DIR, 'dash_common.js'))
         self.assertIn('t-on-click="openTimeline"', _read(MODULE, PAGE_DIR, 'overview.xml'), '總覽抬頭要有「工程時程」按鈕')
@@ -112,6 +121,19 @@ class TestDashboardProjectTimeline(DashIndicatorCase):
     def test_new_methods_are_in_the_method_gate(self):
         self.assertIn(('project.project', 'get_dash_project_timeline'), DASHBOARD_METHODS)
         self.assertIn(('project.project', 'get_progress_bar_data'), DASHBOARD_METHODS)
+
+    @freeze_time(FROZEN_NOW)
+    def test_timeline_page_read_returns_workday_numbers(self):
+        """照工程時程頁的讀法（web_search_read＋頁面的規格）讀 PA：工作天三個數字就是總覽頁那一份（4／21，剩 17）。"""
+        names = SPEC_KEY.findall(SPEC_BLOCK.search(_read(MODULE, PAGE_DIR, 'timeline.js')).group(1))
+        self.env.invalidate_all()
+        result = self._as(self.sup, self.env['project.project']).web_search_read(
+            [('id', '=', self.pa.id)], specification={name: {} for name in names})
+        self.assertEqual(len(result['records']), 1)
+        record = result['records'][0]
+        self.assertEqual(
+            (record['dash_workday_elapsed'], record['dash_workday_total'], record['dash_workday_remaining'],
+             record['dash_workday_state']), (4, 21, 17, 'ok'))
 
     @freeze_time(FROZEN_NOW)
     def test_supervisor_gets_lanes_with_contract_duration(self):

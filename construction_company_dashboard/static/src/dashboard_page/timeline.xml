@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
-    <!-- 公司儀表板「工程時程」頁：一列篩選條件 → 時程橫條（每個工程一列）。
-         篩選條件放在最上面一列、管下面整張圖；每條橫條的起訖寫在工程名稱下面，不必滑到橫條上才看得到。 -->
+    <!-- 公司儀表板「工程時程」頁：一列篩選條件 → 時程橫條（每個工程一列名稱，右邊上下兩條：工期、進度；2026-12-21）。
+         篩選條件放在最上面一列、管下面整張圖；每條橫條的起訖寫在工程名稱下面，不必滑到橫條上才看得到。
+         圖例與每條橫條的內容在 timeline.js（TIMELINE_LEGEND、shapeTimelineRow）。 -->
     <t t-name="construction_company_dashboard.TimelinePage">
         <div class="o_action o_dash_action">
         <Layout className="'o_dash_layout'" display="display">

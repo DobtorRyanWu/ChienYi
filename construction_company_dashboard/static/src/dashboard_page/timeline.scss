@@ -1,8 +1,10 @@
 // 公司儀表板「工程時程」頁。顏色變數與卡片樣式沿用 dashboard_page.scss（同一個資產包，先載入）；
-// 橫條本身的樣式在 construction_progress 的 timeline_chart.scss。
+// 橫條本身的樣式在 construction_progress 的 timeline_chart.scss（$o-cy-tl-* 也是它定義的，它的模組先載入）。
 $o-dash-timeline-field-gap: 14px;
 $o-dash-timeline-search-width: 260px;
 $o-dash-timeline-stale-opacity: 0.55;
+$o-dash-timeline-thin-ring: 1px;
+$o-dash-timeline-elapsed-inset: 3px;    // 已過工期上下各縮這麼多（橫條粗 14px → 綠色 8px），契約工期整條才看得到
 
 .o_dash_timeline_page {
     // 篩選列：一列排開，窄畫面自動換行
@@ -21,6 +23,21 @@ $o-dash-timeline-stale-opacity: 0.55;
     // 圖：重新讀資料時先把舊圖變淡，不閃骨架、版面不跳
     .o_dash_timeline_chart { padding: 10px 14px 12px; transition: opacity 0.15s; }
     .o_dash_timeline_loading { opacity: $o-dash-timeline-stale-opacity; }
+
+    // 進度那一條的三種橫條（2026-12-21 每個工程兩條：工期、進度；預定橘、實際綠是使用者跟老闆講好的）。
+    // 只有這一頁有：共用元件的顏色表不動，別的時程圖不受影響。圖例的色塊用同一組 class。
+    .o_cy_tl_bar, .o_cy_tl_swatch {
+        &.o_cy_tl_k_dash_scale { background: $o-dash-track; }
+        &.o_cy_tl_k_dash_planned_progress { background: $o-dash-amber; }
+        &.o_cy_tl_k_dash_actual_progress { background: $o-cy-tl-actual; }
+        &.o_cy_tl_k_dash_elapsed { background: $o-cy-tl-actual; }
+        &.o_cy_tl_k_dash_label_anchor { background: transparent; }
+    }
+    // 已過工期（綠）疊在契約工期（藍）上面、畫窄一點：藍色整條還看得到；超過契約完工日的那一段只剩綠色，一眼看出超過多少。
+    // 用裁切不改高度：位置與高度是共用元件算的；裁掉的上下兩邊滑鼠會落到底下的契約工期，它的說明照常跳出來
+    .o_cy_tl_bar.o_cy_tl_k_dash_elapsed { clip-path: inset($o-dash-timeline-elapsed-inset 0 round $o-dash-timeline-elapsed-inset); }
+    // 綠色細線疊在橘色上：外圍留一圈底色，兩個顏色不直接相鄰（只靠色相分不出來的人也看得出是另一條線）
+    .o_cy_tl_bar.o_cy_tl_thin.o_cy_tl_k_dash_actual_progress { box-shadow: 0 0 0 $o-dash-timeline-thin-ring $o-dash-card; }
 }
 
 // 單一工程頁（甘特圖第二段）：「時程」卡片與進度曲線切換成橫條時的版面

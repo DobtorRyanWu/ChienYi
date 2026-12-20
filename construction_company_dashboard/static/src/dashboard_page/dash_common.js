@@ -73,7 +73,7 @@ export const LOG_PILL = { filled: "ok", missing: "no", not_required: "muted", no
 // 估驗準時燈號：綠＝準時、琥珀＝逾期送、紅＝逾期未送、灰＝未到期
 export const PUNCTUAL_PILL = { on_time: "ok", late_sent: "wait", late_unsent: "no", not_due: "muted" };
 export const ESTIMATE_PILL = { draft: "muted", pending_approval: "wait", approved: "ok", archived: "blue" };
-const WORKDAY_BAD_STATES = ["no_calendar", "no_dates", "error"];
+export const WORKDAY_BAD_STATES = ["no_calendar", "no_dates", "error"];
 
 export function splitKeys(value) {
     return value ? String(value).split(KEY_SEPARATOR).filter(Boolean) : [];

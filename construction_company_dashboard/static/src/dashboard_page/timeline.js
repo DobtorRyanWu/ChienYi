@@ -1,9 +1,15 @@
 /** @odoo-module **/
-// 公司儀表板「工程時程」頁（使用者 2026-12-01：把甘特圖加進工程管理系統）：每個工程一列，
-// 一條契約工期的橫條（展延的那一段另一個顏色），上面疊一條細線表示實際進度做到契約工期的幾成，旁邊寫累計預定／實際進度。
-// 工程有填實際開工日時，下面多一條實際開工～完工的橫條（還沒完工就畫到今天）；整頁都沒填就不留那一條的位置。
-// 資料用核心 web_search_read 讀工程的儲存欄位與 dash_progress_*（以看的人的權限算，一頁 DASH_PAGE_SIZE 列），
-// 沒有新的後端方法；這一頁只做顯示整理，不算任何指標。
+// 公司儀表板「工程時程」頁（使用者 2026-12-01：把甘特圖加進工程管理系統）：每個工程一列名稱，右邊上下兩條。
+// 2026-12-21 改成兩條（1209 會議老闆：「進度它有兩種，一種是時間的進度，一種是金額的進度」「一個工程就換兩條線」；
+// 使用者選「工期一條＋進度一條」，顏色照他跟老闆講好的：預定橘、實際綠）：
+//   上面「工期」：整條是契約工期（展延的那一段另一個顏色），綠色從開工日填到今天（有實際完工日就填到完工日），
+//                 旁邊寫「第幾／共幾工作天，剩幾工作天」。
+//   下面「進度」：淺灰整條＝契約工期全長當 100%，橘色＝累計預定進度，上面疊一條綠色細線＝累計實際進度，
+//                 旁邊寫「預定 x%　實際 y%　落後 z%」。
+// 原本另外一條「實際開工～完工」併進工期那條的綠色；實際開工、完工日期照舊寫在工程名稱下面與提示框裡。
+// 資料用核心 web_search_read 讀工程的儲存欄位與 dash_workday_*、dash_progress_*（以看的人的權限算，一頁 DASH_PAGE_SIZE 列），
+// 沒有新的後端方法；這一頁只做顯示整理，不算任何指標（工作天的數字與總覽頁、單一工程頁同一份）。
+// 前台 /construction/dashboard/timeline 那一頁還是一條的畫法（這次沒動）。
 import { Component, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
@@ -12,8 +18,8 @@ import { Layout } from "@web/search/layout";
 import { TimelineChart } from "@construction_progress/components/timeline_chart/timeline_chart";
 import { ZOOM_QUARTER, dayOf, daysBetween, formatDate, isoOf } from "@construction_progress/components/timeline_chart/timeline_utils";
 import {
-    DASH_PAGE_SIZE, LOAD_FAILED_MESSAGE, PROJECT_MODEL, TIMELINE_PAGE_TAG, backLabel, formatDateLabel, formatPercent,
-    goBack, groupStatus, openProjectPage, splitKeys, taiwanToday,
+    DASH_PAGE_SIZE, LOAD_FAILED_MESSAGE, PROJECT_MODEL, TIMELINE_PAGE_TAG, WORKDAY_BAD_STATES, backLabel, formatDateLabel, formatPercent,
+    goBack, groupStatus, openProjectPage, splitKeys, taiwanToday, workdayText,
 } from "./dash_common";
 
 // 一列要讀的欄位
@@ -26,6 +32,11 @@ export const TIMELINE_ROW_SPECIFICATION = {
     original_contract_end_date: {},
     actual_start_date: {},
     actual_end_date: {},
+    dash_workday_elapsed: {},
+    dash_workday_total: {},
+    dash_workday_remaining: {},
+    dash_workday_note: {},
+    dash_workday_state: {},
     dash_progress_planned: {},
     dash_progress_actual: {},
     dash_progress_variance: {},
@@ -38,23 +49,31 @@ const TIMELINE_ROW_ORDER = "contract_start_date desc nulls last, id desc";
 const STATE_FIELD = "state";
 const STATE_CONSTRUCTION = "construction";
 const STATE_ALL = "all";
-// 已經不在施工的狀態：沒填實際完工日時，實際那一條不畫到今天
-const FINISHED_STATES = ["completion", "acceptance", "closed", "terminated"];
 // 狀態徽章的底色（文字一定寫出狀態名稱，底色只是輔助）
 const STATE_TONE = { closed: "good", suspended: "warning", terminated: "critical" };
-const TRACK_CONTRACT = 0;
-const TRACK_ACTUAL = 1;
-const KIND_PLANNED = "planned";
-const KIND_EXTENSION = "extension";
-const KIND_ACTUAL = "actual";
-const KIND_PROGRESS = "progress";
+// 每個工程上下兩條：工期、進度
+const TRACK_DURATION = 0;
+const TRACK_PROGRESS = 1;
+const TRACK_COUNT = 2;
+const KIND_PLANNED = "planned";             // 契約工期（共用元件的藍）
+const KIND_EXTENSION = "extension";         // 展延（共用元件的橘紅）
+const KIND_ELAPSED = "dash_elapsed";        // 已過工期（綠；比契約工期窄一點、疊在它上面，見 timeline.scss）
+// 以下三種只有這一頁用，顏色在 timeline.scss
+const KIND_SCALE = "dash_scale";                        // 進度那一條的底：契約工期全長＝100%
+const KIND_PLANNED_PROGRESS = "dash_planned_progress";  // 累計預定進度（橘）
+const KIND_ACTUAL_PROGRESS = "dash_actual_progress";    // 累計實際進度（綠，細線）
+const KIND_LABEL_ANCHOR = "dash_label_anchor";          // 看不見的定位點：只用來把「進度：…」那句擺在「工期：…」正下方
 const FULL_PROGRESS = 100;
-const LEGEND_CONTRACT = [
+const DURATION_PREFIX = "工期：";
+const PROGRESS_PREFIX = "進度：";
+const TIMELINE_LEGEND = [
     { kind: KIND_PLANNED, label: "契約工期" },
     { kind: KIND_EXTENSION, label: "展延" },
-    { kind: KIND_PROGRESS, label: "實際進度（細線：做到契約工期的幾成）", thin: true },
+    { kind: KIND_ELAPSED, label: "已過工期（開工到今天；完工的到完工日）" },
+    { kind: KIND_SCALE, label: "進度那一條整條＝100%" },
+    { kind: KIND_PLANNED_PROGRESS, label: "累計預定進度" },
+    { kind: KIND_ACTUAL_PROGRESS, label: "累計實際進度（細線）", thin: true },
 ];
-const LEGEND_ACTUAL = { kind: KIND_ACTUAL, label: "實際開工～完工（未完工畫到今天）" };
 const NO_SCHEDULE_TEXT = "未建進度表";
 const NO_CONTRACT_DATES_TEXT = "未設定契約工期";
 
@@ -68,9 +87,29 @@ function varianceText(variance) {
     return variance > 0 ? `超前 ${percent(variance)}` : "";
 }
 
-/** web_search_read 的一筆工程 → 時程元件的一列 */
+/**
+ * 工期那一條旁邊的一句話。讀不到、缺日曆、缺日期時與總覽頁同一句（workdayText）；
+ * 算得出來時多寫剩幾天：「第 120／300 工作天，剩 180 工作天」。已完工的寫完工日、不寫剩餘（後端對已完工的剩餘一律給 0）；
+ * 超過工期的也不寫剩餘（備註已經寫「超過 N 工作天」）。
+ */
+export function durationText(workday, finishedOn) {
+    if (!workday.ok || workday.bad) {
+        return workdayText(workday);
+    }
+    let tail = "";
+    if (finishedOn) {
+        tail = `，${formatDate(finishedOn)} 完工`;
+    } else if (workday.elapsed <= workday.total) {
+        tail = `，剩 ${workday.remaining} 工作天`;
+    }
+    return `第 ${workday.elapsed}／${workday.total} 工作天${tail}${workday.note ? `（${workday.note}）` : ""}`;
+}
+
+/** web_search_read 的一筆工程 → 時程元件的一列（上面工期、下面進度） */
 export function shapeTimelineRow(record, stateLabels, today) {
-    const progress = groupStatus(splitKeys(record.dash_denied_keys), splitKeys(record.dash_error_keys), "progress");
+    const denied = splitKeys(record.dash_denied_keys);
+    const failed = splitKeys(record.dash_error_keys);
+    const progress = groupStatus(denied, failed, "progress");
     const hasSchedule = Boolean(record.dash_has_schedule);
     const planned = Number(record.dash_progress_planned) || 0;
     const actual = Number(record.dash_progress_actual) || 0;
@@ -90,32 +129,65 @@ export function shapeTimelineRow(record, stateLabels, today) {
         ? [["進度", progressNote]]
         : [["累計預定進度", percent(planned)], ["累計實際進度", percent(actual)], ...(gap ? [["進度差", gap]] : [])];
 
+    // 工期的文字與數字：後端現成的工作天欄位（與總覽頁、單一工程頁同一份，這裡不另外算）
+    const workday = {
+        ...groupStatus(denied, failed, "workday"),
+        bad: WORKDAY_BAD_STATES.includes(record.dash_workday_state),
+        elapsed: record.dash_workday_elapsed || 0,
+        total: record.dash_workday_total || 0,
+        remaining: record.dash_workday_remaining || 0,
+        note: record.dash_workday_note || "",
+    };
+    // 起算日與算到哪一天，跟後端工作天同一套：開工日＝實際開工日，沒有就契約開工日；
+    // 算到今天，已有實際完工日就算到完工日（完工日填的是未來的日期時還是算到今天）
+    const actualStart = record.actual_start_date || false;
+    const actualEnd = record.actual_end_date || false;
+    const workStart = actualStart || start;
+    const finishedOn = actualEnd && dayOf(actualEnd) <= dayOf(today) ? actualEnd : false;
+    const elapsedTo = finishedOn || today;
+    const durationLabel = `${DURATION_PREFIX}${durationText(workday, finishedOn)}`;
+    const workdayLines = !workday.ok || workday.bad
+        ? [["工作天", workdayText(workday)]]
+        : [
+            ["已過工作天", `${workday.elapsed} 天`],
+            ["總工作天", `${workday.total} 天`],
+            ...(!finishedOn && workday.elapsed <= workday.total ? [["剩餘工作天", `${workday.remaining} 天`]] : []),
+            ...(workday.note ? [["備註", workday.note]] : []),
+        ];
+
+    // 工期那一條畫到最右邊的是哪一段：旁邊的文字接在它後面（已過工期超出契約完工日時，文字要接在綠色那段後面）
+    let durationLast = null;
+    const pushDuration = (bar) => {
+        bars.push(bar);
+        if (!durationLast || dayOf(bar.end) >= dayOf(durationLast.end)) {
+            durationLast = bar;
+        }
+    };
+
     if (start && end) {
         const extended = Boolean(original && dayOf(original) < dayOf(end) && dayOf(original) >= dayOf(start));
         const totalDays = daysBetween(start, end);
-        bars.push({
+        pushDuration({
             key: "contract",
             start,
             end: extended ? original : end,
             kind: KIND_PLANNED,
-            track: TRACK_CONTRACT,
-            label: extended ? "" : progressLabel,
+            track: TRACK_DURATION,
             tip: {
                 title: "契約工期",
-                lines: [["契約開工", formatDate(start)], ["契約完工", formatDate(end)], ["工期", `${totalDays} 天`], ...progressLines],
+                lines: [["契約開工", formatDate(start)], ["契約完工", formatDate(end)], ["工期", `${totalDays} 天`], ...workdayLines],
             },
         });
         sub.push(`契約 ${formatDate(start)}～${formatDate(end)}`);
         if (extended) {
             const extensionStart = isoOf(dayOf(original) + 1);
             const extensionDays = daysBetween(extensionStart, end);
-            bars.push({
+            pushDuration({
                 key: "extension",
                 start: extensionStart,
                 end,
                 kind: KIND_EXTENSION,
-                track: TRACK_CONTRACT,
-                label: progressLabel,
+                track: TRACK_DURATION,
                 tip: {
                     title: "展延",
                     lines: [["原契約完工", formatDate(original)], ["展延後完工", formatDate(end)], ["展延", `${extensionDays} 天`]],
@@ -123,17 +195,38 @@ export function shapeTimelineRow(record, stateLabels, today) {
             });
             sub.push(`展延 ${extensionDays} 天`);
         }
-        // 實際進度細線：從契約開工畫到「契約工期 × 累計實際進度」那一天（沒有進度、讀不到就不畫）
-        const doneDays = Math.round((totalDays * Math.min(Math.max(actual, 0), FULL_PROGRESS)) / FULL_PROGRESS);
-        if (!progressNote && doneDays > 0) {
+
+        // 進度那一條：淺灰整條＝契約工期全長（100%）；橘色、綠色細線各畫到「契約工期 × 累計預定／實際進度」那一天
+        const daysOf = (value) => Math.round((totalDays * Math.min(Math.max(value, 0), FULL_PROGRESS)) / FULL_PROGRESS);
+        bars.push({
+            key: "progress_scale",
+            start,
+            end,
+            kind: KIND_SCALE,
+            track: TRACK_PROGRESS,
+            tip: { title: "進度", lines: [...progressLines, ["整條", "契約工期全長＝100%"]] },
+        });
+        const plannedDays = daysOf(planned);
+        if (!progressNote && plannedDays > 0) {
             bars.push({
-                key: "progress",
+                key: "progress_planned",
                 start,
-                end: isoOf(dayOf(start) + doneDays - 1),
-                kind: KIND_PROGRESS,
-                track: TRACK_CONTRACT,
+                end: isoOf(dayOf(start) + plannedDays - 1),
+                kind: KIND_PLANNED_PROGRESS,
+                track: TRACK_PROGRESS,
+                tip: { title: "進度", lines: progressLines },
+            });
+        }
+        // 細線不接滑鼠（共用元件的規則），它的數字寫在底下橫條的提示框與旁邊的文字裡
+        const actualDays = daysOf(actual);
+        if (!progressNote && actualDays > 0) {
+            bars.push({
+                key: "progress_actual",
+                start,
+                end: isoOf(dayOf(start) + actualDays - 1),
+                kind: KIND_ACTUAL_PROGRESS,
+                track: TRACK_PROGRESS,
                 thin: true,
-                tip: { title: "實際進度", lines: progressLines },
             });
         }
     } else {
@@ -143,23 +236,45 @@ export function shapeTimelineRow(record, stateLabels, today) {
         }
     }
 
-    const actualStart = record.actual_start_date || false;
-    if (actualStart) {
-        const finished = Boolean(record.actual_end_date);
-        const running = !finished && !FINISHED_STATES.includes(record.state);
-        // 沒有實際完工日：還在施工的畫到今天；已經不在施工的只畫開工那一天（資料沒填，不替它猜）
-        const actualEnd = record.actual_end_date || (running && dayOf(today) >= dayOf(actualStart) ? today : actualStart);
-        const endText = finished ? formatDate(record.actual_end_date) : running ? "施工中（畫到今天）" : "未填";
-        bars.push({
-            key: "actual",
-            start: actualStart,
-            end: actualEnd,
-            kind: KIND_ACTUAL,
-            track: TRACK_ACTUAL,
-            label: `實際開工 ${formatDate(actualStart)}`,
-            tip: { title: "實際開工～完工", lines: [["實際開工", formatDate(actualStart)], ["實際完工", endText]] },
+    // 已過工期（綠）：從開工日填到今天或完工日。還沒到開工日就不畫
+    if (workStart && dayOf(elapsedTo) >= dayOf(workStart)) {
+        const startText = `${formatDate(workStart)}（${actualStart ? "實際開工" : "契約開工，未填實際開工日"}）`;
+        const toText = finishedOn ? `${formatDate(finishedOn)}（實際完工）` : `${formatDate(today)}（今天${actualEnd ? "" : "，未填實際完工日"}）`;
+        pushDuration({
+            key: "elapsed",
+            start: workStart,
+            end: elapsedTo,
+            kind: KIND_ELAPSED,
+            track: TRACK_DURATION,
+            tip: {
+                title: "已過工期",
+                lines: [
+                    ["開工日", startText],
+                    ["算到", toText],
+                    ...workdayLines,
+                    ...(start && end ? [["契約工期", `${formatDate(start)}～${formatDate(end)}`]] : []),
+                ],
+            },
         });
-        sub.push(`實際 ${formatDate(actualStart)}～${finished ? formatDate(record.actual_end_date) : ""}`);
+    }
+    if (durationLast) {
+        durationLast.label = durationLabel;
+        if (start && end) {
+            // 「進度：…」擺在「工期：…」正下方（同一個水平位置），兩句對齊著讀。
+            // 不接在進度那一條後面：契約早就到期的工程，那一條整個在畫面左邊外面，字會跟著被切掉（2026-12-21 實看）
+            bars.push({
+                key: "progress_label",
+                start: durationLast.end,
+                end: durationLast.end,
+                kind: KIND_LABEL_ANCHOR,
+                track: TRACK_PROGRESS,
+                thin: true,
+                label: `${PROGRESS_PREFIX}${progressLabel}`,
+            });
+        }
+    }
+    if (actualStart) {
+        sub.push(`實際 ${formatDate(actualStart)}～${actualEnd ? formatDate(actualEnd) : ""}`);
     }
 
     return {
@@ -168,7 +283,6 @@ export function shapeTimelineRow(record, stateLabels, today) {
         sublabel: sub.join("　"),
         badge: { text: stateLabels[record.state] || record.state || "", tone: STATE_TONE[record.state] || "neutral" },
         clickable: true,
-        hasActual: Boolean(actualStart),
         bars,
         markers: [],
     };
@@ -260,17 +374,13 @@ export class CompanyDashboardTimeline extends Component {
         }
     }
 
-    /** 這一頁有工程填了實際開工日，才留「實際開工～完工」那一條的位置與圖例 */
-    get hasActualTrack() {
-        return this.state.rows.some((row) => row.hasActual);
-    }
-
+    /** 每個工程固定上下兩條：工期、進度 */
     get tracks() {
-        return this.hasActualTrack ? 2 : 1;
+        return TRACK_COUNT;
     }
 
     get legend() {
-        return this.hasActualTrack ? [...LEGEND_CONTRACT, LEGEND_ACTUAL] : LEGEND_CONTRACT;
+        return TIMELINE_LEGEND;
     }
 
     // ── 篩選與分頁 ──────────────────────────────────────────────────────
