@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- 工程表單按鈕列多一顆「產出查核簡報」（第一版只有系統管理員／工程管理者看得到；伺服器端也擋） -->
+    <record id="view_supervision_project_form_briefing" model="ir.ui.view">
+        <field name="name">project.project.form.briefing</field>
+        <field name="model">project.project</field>
+        <field name="inherit_id" ref="construction_supervision_base.view_supervision_project_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='action_resequence_tasks']" position="after">
+                <button name="action_open_briefing_wizard"
+                        string="產出查核簡報"
+                        type="object"
+                        class="btn-secondary"
+                        icon="fa-file-powerpoint-o"
+                        groups="base.group_system"
+                        help="拿公司的簡報底版，把這個工程的資料填進去，下載成可以再編輯的 PowerPoint 簡報"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_briefing_template_list" model="ir.ui.view">
+        <field name="name">construction.briefing.template.list</field>
+        <field name="model">construction.briefing.template</field>
+        <field name="arch" type="xml">
+            <list string="查核簡報底版">
+                <field name="name"/>
+                <field name="company_id"/>
+                <field name="pptx_filename"/>
+                <field name="slide_count"/>
+                <field name="scan_problem" string="要處理的地方" decoration-danger="scan_problem"/>
+                <field name="write_date" string="最後更新"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_briefing_template_form" model="ir.ui.view">
+        <field name="name">construction.briefing.template.form</field>
+        <field name="model">construction.briefing.template</field>
+        <field name="arch" type="xml">
+            <form string="查核簡報底版">
+                <sheet>
+                    <widget name="web_ribbon" title="已封存" bg_color="text-bg-danger" invisible="active"/>
+                    <field name="active" invisible="1"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="例如：採購處查核簡報（施工廠商版）"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="company_id" options="{'no_create': True}"/>
+                            <field name="pptx_filename" invisible="1"/>
+                            <field name="pptx_file" filename="pptx_filename"/>
+                            <field name="slide_count"/>
+                        </group>
+                        <group>
+                            <field name="note" placeholder="這份底版是哪一種簡報、哪一年的版本…"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-danger" role="alert" invisible="not scan_problem">
+                        <strong>要處理的地方（不處理的話，產出時會報錯不出檔）：</strong>
+                        <field name="scan_problem" nolabel="1"/>
+                    </div>
+                    <group string="底版用到的東西" invisible="not scan_summary">
+                        <field name="scan_summary" nolabel="1" colspan="2"/>
+                    </group>
+                    <group string="底版怎麼準備：可以寫的代號">
+                        <field name="token_help" nolabel="1" colspan="2"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_briefing_template" model="ir.actions.act_window">
+        <field name="name">查核簡報底版</field>
+        <field name="res_model">construction.briefing.template</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">上傳公司的查核簡報當底版</p>
+            <p>把公司自己的簡報（pptx）整理一次：要換的文字寫 {{代號}}，表格命名成 table:名稱，圖表命名成 chart:名稱。
+               之後每個工程都能在工程表單按「產出查核簡報」把資料填進去。</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_briefing_template"
+              name="查核簡報底版"
+              parent="construction_supervision_base.menu_template_config"
+              action="action_briefing_template"
+              sequence="80"
+              groups="base.group_system"/>
+</odoo>

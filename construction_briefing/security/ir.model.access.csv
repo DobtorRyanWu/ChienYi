@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_briefing_template_system,construction.briefing.template system,model_construction_briefing_template,base.group_system,1,1,1,1
+access_briefing_export_wizard_system,construction.briefing.export.wizard system,model_construction_briefing_export_wizard,base.group_system,1,1,1,1

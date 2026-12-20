@@ -1,0 +1,34 @@
+# -*- coding: utf-8 -*-
+{
+    'name': '查核簡報產出',
+    # 0.1.0（2026-12-21，雛形）：1209 會議老闆交辦「我直接按一個輸出，他就會…簡報出來」「每個元件都是要可以被編輯的」。
+    #        拿公司自己的簡報（pptx）當底版：文字寫 {{代號}}、表格命名 table:名稱、圖表命名 chart:名稱，
+    #        工程表單按「產出查核簡報」→ 選底版與資料截止日 → 下載 pptx（文字、表格、圖表都是 PowerPoint 原生元件）。
+    #        這一版做通三種內容各一章：文字（工程基本資料、工期、進度）、表（材料設備送審管制表，放不下自動加頁）、
+    #        圖（缺失依類別：職安／環境／施工）。照片換圖、其餘章節還沒做。只給系統管理員（工程管理者）。
+    'version': '18.0.0.1.0',
+    'category': 'Construction',
+    'summary': '拿公司自己的簡報當底版，一鍵把工程資料填進去（產出後每個元件都還能在 PowerPoint 裡改）',
+    'author': 'Engineering Supervision System',
+    'license': 'LGPL-3',
+    # 資料一律用現成的：工期與進度（construction_company_dashboard 的 _dash_workday_values、_dash_progress_on）、
+    # 缺失統計的條件（同模組 dashboard_charts）、送審管制表（construction_template 的 mappings/review_control）
+    'depends': [
+        'construction_company_dashboard',
+        'construction_template',
+        'construction_review',
+    ],
+    # python-pptx 只宣告在這個模組：沒裝套件的站只是這個模組裝不起來，不會拖垮既有模組的升級
+    'external_dependencies': {
+        'python': ['python-pptx'],
+    },
+    'data': [
+        'security/ir.model.access.csv',
+        'security/briefing_security.xml',
+        'wizard/briefing_export_wizard_views.xml',
+        'views/briefing_template_views.xml',
+        'views/project_views.xml',
+    ],
+    'installable': True,
+    'application': False,
+}

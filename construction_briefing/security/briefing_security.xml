@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- 底版只看得到自己可以切換的公司的（全域規則，系統管理員也一樣受限於勾選的公司）。升級時要跟著程式走，不設 noupdate -->
+    <record id="rule_briefing_template_company" model="ir.rule">
+        <field name="name">查核簡報底版：只看得到自己公司的</field>
+        <field name="model_id" ref="model_construction_briefing_template"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>
