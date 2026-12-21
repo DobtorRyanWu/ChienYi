@@ -9,8 +9,10 @@ import base64
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
-from ..utils.pptx_fill import BriefingFillError, CHART_PREFIX, ROW_PREFIX, TABLE_PREFIX, scan_template
-from .project_briefing import BRIEFING_CHARTS, BRIEFING_TABLES, BRIEFING_TOKENS
+from ..utils.pptx_fill import (
+    BriefingFillError, CAPTION_PREFIX, CHART_PREFIX, PHOTO_PREFIX, PHOTO_TOKEN_PREFIX, ROW_PREFIX, TABLE_PREFIX, scan_template,
+)
+from .project_briefing import BRIEFING_CHARTS, BRIEFING_PHOTOS, BRIEFING_TABLES, BRIEFING_TOKENS
 
 PPTX_EXTENSION = '.pptx'
 
@@ -29,15 +31,16 @@ class ConstructionBriefingTemplate(models.Model):
     pptx_filename = fields.Char(string='檔名')
     note = fields.Text(string='備註')
     # 讀底版的結果只在換檔時算一次存起來（底版可能很大，不要每次開表單都重讀）：
-    # {'tokens': [...], 'tables': [...], 'charts': [...], 'slides': 張數}，讀不了時是 {'error': 訊息}
+    # {'tokens': [...], 'tables': [...], 'charts': [...], 'photos': [...], 'slides': 張數}，讀不了時是 {'error': 訊息}
+    # （0.3.0 以前存的沒有 photos：讀的地方一律用 .get）
     scan_data = fields.Json(string='底版讀取結果', compute='_compute_scan_data', store=True)
     slide_count = fields.Integer(string='張數', compute='_compute_scan')
     scan_summary = fields.Text(
         string='底版用到的東西', compute='_compute_scan',
-        help='讀底版得到的：用到哪些代號、哪些表格（table:名稱）、哪些圖表（chart:名稱）。')
+        help='讀底版得到的：用到哪些代號、哪些表格（table:名稱）、哪些圖表（chart:名稱）、哪些照片位置（photo:名稱）。')
     scan_problem = fields.Text(
         string='要處理的地方', compute='_compute_scan',
-        help='系統不認得的代號、表格或圖表。不處理的話，產出時會報錯不出檔。')
+        help='系統不認得的代號、表格、圖表或照片位置。不處理的話，產出時會報錯不出檔。')
     token_help = fields.Text(string='可以寫的代號', compute='_compute_token_help')
 
     @api.depends('pptx_file')
@@ -65,10 +68,14 @@ class ConstructionBriefingTemplate(models.Model):
         """底版裡系統不認得的東西（白話、一行一項）。"""
         known_tokens = {name for name, _label in BRIEFING_TOKENS}
         known_rows = {ROW_PREFIX + field for _title, fields_ in BRIEFING_TABLES.values() for field, _label in fields_}
+        known_rows |= {PHOTO_TOKEN_PREFIX + field for _title, fields_ in BRIEFING_PHOTOS.values() for field, _label in fields_}
         problems = []
         for token in scan['tokens']:
             if token not in known_tokens and token not in known_rows:
                 problems.append(_('代號 {{%s}}：系統不認得') % token)
+        for photo in scan.get('photos') or ():
+            if photo not in BRIEFING_PHOTOS:
+                problems.append(_('照片位置 %s%s：系統沒有這一組照片') % (PHOTO_PREFIX, photo))
         for table in scan['tables']:
             if table not in BRIEFING_TABLES:
                 problems.append(_('表格 %s%s：系統沒有這張表') % (TABLE_PREFIX, table))
@@ -90,6 +97,7 @@ class ConstructionBriefingTemplate(models.Model):
                 _('代號：%s') % ('、'.join('{{%s}}' % token for token in scan['tokens']) or _('（沒有）')),
                 _('表格：%s') % ('、'.join(TABLE_PREFIX + name for name in scan['tables']) or _('（沒有）')),
                 _('圖表：%s') % ('、'.join(CHART_PREFIX + name for name in scan['charts']) or _('（沒有）')),
+                _('照片：%s') % ('、'.join(PHOTO_PREFIX + name for name in scan.get('photos') or ()) or _('（沒有）')),
             ]
             template.slide_count = scan['slides']
             template.scan_summary = '\n'.join(lines)
@@ -106,6 +114,11 @@ class ConstructionBriefingTemplate(models.Model):
         lines.append('')
         lines.append(_('圖表：在選取窗格把圖表命名成'))
         lines += ['　%s%s　%s' % (CHART_PREFIX, key, label) for key, label in BRIEFING_CHARTS.items()]
+        for key, (title, fields_) in BRIEFING_PHOTOS.items():
+            lines.append('')
+            lines.append(_('照片「%(title)s」：要放照片的位置各畫一個方框、都命名成 %(photo)s；每張的圖說另外畫文字框、命名成 %(caption)s，裡面寫：') % {
+                'title': title, 'photo': PHOTO_PREFIX + key, 'caption': CAPTION_PREFIX + key})
+            lines += ['　{{%s%s}}　%s' % (PHOTO_TOKEN_PREFIX, field, label) for field, label in fields_]
         text = '\n'.join(lines)
         for template in self:
             template.token_help = text

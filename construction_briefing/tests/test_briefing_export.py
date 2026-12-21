@@ -12,6 +12,7 @@
 """
 import base64
 from datetime import date
+from unittest.mock import patch
 
 from freezegun import freeze_time
 
@@ -20,11 +21,13 @@ from odoo.tests import tagged
 
 from odoo.addons.construction_company_dashboard.tests.test_access_switch import SwitchTools
 from odoo.addons.construction_company_dashboard.tests.test_dashboard_indicators import (
-    FOUND_DATE, FROZEN_NOW, SUPERVISOR_ADMIN, TODAY, DashIndicatorCase,
+    FOUND_DATE, FROZEN_NOW, PA_ACTUAL_TODAY, SUPERVISOR_ADMIN, TODAY, DashIndicatorCase,
 )
 from odoo.addons.construction_supervision_base.models import access_features as af
 
-from .common import break_package, make_template, read_back
+from ..models.project_briefing import PHOTO_LIMIT
+from ..utils.pptx_fill import BriefingFillError
+from .common import break_package, make_second_template, make_template, read_back, read_slides
 
 OPERATOR_GROUP = 'construction_supervision_base.group_operator'
 MANAGER_GROUP = 'construction_supervision_base.group_engineering_manager'    # 工程管理者＝代操作員＋系統管理員
@@ -35,7 +38,10 @@ TEMPLATE = 'construction.briefing.template'
 WRITE_OPERATIONS = ('write', 'create', 'unlink')
 # 簡報要讀的功能（權限開關表的列）→ 關掉「查」以後錯誤訊息裡要出現的功能名稱
 SOURCE_FEATURES = (('b.progress', '進度與排程'), ('b.daily_log', '施工日誌'), ('b.review', '送審管制'),
-                   ('b.defect', '缺失改善'))
+                   ('b.defect', '缺失改善'),
+                   # 0.3.0 加的幾章讀的資料
+                   # （契約工項 b.task 的「查」在開關表上是鎖住的、關不掉，所以不在這裡）
+                   ('b.test', '檢試驗'), ('b.photo', '照片'), ('b.payment', '估驗計價'), ('b.inspection', '自主檢查'))
 ROWS_PER_SLIDE = 3
 PPTX_FILL_LOGGER = 'odoo.addons.construction_briefing.utils.pptx_fill'
 REVIEW_COUNT = 5
@@ -134,6 +140,24 @@ class TestBriefingExport(DashIndicatorCase, SwitchTools):
         self.assertEqual(later['values']['review.submitted'], '4', '截止日往後移，11-20 才送的那一筆就算已送')
         self.assertEqual(later['values']['defect.safety'], '3', '截止日往後移，11-20 才發現的職安缺失就算進來')
         self.assertEqual(data['values']['defect.safety'], '2')
+
+    @freeze_time(FROZEN_NOW)
+    def test_reviewed_without_submit_date_counts_as_submitted(self):
+        """審查合格但沒補填送審日期的申請也算已送（2026-12-21 改）：核定不可以比已送多。
+
+        修前（只認送審日期）：已送 3、核定 4——開發站工程 500 就是這樣算出「已送 93、核定 97」。"""
+        Application = self.env['supervision.review.application']
+        Application.create({'project_id': self.pa.id, 'name': 'BRIEF 沒填送審日期', 'expected_review_date': date(2026, 10, 20),
+                            'final_review_date': date(2026, 10, 25), 'final_review_result': 'pass'})
+        Application.create({'project_id': self.pa.id, 'name': 'BRIEF 只有審查結果', 'expected_review_date': date(2026, 10, 21),
+                            'final_review_result': 'fail'})
+        Application.create({'project_id': self.pa.id, 'name': 'BRIEF 截止日後才審', 'expected_review_date': date(2026, 10, 22),
+                            'final_review_date': AFTER_CUTOFF, 'final_review_result': 'pass'})
+        values = self._as(self.manager, self.pa)._briefing_data(TODAY)['values']
+        self.assertEqual((values['review.total'], values['review.submitted'], values['review.approved']), ('8', '5', '4'))
+        self.assertLessEqual(int(values['review.approved']), int(values['review.submitted']))
+        later = self._as(self.manager, self.pa)._briefing_data(AFTER_CUTOFF)['values']
+        self.assertEqual((later['review.submitted'], later['review.approved']), ('7', '5'))
 
     @freeze_time(FROZEN_NOW)
     def test_output_belongs_to_the_one_who_exported(self):
@@ -272,3 +296,214 @@ class TestBriefingExport(DashIndicatorCase, SwitchTools):
         """夾具前提：PA 原本 6 筆缺失的發現日在截止日以前（不然上面的件數對不上不是程式的問題）。"""
         self.assertLess(FOUND_DATE, TODAY)
         self.assertTrue(self.env.ref(SUPERVISOR_ADMIN))
+
+
+SECOND_CONTRACT_AMOUNT = 4000.0
+RAIN_DAY = date(2026, 11, 3)
+PHOTO_BEFORE = ('2026-10-01 02:00:00', '2026-10-10 02:00:00', '2026-10-20 02:00:00')
+PHOTO_AFTER = '2026-11-20 02:00:00'
+
+
+@tagged('post_install', '-at_install', 'construction_briefing')
+class TestBriefingSecondEdition(DashIndicatorCase):
+    """第二版各章（0.3.0）：每一章的數字對得上系統裡的資料。夾具沿用儀表板的 PA（估驗三期、檢試驗三筆、日誌、照片）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.manager = cls._user('brief2_manager', [MANAGER_GROUP], cls.co_s)
+        cls.template = cls.env['construction.briefing.template'].create({
+            'name': 'BRIEF 第二版', 'company_id': cls.co_s.id, 'pptx_filename': 'brief2.pptx',
+            'pptx_file': base64.b64encode(make_second_template())})
+        cls.pa.write({'contract_amount': SECOND_CONTRACT_AMOUNT})
+        # 契約工項第一層：夾具原有「1」（10 × 100＝1,000），再加「2」（3,000）與一筆第二層的（不列）
+        Task = cls.env['project.task']
+        Task.create({'name': 'BRIEF 第二項', 'project_id': cls.pa.id, 'item_no': '2', 'unit': '式', 'planned_qty': 30.0, 'unit_price': 100.0})
+        Task.create({'name': 'BRIEF 孤兒細項', 'project_id': cls.pa.id, 'item_no': '1.3.19', 'unit': '式', 'planned_qty': 1.0, 'unit_price': 50.0})
+        # 計畫書：一筆機關核定、一筆只送審、一筆還沒送、一筆截止日後才送；另一類（施工圖）不列
+        Plan = cls.env['supervision.plan.control']
+        for number, vals in enumerate((
+            {'first_submit_date': date(2026, 10, 1), 'authority_approve_date': date(2026, 10, 9)},
+            {'first_submit_date': date(2026, 10, 2)}, {}, {'first_submit_date': AFTER_CUTOFF},
+        ), 1):
+            Plan.create(dict(vals, project_id=cls.pa.id, name='BRIEF 計畫書 %d' % number, item_no=str(number), control_type='plan'))
+        Plan.create({'project_id': cls.pa.id, 'name': 'BRIEF 施工圖', 'item_no': '9', 'control_type': 'drawing',
+                     'first_submit_date': date(2026, 10, 3)})
+        for shot_at in PHOTO_BEFORE + (PHOTO_AFTER,):
+            cls._photo(cls.pa, shot_at)
+
+    def _data(self, cutoff=TODAY, wanted=None):
+        self.env.invalidate_all()
+        return self._as(self.manager, self.pa)._briefing_data(cutoff, wanted=wanted)
+
+    @freeze_time(FROZEN_NOW)
+    def test_estimate_is_dashboard_cumulative_over_contract_amount(self):
+        cumulative = self.est['oct'].subtotal + self.est['nov3'].subtotal
+        self.assertGreater(self.est['nov4'].subtotal, 0, '前提：草稿那期有金額，算進去會不一樣')
+        values = self._data()['values']
+        self.assertEqual(values['estimate.cumAmount'], '{:,.0f}'.format(cumulative))
+        self.assertEqual(values['estimate.count'], '2')
+        self.assertEqual(values['estimate.percent'], '%.1f' % (cumulative / SECOND_CONTRACT_AMOUNT * 100))
+        self.assertEqual(values['estimate.text'], '累計估驗 %s 元，占契約金額 %s%%（共 2 期）' % (
+            values['estimate.cumAmount'], values['estimate.percent']))
+        self.assertAlmostEqual(self._as(self.manager, self.pa).dash_estimate_cum_percent, cumulative / SECOND_CONTRACT_AMOUNT * 100,
+                               places=2, msg='與工程時程頁「已估驗」同一個數字')
+        early = self._data(cutoff=date(2026, 10, 31))['values']
+        self.assertEqual(early['estimate.count'], '1', '截止日在 11/03 那期以前：只算 10/15 那期')
+        # 契約金額沒填：不寫占比，寫「未填契約金額」
+        with patch.object(type(self.env['project.project']), '_dash_amount_percent', return_value=0.0):
+            self.pa.sudo().write({'contract_amount_manual': True, 'contract_amount': 0})
+        self.env.invalidate_all()
+        self.assertFalse(self.pa.contract_amount, '前提：手動輸入 0 寫得進去')
+        blank = self._data()['values']
+        self.assertEqual(blank['estimate.percent'], '')
+        self.assertIn('未填契約金額', blank['estimate.text'])
+
+    @freeze_time(FROZEN_NOW)
+    def test_works_table_lists_first_level_items_and_total(self):
+        data = self._data()
+        rows = data['tables']['works']
+        self.assertEqual([(row['no'], row['name'], row['amount'], row['weight']) for row in rows], [
+            ('1', 'DASHB 工項', '1,000', '25.0'), ('2', 'BRIEF 第二項', '3,000', '75.0'), ('', '合計', '4,000', '100.0')],
+            '只列第一層（項次 1.3.19 那筆不列），最後一列合計')
+        self.assertEqual(data['values']['works.total'], '4,000')
+        self.env['project.task'].search([('project_id', '=', self.pa.id), ('item_no', '=', '2')]).write({'active': False})
+        self.assertEqual([row['name'] for row in self._data()['tables']['works']], ['DASHB 工項', '合計'], '封存的工項不列')
+
+    @freeze_time(FROZEN_NOW)
+    def test_plan_table_and_counts(self):
+        data = self._data()
+        self.assertEqual([row['name'] for row in data['tables']['plan']], ['BRIEF 計畫書 %d' % n for n in (1, 2, 3, 4)],
+                         '只列計畫書這一類、照項次排')
+        self.assertEqual((data['values']['plan.total'], data['values']['plan.submitted'], data['values']['plan.approved']),
+                         ('4', '2', '1'))
+        self.assertEqual(self._data(cutoff=AFTER_CUTOFF)['values']['plan.submitted'], '3')
+
+    @freeze_time(FROZEN_NOW)
+    def test_test_table_groups_by_standard(self):
+        standard = self.test_done.standard_id
+        data = self._data()
+        self.assertEqual([(row['name'], row['items'], row['count'], row['pass'], row['fail'], row['pending']) for row in data['tables']['test']],
+                         [(standard.material, '1', '3', '1', '0', '2')])
+        self.assertEqual((data['values']['test.total'], data['values']['test.items'], data['values']['test.pass'],
+                          data['values']['test.pending']), ('3', '1', '1', '2'))
+        # 同一個試驗工項（material）底下再多一個試驗項目：還是一列，試驗項目數變 2。
+        # 修前（一個試驗項目一列、名稱用 display_name）：會多出一列名稱一模一樣的（開發站工程 500 的 HDPE 連三列）
+        second = standard.copy({'name': 'BRIEF 另一個試驗項目', 'material': standard.material})
+        self.test_done.copy({'standard_id': second.id, 'result': 'fail'})
+        data = self._data()
+        self.assertEqual([(row['name'], row['items'], row['count'], row['pass'], row['fail'], row['pending']) for row in data['tables']['test']],
+                         [(standard.material, '2', '4', '1', '1', '2')])
+        self.assertEqual((data['values']['test.items'], data['values']['test.standards'], data['values']['test.total']), ('1', '2', '4'))
+
+    @freeze_time(FROZEN_NOW)
+    def test_rain_days_come_from_daily_logs(self):
+        sheets = self.env['daily.log.sheet'].search([('project_id', '=', self.pa.id), ('log_date', '<=', TODAY)])
+        self.assertTrue(sheets, '前提：PA 有施工日誌')
+        before = self._data()['values']
+        self.assertEqual(before['rain.logDays'], str(len(set(sheets.mapped('log_date')))))
+        sheets[0].sudo().write({'weather_am': 'sunny', 'weather_pm': 'heavy_rain'})
+        after = self._data()
+        self.assertEqual(int(after['values']['rain.total']), int(before['rain.total']) + 1, '下午豪雨：多一個降雨天')
+        month = '%d年%d月' % (sheets[0].log_date.year - 1911, sheets[0].log_date.month)
+        self.assertIn(month, [row['month'] for row in after['tables']['rain']])
+        self.assertEqual(sum(int(row['rainDays']) for row in after['tables']['rain']), int(after['values']['rain.total']))
+        self.assertEqual(sum(int(row['logDays']) for row in after['tables']['rain']), int(after['values']['rain.logDays']))
+
+    @freeze_time(FROZEN_NOW)
+    def test_inspection_table_is_the_dashboard_statistics(self):
+        data = self._data()
+        stats = self._as(self.manager, self.env['project.project'])._dash_inspection_stats_rows(self.pa, True, None, TODAY)
+        self.assertEqual([(row['type'], row['count']) for row in data['tables']['inspection']],
+                         [(row['type_name'], str(row['count'])) for row in stats])
+        total = sum(row['count'] for row in stats)
+        self.assertEqual(data['values']['inspection.total'], str(total))
+        if total:
+            self.assertIn('施工自主檢查共%d次' % total, data['values']['inspection.text'])
+        # 一筆都沒有：寫一句通順的話，不是「合格率%」
+        with patch.object(type(self.env['project.project']), '_dash_inspection_stats_rows', return_value=[]):
+            empty = self._data()
+        self.assertEqual(empty['tables']['inspection'], [])
+        self.assertEqual(empty['values']['inspection.text'], '尚無施工自主檢查紀錄（草稿不計）')
+        self.assertEqual(empty['values']['inspection.passRate'], '')
+
+    @freeze_time(FROZEN_NOW)
+    def test_progress_curve_is_month_end_points_and_stops_at_cutoff(self):
+        curve = self._data()['charts']['progress_curve']
+        chart = self._as(self.manager, self.pa).get_progress_chart_data()
+        self.assertEqual(curve['categories'], ['115/11'], 'PA 的進度表只有 11 月')
+        (planned_name, planned), (actual_name, actual) = curve['series']
+        self.assertEqual((planned_name, actual_name), ('預定進度(%)', '實際進度(%)'))
+        self.assertEqual(planned, [chart['planned'][-1]], '月底那一點的累計預定')
+        self.assertEqual(actual, [PA_ACTUAL_TODAY], '截止日那個月：實際進度是截止日當天的累計（與 {{progress.actual}} 同一個數字）')
+        early = self._data(cutoff=date(2026, 10, 31))['charts']['progress_curve']
+        self.assertEqual(early['series'][1][1], [None], '截止日在進度表開始以前：實際是空的')
+
+    @freeze_time(FROZEN_NOW)
+    def test_photos_until_cutoff_are_picked_and_shrunk(self):
+        Photo = self.env['supervision.photo']
+        expected = Photo.search_count([('project_id', '=', self.pa.id), ('shot_date', '<=', TODAY)])
+        self.assertGreaterEqual(expected, len(PHOTO_BEFORE))
+        self.assertGreater(Photo.search_count([('project_id', '=', self.pa.id)]), expected, '前提：有截止日之後才拍的')
+        archived = Photo.with_context(active_test=False).search_count(
+            [('project_id', '=', self.pa.id), ('shot_date', '<=', TODAY), ('active', '=', False)])
+        self.assertGreater(archived, 0, '前提：夾具有一張封存的照片')
+        data = self._data()
+        photos = data['photos']['construction']
+        # 修前：呼叫端的 context 帶 active_test=False（_as 就是）時，封存的那一張也被算進去（13 ≠ 12）
+        self.assertEqual(data['values']['photo.total'], str(expected), '封存的照片不算')
+        self.assertEqual(len(photos), min(expected, PHOTO_LIMIT))
+        self.assertTrue(all(photo['image'].startswith(b'\xff\xd8') for photo in photos), '都縮成 JPEG')
+        self.assertEqual([photo['date'] for photo in photos], sorted(photo['date'] for photo in photos), '照拍攝日期由舊到新')
+        self.assertEqual(photos[0]['caption'], '', '名稱是檔名（dashb.png）的不當圖說印出來')
+        # 打不開的那一張跳過，不擋整份
+        with patch('odoo.addons.construction_briefing.models.project_briefing.prepare_image',
+                   side_effect=[BriefingFillError('壞圖')] + [(b'\xff\xd8x', 4, 3)] * len(photos)), \
+                self.assertLogs('odoo.addons.construction_briefing.models.project_briefing', level='WARNING'):
+            partial = self._data()['photos']['construction']
+        self.assertEqual(len(partial), len(photos) - 1)
+        self.assertEqual([photo['no'] for photo in partial], [str(n) for n in range(1, len(photos))], '編號照實際放進去的順序')
+
+    @freeze_time(FROZEN_NOW)
+    def test_company_staff_gets_the_same_photos_as_the_manager(self):
+        """公司員工挑得到的照片跟系統管理員一樣多：夾具的照片附件沒有歸屬到哪一筆（res_id 空白），跟舊系統匯入的照片一樣。
+
+        修前：搜尋條件帶 attachment_id.mimetype，非系統管理員搜不到這種附件 → 公司員工的簡報一張照片都沒有（0 ≠ 12）。"""
+        staff = self._user('brief2_staff', [STAFF_GROUP], self.co_s)
+        attachments = self.env['supervision.photo'].search([('project_id', '=', self.pa.id)]).attachment_id
+        self.assertFalse(any(attachments.mapped('res_id')), '前提：照片附件沒有歸屬（res_id 空白）')
+        self.assertFalse(self.env['ir.attachment'].with_user(staff).search([('id', 'in', attachments.ids)]),
+                         '前提：公司員工直接搜附件搜不到這幾個')
+        manager_data = self._data()
+        self.env.invalidate_all()
+        staff_data = self._as(staff, self.pa)._briefing_data(TODAY)
+        self.assertGreater(int(manager_data['values']['photo.total']), 0)
+        self.assertEqual(staff_data['values']['photo.total'], manager_data['values']['photo.total'])
+        self.assertEqual(len(staff_data['photos']['construction']), len(manager_data['photos']['construction']))
+
+    @freeze_time(FROZEN_NOW)
+    def test_only_what_the_template_uses_is_built(self):
+        data = self._data(wanted={'charts': ['defect_category'], 'photos': []})
+        self.assertNotIn('progress_curve', data['charts'])
+        self.assertEqual(data['photos'], {})
+        self.assertIn('photo.total', data['values'], '張數是文字代號，照樣給')
+
+    @freeze_time(FROZEN_NOW)
+    def test_export_second_template_end_to_end(self):
+        """按「產出並下載」：第二版底版每一章都填得進去，表格列數、照片張數與資料相同。"""
+        self.env.invalidate_all()
+        wizard = self.env['construction.briefing.export.wizard'].with_user(self.manager).create({
+            'project_id': self.pa.id, 'template_id': self.template.id, 'date_to': TODAY})
+        self.assertFalse(wizard.template_problem, '底版沒有系統不認得的東西')
+        wizard.action_export()
+        slides = read_slides(base64.b64decode(wizard.with_context(bin_size=False).output_file))
+        data = self._data()
+        tables = {name: rows for slide in slides for name, rows in slide['tables'].items()}
+        for key in ('works', 'plan', 'test', 'rain'):
+            self.assertEqual(len(tables['table:' + key]) - 1, len(data['tables'][key]), key)
+        self.assertEqual(sum(len(slide['pictures']) for slide in slides), len(data['photos']['construction']))
+        self.assertGreater(len(data['photos']['construction']), 0)
+        text = slides[0]['texts'][0]
+        self.assertIn('估驗 %s' % data['values']['estimate.text'], text)
+        self.assertIn('計畫書 4／2／1', text)
+        self.assertNotIn('{{', ''.join(t for slide in slides for t in slide['texts']))

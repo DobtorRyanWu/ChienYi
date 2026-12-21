@@ -13,6 +13,10 @@
   資料比一張放得下的多，那一張投影片會自動複製成第二張、第三張……同一張上可以寫
   ``{{page.no}}``、``{{page.total}}``（第幾張／共幾張）。
 * 圖表：在「選取窗格」把圖表命名成 ``chart:名稱``。只換類別與數值，樣式、顏色、標籤設定都留著。
+* 照片：要放照片的位置各畫一個方框，全部命名成 ``photo:名稱``（一張投影片畫幾個，就放幾張）；
+  每個方框的圖說另外畫一個文字框、命名成 ``caption:名稱``，裡面寫 ``{{photo.欄位}}``（例如 ``{{photo.date}} {{photo.caption}}``）。
+  方框與圖說都照「由上到下、由左到右」的順序一一對應。照片照比例縮進方框裡、置中，不裁切；產出後是 PowerPoint 的圖片，可以換、可以裁。
+  照片比一張放得下的多，那一張會自動加頁（跟表格一樣）；最後一張用不到的方框與圖說會拿掉。
 
 產出前檢查：還有沒換掉的 ``{{…}}``、底版要的表格或圖表沒有資料，都報錯不出檔
 （寧可不出，也不要把代號印在簡報上交出去）。
@@ -22,9 +26,11 @@ import functools
 import io
 import logging
 import re
+import warnings
 import zipfile
 
 from lxml import etree
+from PIL import Image, ImageOps
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
@@ -35,10 +41,20 @@ from pptx.shapes.group import GroupShape
 TOKEN_RE = re.compile(r'\{\{\s*([A-Za-z0-9_.]+)\s*\}\}')
 TABLE_PREFIX = 'table:'
 CHART_PREFIX = 'chart:'
+PHOTO_PREFIX = 'photo:'
+CAPTION_PREFIX = 'caption:'
 ROW_PREFIX = 'row.'
+PHOTO_TOKEN_PREFIX = 'photo.'
 PAGE_NO = 'page.no'
 PAGE_TOTAL = 'page.total'
 NO_DATA_TEXT = '（無資料）'
+NO_PHOTO_TEXT = '（無照片）'
+# 照片放進簡報以前先縮小：手機原圖一張 3～8 MB，十幾張就讓簡報檔大到寄不出去。長邊縮到這麼多像素（投影片上一格約 9 公分寬，
+# 1600 像素印出來也夠清楚），一律存成 JPEG。
+PHOTO_MAX_EDGE = 1600
+PHOTO_JPEG_QUALITY = 85
+PHOTO_BACKGROUND = (255, 255, 255)      # 透明底的圖（PNG）轉 JPEG 時墊白底
+PHOTO_PICTURE_NAME = '照片 %d'
 BYTES_PER_MB = 1024 * 1024
 # 底版解開後的總量上限。pptx 是壓縮檔，幾百 KB 的檔解開可以有幾百 MB，python-pptx 又是整包讀進記憶體。
 # 這裡看的是壓縮檔自己宣告的大小：擋得住誤傳的大檔，擋不住故意把大小寫假的檔——現在只有系統管理員能上傳；
@@ -251,6 +267,96 @@ def clone_slide(presentation, source, position):
     return new
 
 
+# ── 照片 ────────────────────────────────────────────────────────────────
+def prepare_image(content):
+    """照片位元組 → (縮好的 JPEG 位元組, 寬, 高)。打不開、不是圖片、大得不合理都丟 BriefingFillError。
+
+    照手機記的方向轉正（不然直拍的照片會躺著）；長邊超過 PHOTO_MAX_EDGE 就等比例縮小。
+    """
+    try:
+        with warnings.catch_warnings():
+            # 像素多到 Pillow 提出警告的圖（解開要吃幾百 MB 記憶體）當成打不開
+            warnings.simplefilter('error', Image.DecompressionBombWarning)
+            image = Image.open(io.BytesIO(content))
+            image = ImageOps.exif_transpose(image)
+            if image.mode in ('RGBA', 'LA', 'P'):
+                image = image.convert('RGBA')
+                flat = Image.new('RGB', image.size, PHOTO_BACKGROUND)
+                flat.paste(image, mask=image.split()[-1])
+                image = flat
+            elif image.mode != 'RGB':
+                image = image.convert('RGB')
+            image.thumbnail((PHOTO_MAX_EDGE, PHOTO_MAX_EDGE), Image.LANCZOS)
+            output = io.BytesIO()
+            image.save(output, 'JPEG', quality=PHOTO_JPEG_QUALITY)
+            return output.getvalue(), image.width, image.height
+    except Exception as error:
+        raise BriefingFillError('照片打不開（%s）' % error)
+
+
+def _reading_order(shapes):
+    """由上到下、由左到右。同一排的方框上緣會差一點點，所以先照上緣分排（差不到半個方框高算同一排）。"""
+    shapes = sorted(shapes, key=lambda shape: (shape.top or 0, shape.left or 0))
+    rows = []
+    for shape in shapes:
+        if rows and (shape.top or 0) - (rows[-1][0].top or 0) < (rows[-1][0].height or 0) / 2:
+            rows[-1].append(shape)
+        else:
+            rows.append([shape])
+    return [shape for row in rows for shape in sorted(row, key=lambda item: item.left or 0)]
+
+
+def _grouped(slide, prefix):
+    """這一張上同一個名字的圖形收在一起：{名稱: [圖形…（閱讀順序）]}"""
+    groups = {}
+    for key, shape in _named(slide, prefix):
+        groups.setdefault(key, []).append(shape)
+    return {key: _reading_order(shapes) for key, shapes in groups.items()}
+
+
+def _remove_shape(shape):
+    shape._element.getparent().remove(shape._element)
+
+
+def _fill_photos(slide, key, slots, captions, page_photos, lookup, number_from):
+    """把這一張的照片方框換成照片（page_photos：[{'image': JPEG 位元組, 'width', 'height', 其餘欄位給圖說用}]）。
+
+    回 (寫了幾張, 換掉的代號, 不認得的代號)。用不到的方框與圖說拿掉；一張都沒有時第一個方框留著寫「（無照片）」。
+    """
+    used, unknown = [], []
+    for index, slot in enumerate(slots):
+        caption = captions[index] if index < len(captions) else None
+        photo = page_photos[index] if index < len(page_photos) else None
+        if photo is None:
+            if index == 0 and not page_photos and getattr(slot, 'has_text_frame', False) and slot.has_text_frame:
+                slot.text_frame.paragraphs[0].text = NO_PHOTO_TEXT
+            else:
+                _remove_shape(slot)
+            if caption is not None:
+                _remove_shape(caption)
+            continue
+        # 照比例縮進方框、置中
+        scale = min(slot.width / photo['width'], slot.height / photo['height'])
+        width, height = int(photo['width'] * scale), int(photo['height'] * scale)
+        picture = slide.shapes.add_picture(
+            io.BytesIO(photo['image']), slot.left + (slot.width - width) // 2, slot.top + (slot.height - height) // 2, width, height)
+        picture.name = PHOTO_PICTURE_NAME % (number_from + index)
+        slot._element.addprevious(picture._element)     # 放在方框原本的層次（不蓋住上面的字）
+        _remove_shape(slot)
+        if caption is not None:
+            def photo_lookup(name, photo=photo):
+                if name.startswith(PHOTO_TOKEN_PREFIX):
+                    field = name[len(PHOTO_TOKEN_PREFIX):]
+                    return photo[field] if field in photo and field not in ('image', 'width', 'height') else None
+                return lookup(name)
+            done, missing = _substitute_shape(caption, photo_lookup)
+            used.extend(done)
+            unknown.extend(missing)
+    for caption in captions[len(slots):]:               # 圖說比方框多：多的拿掉
+        _remove_shape(caption)
+    return min(len(page_photos), len(slots)), used, unknown
+
+
 # ── 圖表 ────────────────────────────────────────────────────────────────
 def _fill_chart(key, shape, data):
     if not getattr(shape, 'has_chart', False) or not shape.has_chart:
@@ -316,15 +422,17 @@ def _plain_errors(function):
 def scan_template(content):
     """讀底版，回它用到的東西：{'tokens': [...], 'tables': [...], 'charts': [...], 'slides': 張數}。讀不了就報錯。"""
     presentation = _open(content)
-    tokens, tables, charts = [], [], []
+    tokens, tables, charts, photos = [], [], [], []
     for slide in presentation.slides:
         for shape in iter_shapes(slide.shapes):
             for paragraph in _paragraphs(shape):
                 tokens.extend(TOKEN_RE.findall(''.join(run.text for run in paragraph.runs)))
         tables.extend(key for key, _shape in _named(slide, TABLE_PREFIX))
         charts.extend(key for key, _shape in _named(slide, CHART_PREFIX))
+        photos.extend(key for key, _shape in _named(slide, PHOTO_PREFIX))
     unique = lambda items: sorted(set(items))     # noqa: E731
-    return {'tokens': unique(tokens), 'tables': unique(tables), 'charts': unique(charts), 'slides': len(presentation.slides)}
+    return {'tokens': unique(tokens), 'tables': unique(tables), 'charts': unique(charts), 'photos': unique(photos),
+            'slides': len(presentation.slides)}
 
 
 def _check_unpacked_size(content):
@@ -351,18 +459,20 @@ def _open(content):
 
 
 @_plain_errors
-def fill_presentation(content, values, tables=None, charts=None):
+def fill_presentation(content, values, tables=None, charts=None, photos=None):
     """把資料填進底版。
 
     content：底版 pptx 的位元組。values：{代號: 字}。tables：{名稱: [每筆一個 {欄位: 字}]}。
-    charts：{名稱: {'categories': [...], 'series': [(數列名稱, [數值…]), …]}}。
+    charts：{名稱: {'categories': [...], 'series': [(數列名稱, [數值…]), …]}}（數值可以是 None＝那一點不畫）。
+    photos：{名稱: [{'image': prepare_image 縮好的 JPEG, 'width', 'height', 其餘欄位給圖說的 {{photo.欄位}}}]}。
     回 (產出的 pptx 位元組, 報告)；報告＝{'slides': 張數, 'tables': {名稱: 寫了幾筆}, 'charts': {名稱: 幾個類別},
-    'tokens': [換掉的代號…]}。呼叫的人用報告核對「上游有幾筆、這裡就寫幾筆」。
+    'photos': {名稱: 放了幾張}, 'tokens': [換掉的代號…]}。呼叫的人用報告核對「上游有幾筆、這裡就寫幾筆」。
     """
     tables = tables or {}
     charts = charts or {}
+    photos = photos or {}
     presentation = _open(content)
-    report = {'tables': {}, 'charts': {}, 'tokens': []}
+    report = {'tables': {}, 'charts': {}, 'photos': {}, 'tokens': []}
     unknown = []                    # [(投影片 id, 代號)]：底版寫了、但系統不認得的
 
     def value_lookup(name):
@@ -379,14 +489,23 @@ def fill_presentation(content, values, tables=None, charts=None):
         for key, _shape in named_charts:
             if key not in charts:
                 raise BriefingFillError('底版有圖表「%s%s」，但這次沒有這張圖的資料。' % (CHART_PREFIX, key))
+        photo_slots = _grouped(slide, PHOTO_PREFIX)
+        for key in photo_slots:
+            if key not in photos:
+                raise BriefingFillError('底版有照片位置「%s%s」，但這次沒有這一組照片的資料。' % (PHOTO_PREFIX, key))
+        for key in _grouped(slide, CAPTION_PREFIX):
+            if key not in photo_slots:
+                raise BriefingFillError('底版有圖說「%s%s」，但同一張上沒有「%s%s」的照片位置。' % (CAPTION_PREFIX, key, PHOTO_PREFIX, key))
         patterns = {key: _table_pattern(key, shape) for key, shape in named_tables}
-        # 每張表要幾張投影片才放得完；同一張投影片上最多只能有一張表要加頁
+        # 每張表、每組照片要幾張投影片才放得完；同一張投影片上最多只能有一樣東西要加頁
         pages_of = {key: max(1, -(-len(tables[key]) // patterns[key][1])) for key, _shape in named_tables}
-        overflow = [key for key, pages in pages_of.items() if pages > 1]
+        photo_pages_of = {key: max(1, -(-len(photos[key]) // len(slots))) for key, slots in photo_slots.items()}
+        overflow = ([TABLE_PREFIX + key for key, pages in pages_of.items() if pages > 1]
+                    + [PHOTO_PREFIX + key for key, pages in photo_pages_of.items() if pages > 1])
         if len(overflow) > 1:
             raise BriefingFillError(
-                '底版同一張投影片上有兩張表都放不下（%s），請把它們分到不同張。' % '、'.join(sorted(overflow)))
-        total = max(pages_of.values(), default=1)
+                '底版同一張投影片上有兩樣東西都放不下（%s），請把它們分到不同張。' % '、'.join(sorted(overflow)))
+        total = max(list(pages_of.values()) + list(photo_pages_of.values()), default=1)
         pages = [slide]
         for extra in range(1, total):
             pages.append(clone_slide(presentation, slide, position + extra))
@@ -407,6 +526,21 @@ def fill_presentation(content, values, tables=None, charts=None):
                 if page_index == 0 or pages_of[key] > 1:
                     report['tables'][key] = report['tables'].get(key, 0) + len(chunk)
             table_ids = {id(shape._element) for shape in page_tables.values()}
+            # 照片：先換（圖說裡的 {{photo.欄位}} 在這裡換掉），換好的圖說不再當一般文字看（照片說明剛好長得像代號時不會被誤判）
+            page_slots = _grouped(page, PHOTO_PREFIX)
+            page_captions = _grouped(page, CAPTION_PREFIX)
+            for key in photo_slots:
+                slots, captions = page_slots[key], page_captions.get(key, [])
+                per_page = len(slots)
+                rows = photos[key]
+                first = page_index * per_page if photo_pages_of[key] > 1 else 0
+                chunk = rows[first:first + per_page]
+                table_ids.update(id(shape._element) for shape in captions)
+                written, done, missing = _fill_photos(page, key, slots, captions, chunk, lookup, first + 1)
+                report['tokens'].extend(done)
+                unknown.extend((page.slide_id, name) for name in missing)
+                if page_index == 0 or photo_pages_of[key] > 1:
+                    report['photos'][key] = report['photos'].get(key, 0) + written
             for shape in iter_shapes(page.shapes):
                 if id(shape._element) not in table_ids:
                     done, missing = _substitute_shape(shape, lookup)

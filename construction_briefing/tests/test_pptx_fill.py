@@ -11,8 +11,13 @@ from unittest.mock import patch
 from odoo.tests import BaseCase, tagged
 
 from ..utils import pptx_fill
-from ..utils.pptx_fill import BriefingFillError, NO_DATA_TEXT, fill_presentation, scan_template
-from .common import break_package, make_template, read_back
+from ..utils.pptx_fill import (
+    BriefingFillError, NO_DATA_TEXT, NO_PHOTO_TEXT, PHOTO_MAX_EDGE, fill_presentation, prepare_image, scan_template,
+)
+from .common import (
+    PHOTO_SLOT_SIZE, PHOTO_SLOT_TOP, break_package, make_image, make_photo_template, make_second_template, make_template,
+    read_back, read_slides,
+)
 
 VALUES = {
     'project.name': '測試工程', 'briefing.date': '115年12月21日', 'review.total': '7',
@@ -157,3 +162,106 @@ class TestPptxFill(BaseCase):
         self.assertEqual((scan['tables'], scan['charts'], scan['slides']), (['review'], ['defect_category'], TEMPLATE_SLIDES))
         for token in ('project.name', 'briefing.date', 'no.such', 'row.no', 'page.total'):
             self.assertIn(token, scan['tokens'])
+
+
+PHOTO_VALUES = {'photo.total': '5'}
+LANDSCAPE, PORTRAIT = (400, 200), (200, 400)       # 寬、高
+
+
+def _photo(number, size=LANDSCAPE, caption=None):
+    image, width, height = prepare_image(make_image(*size))
+    return {'image': image, 'width': width, 'height': height, 'no': str(number), 'date': '115.01.%02d' % number,
+            'caption': '說明 %d' % number if caption is None else caption}
+
+
+@tagged('post_install', '-at_install', 'construction_briefing')
+class TestPptxFillPhotos(BaseCase):
+    """照片頁（0.3.0）：方框換成照片、照比例縮進方框不變形、圖說一一對應、放不下加頁、用不到的方框拿掉。"""
+
+    def _fill(self, photos, slots=2, **kwargs):
+        return fill_presentation(make_photo_template(slots=slots, **kwargs), PHOTO_VALUES, photos={'construction': photos})
+
+    def test_photos_fill_slots_and_paginate(self):
+        photos = [_photo(number) for number in range(1, 6)]
+        output, report = self._fill(photos)
+        slides = read_slides(output)
+        self.assertEqual(report['photos'], {'construction': 5})
+        self.assertEqual([len(slide['pictures']) for slide in slides], [2, 2, 1], '5 張、一張放 2 張 → 3 張投影片')
+        captions = [text for slide in slides for text in slide['texts'] if '｜' in text]
+        self.assertEqual(captions, ['%d｜115.01.%02d｜說明 %d' % (n, n, n) for n in range(1, 6)], '圖說照順序一一對應')
+        self.assertEqual([slide['texts'][0] for slide in slides], ['照片（第 %d／3 張）共 5 張' % n for n in (1, 2, 3)])
+        for slide in slides:
+            self.assertNotIn('photo:construction', slide['names'], '方框換成照片以後不留著（最後一張用不到的也拿掉）')
+        self.assertEqual(slides[2]['names'].count('caption:construction'), 1, '最後一張只剩一個圖說')
+
+    def test_photo_keeps_ratio_and_stays_inside_slot(self):
+        output, _report = self._fill([_photo(1, LANDSCAPE), _photo(2, PORTRAIT)])
+        first, second = read_slides(output)[0]['pictures']
+        slot_width, slot_height = PHOTO_SLOT_SIZE
+        for (_name, left, top, width, height), (image_width, image_height) in ((first, LANDSCAPE), (second, PORTRAIT)):
+            self.assertAlmostEqual(width / height, image_width / image_height, places=2, msg='不變形')
+            self.assertLessEqual(width, slot_width)
+            self.assertLessEqual(height, slot_height)
+            self.assertGreaterEqual(top, PHOTO_SLOT_TOP)
+            self.assertLessEqual(top + height, PHOTO_SLOT_TOP + slot_height)
+        self.assertEqual(first[3], slot_width, '橫的照片：寬度貼滿方框')
+        self.assertEqual(second[4], slot_height, '直的照片：高度貼滿方框')
+        self.assertLess(first[1], second[1], '照左到右的順序放')
+
+    def test_no_photos_leaves_a_note(self):
+        output, report = self._fill([])
+        slide, = read_slides(output)
+        self.assertEqual(report['photos'], {'construction': 0})
+        self.assertEqual(slide['pictures'], [])
+        self.assertIn(NO_PHOTO_TEXT, slide['texts'])
+        self.assertEqual(slide['names'].count('photo:construction'), 1, '只留第一個方框寫「（無照片）」')
+        self.assertNotIn('caption:construction', slide['names'])
+        self.assertFalse([text for text in slide['texts'] if '{{' in text])
+
+    def test_caption_that_looks_like_a_token_is_printed_as_is(self):
+        output, _report = self._fill([_photo(1, caption='{{project.name}}'), _photo(2, caption='{{no.such}}')])
+        texts = read_slides(output)[0]['texts']
+        self.assertIn('1｜115.01.01｜{{project.name}}', texts)
+        self.assertIn('2｜115.01.02｜{{no.such}}', texts)
+
+    def test_template_problems_are_refused(self):
+        with self.assertRaises(BriefingFillError) as caught:
+            fill_presentation(make_photo_template(), PHOTO_VALUES)
+        self.assertIn('photo:construction', str(caught.exception))
+        with self.assertRaises(BriefingFillError) as caught:
+            self._fill([_photo(1)], orphan_caption=True)
+        self.assertIn('caption:nothing', str(caught.exception))
+        with self.assertRaises(BriefingFillError) as caught:
+            fill_presentation(make_photo_template(slots=1, with_table=True), PHOTO_VALUES,
+                              tables={'review': [{'name': '甲'}, {'name': '乙'}]}, photos={'construction': [_photo(1), _photo(2)]})
+        self.assertIn('兩樣東西都放不下', str(caught.exception))
+
+    def test_prepare_image_shrinks_turns_and_rejects(self):
+        image, width, height = prepare_image(make_image(4000, 3000))
+        self.assertEqual((width, height), (PHOTO_MAX_EDGE, PHOTO_MAX_EDGE * 3 // 4), '長邊縮到上限、比例不變')
+        self.assertTrue(image.startswith(b'\xff\xd8'), '一律存成 JPEG')
+        self.assertLess(len(image), len(make_image(4000, 3000)))
+        _image, width, height = prepare_image(make_image(400, 200, orientation=6))
+        self.assertEqual((width, height), (200, 400), '手機直拍的照片照 EXIF 轉正')
+        image, _width, _height = prepare_image(make_image(100, 100, color=(10, 20, 30), fmt='PNG', mode='RGBA'))
+        self.assertTrue(image.startswith(b'\xff\xd8'), '透明底的 PNG 也轉成 JPEG')
+        for bad in (b'', b'not an image', b'%PDF-1.4 fake'):
+            with self.assertRaises(BriefingFillError):
+                prepare_image(bad)
+
+    def test_scan_lists_photo_groups_and_line_chart_keeps_blanks(self):
+        template = make_second_template()
+        scan = scan_template(template)
+        self.assertEqual(scan['photos'], ['construction'])
+        self.assertEqual(scan['charts'], ['progress_curve'])
+        self.assertEqual(scan['tables'], ['inspection', 'plan', 'rain', 'test', 'works'])
+        self.assertIn('photo.caption', scan['tokens'])
+        tables = {key: [] for key in scan['tables']}
+        values = {token: 'x' for token in scan['tokens']}
+        curve = {'categories': ['114/01', '114/02', '114/03'], 'series': [('預定', [10, 40, 100]), ('實際', [8, 35, None])]}
+        output, report = fill_presentation(template, values, tables, {'progress_curve': curve}, {'construction': []})
+        chart_slide = [slide for slide in read_slides(output) if slide['charts']][0]
+        self.assertEqual(chart_slide['categories']['chart:progress_curve'], ['114/01', '114/02', '114/03'])
+        self.assertEqual(chart_slide['charts']['chart:progress_curve'], {'預定': [10.0, 40.0, 100.0], '實際': [8.0, 35.0, None]},
+                         '還沒發生的月份實際進度是空的（線不往下掉到 0）')
+        self.assertEqual(report['charts'], {'progress_curve': 3})

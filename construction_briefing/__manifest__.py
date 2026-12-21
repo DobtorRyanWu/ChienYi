@@ -9,13 +9,19 @@
     # 0.2.0（2026-12-21）：使用者核可開給代操作員與公司員工（兩個一起開；按鈕、存取權、伺服器端三層）。底版照舊只有系統管理員
     #        能上傳與修改，這兩種帳號只能選來用。資料都用按的人自己的權限讀：權限開關表關掉「查」的功能有一項讀不到就不出檔。
     #        產出的檔改放在產出視窗自己的紀錄上、只有按的人下載得到（0.1.0 掛在工程上，能看工程的人都拿得到）。
-    'version': '18.0.0.2.0',
+    # 0.3.0（2026-12-21，第二版；使用者：「先全部做完我再一次修改」）：多幾章——基本資料加「已估驗」（累計估驗金額占契約金額）、
+    #        工作項目表、進度曲線（原生折線圖）、施工照片（photo:名稱 的方框換成照片，放不下自動加頁）、計畫書送審管制總表、
+    #        施工自主檢查統計表、材料檢(試)驗統計表、降雨天數表。材料設備送審「已送」的算法改成「有送審日期，或已經有審查日期／
+    #        審查結果」（核定不會再比已送多）。新讀的資料（計畫書、檢試驗、照片、估驗、契約工項、自主檢查）一樣列進
+    #        「權限開關表上有一項不能看就整份不出」。
+    'version': '18.0.0.3.0',
     'category': 'Construction',
     'summary': '拿公司自己的簡報當底版，一鍵把工程資料填進去（產出後每個元件都還能在 PowerPoint 裡改）',
     'author': 'Engineering Supervision System',
     'license': 'LGPL-3',
     # 資料一律用現成的：工期與進度（construction_company_dashboard 的 _dash_workday_values、_dash_progress_on）、
-    # 缺失統計的條件（同模組 dashboard_charts）、送審管制表（construction_template 的 mappings/review_control）
+    # 缺失統計的條件（同模組 dashboard_charts）、送審管制表（construction_template 的 mappings/review_control）。
+    # 0.3.0 用到的檢試驗、照片、估驗、自主檢查都由 construction_template 的依賴帶進來（test、payment、quality → photo）
     'depends': [
         'construction_company_dashboard',
         'construction_template',

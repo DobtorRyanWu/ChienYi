@@ -30,7 +30,8 @@ class ConstructionBriefingExportWizard(models.TransientModel):
         default=lambda self: self._default_template_id())
     date_to = fields.Date(
         string='資料截止日', required=True, default=fields.Date.context_today,
-        help='工期、進度、缺失、送審的數字都算到這一天（含）為止。')
+        help='工期、進度、估驗、缺失、送審、自主檢查、檢試驗、降雨天數、照片都算到這一天（含）為止。'
+             '只有工作項目表的契約金額與已施工金額是現在的數字。')
     template_problem = fields.Text(string='底版要處理的地方', related='template_id.scan_problem')
     output_file = fields.Binary(string='產出的簡報', readonly=True, attachment=True)
     output_filename = fields.Char(string='產出的檔名', readonly=True)
@@ -55,10 +56,15 @@ class ConstructionBriefingExportWizard(models.TransientModel):
         template = self.template_id
         if template.company_id != self.company_id:
             raise UserError(_('這份底版不是工程所屬公司的，請換一份。'))
-        data = project._briefing_data(self.date_to)
+        # 底版用到哪些圖表、照片（上傳時讀好存著的）：沒用到的不算，進度曲線與照片比較花時間
+        scan, scan_error = template._scan()
+        if scan_error:
+            raise UserError(scan_error)
+        # 0.3.0 以前上傳的底版，存著的讀取結果沒有照片那一項：這種就全部算
+        data = project._briefing_data(self.date_to, wanted=scan if scan and 'photos' in scan else None)
         content = base64.b64decode(template.with_context(bin_size=False).pptx_file or b'')
         try:
-            output, report = fill_presentation(content, data['values'], data['tables'], data['charts'])
+            output, report = fill_presentation(content, data['values'], data['tables'], data['charts'], data['photos'])
         except BriefingFillError as error:
             raise UserError(str(error))
         # 上游有幾筆，簡報裡就要有幾筆：對不上寧可不出檔
@@ -66,6 +72,11 @@ class ConstructionBriefingExportWizard(models.TransientModel):
             expected = len(data['tables'][key])
             if written != expected:
                 raise UserError(_('表格 %(key)s 應該有 %(expected)s 筆，簡報裡只寫了 %(written)s 筆，沒有出檔。') % {
+                    'key': key, 'expected': expected, 'written': written})
+        for key, written in report['photos'].items():
+            expected = len(data['photos'][key])
+            if written != expected:
+                raise UserError(_('照片 %(key)s 應該有 %(expected)s 張，簡報裡只放了 %(written)s 張，沒有出檔。') % {
                     'key': key, 'expected': expected, 'written': written})
         self.write({'output_file': base64.b64encode(output), 'output_filename': self._filename(project)})
         return {
