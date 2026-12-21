@@ -32,6 +32,10 @@ MIN_SPEC_FIELDS = 10                     # 掃描器要真的掃到東西：規�
 # 工期那一條的文字「第幾／共幾工作天，剩幾工作天」要讀的欄位（2026-12-21 每個工程兩條：工期、進度）
 WORKDAY_FIELDS = ('dash_workday_elapsed', 'dash_workday_total', 'dash_workday_remaining',
                   'dash_workday_note', 'dash_workday_state')
+# 進度那一條上的「已估驗」圓點與文字要讀的欄位（2026-12-21：累計估驗金額占契約金額）
+ESTIMATE_FIELDS = ('contract_amount', 'currency_id', 'dash_estimate_cum_amount', 'dash_estimate_cum_percent')
+TEST_CONTRACT_AMOUNT = 1000.0
+FULL_PERCENT = 100.0
 SAMPLE_LIMIT = 3
 
 
@@ -92,6 +96,21 @@ class TestDashboardTimeline(TransactionCase):
         for name in WORKDAY_FIELDS:
             self.assertIn(name, names, f'工程時程頁的規格沒有讀 {name}，工期那一條寫不出工作天')
 
+    def test_row_specification_reads_estimate_fields(self):
+        """已估驗那一點用後端的占比與金額：規格漏了任何一個，圓點不畫、旁邊的字寫成「未填契約金額」或 0%。"""
+        names = self._specification()
+        for name in ESTIMATE_FIELDS:
+            self.assertIn(name, names, f'工程時程頁的規格沒有讀 {name}，已估驗那一點畫不出來')
+
+    def test_amount_percent_guards_missing_contract_amount(self):
+        """占比的分母是契約金額：沒填、0、負數一律給 0（畫面另外寫「未填契約金額」），不除以零。"""
+        Project = self.env['project.project']
+        self.assertAlmostEqual(Project._dash_amount_percent(250.0, TEST_CONTRACT_AMOUNT), 25.0)
+        self.assertAlmostEqual(Project._dash_amount_percent(1500.0, TEST_CONTRACT_AMOUNT), 150.0, msg='超過契約金額照實算，不壓在 100')
+        for missing in (0, 0.0, False, None, -1.0):
+            self.assertEqual(Project._dash_amount_percent(250.0, missing), 0.0, repr(missing))
+        self.assertEqual(Project._dash_amount_percent(False, TEST_CONTRACT_AMOUNT), 0.0)
+
     def test_overview_has_entry_and_page_is_registered(self):
         self.assertIn(f'TIMELINE_PAGE_TAG = "{PAGE_TAG}"', _read(MODULE, PAGE_DIR, 'dash_common.js'))
         self.assertIn('t-on-click="openTimeline"', _read(MODULE, PAGE_DIR, 'overview.xml'), '總覽抬頭要有「工程時程」按鈕')
@@ -134,6 +153,39 @@ class TestDashboardProjectTimeline(DashIndicatorCase):
         self.assertEqual(
             (record['dash_workday_elapsed'], record['dash_workday_total'], record['dash_workday_remaining'],
              record['dash_workday_state']), (4, 21, 17, 'ok'))
+
+    def _page_row(self, user, project):
+        """照工程時程頁的讀法讀一個工程（web_search_read＋頁面自己的規格）。"""
+        names = SPEC_KEY.findall(SPEC_BLOCK.search(_read(MODULE, PAGE_DIR, 'timeline.js')).group(1))
+        self.env.invalidate_all()
+        result = self._as(user, self.env['project.project']).web_search_read(
+            [('id', '=', project.id)], specification={name: {} for name in names})
+        self.assertEqual(len(result['records']), 1)
+        return result['records'][0]
+
+    @freeze_time(FROZEN_NOW)
+    def test_timeline_page_read_returns_estimate_percent(self):
+        """已估驗＝累計估驗金額（草稿以外，與總覽頁同一份）÷ 契約金額。PA：10/15、11/03 兩期算，11/04 草稿不算。"""
+        self.pa.sudo().write({'contract_amount': TEST_CONTRACT_AMOUNT})
+        self.assertAlmostEqual(self.pa.contract_amount, TEST_CONTRACT_AMOUNT, msg='前提：契約金額寫得進去')
+        cumulative = self.est['oct'].subtotal + self.est['nov3'].subtotal
+        self.assertGreater(cumulative, 0, '前提：有估驗金額（防恆真）')
+        self.assertGreater(self.est['nov4'].subtotal, 0, '前提：草稿那期也有金額，算進去數字會不一樣')
+        record = self._page_row(self.sup, self.pa)
+        self.assertAlmostEqual(record['dash_estimate_cum_amount'], cumulative)
+        self.assertAlmostEqual(record['dash_estimate_cum_percent'], cumulative / TEST_CONTRACT_AMOUNT * FULL_PERCENT, places=2)
+        self.assertNotIn('estimate', (record['dash_denied_keys'] or '').split(','))
+
+    @freeze_time(FROZEN_NOW)
+    def test_timeline_page_estimate_no_access_reads_zero_and_is_marked(self):
+        """估驗讀不到的帳號：這一頁照樣讀得出來（不整頁掛掉），占比是 0 而且標在無權限裡——畫面據此不顯示那一點。"""
+        self.pa.sudo().write({'contract_amount': TEST_CONTRACT_AMOUNT})
+        self.env['ir.model.access'].sudo().search([('model_id.model', '=', 'payment.estimate')]).unlink()
+        self.env.registry.clear_cache()
+        record = self._page_row(self.sup, self.pa)
+        self.assertIn('estimate', (record['dash_denied_keys'] or '').split(','))
+        self.assertEqual((record['dash_estimate_cum_amount'], record['dash_estimate_cum_percent']), (0.0, 0.0))
+        self.assertEqual(record['dash_workday_state'], 'ok', '別的指標照常')
 
     @freeze_time(FROZEN_NOW)
     def test_supervisor_gets_lanes_with_contract_duration(self):

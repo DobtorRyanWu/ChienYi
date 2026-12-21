@@ -5,7 +5,10 @@
 //   上面「工期」：整條是契約工期（展延的那一段另一個顏色），綠色從開工日填到今天（有實際完工日就填到完工日），
 //                 旁邊寫「第幾／共幾工作天，剩幾工作天」。
 //   下面「進度」：淺灰整條＝契約工期全長當 100%，橘色＝累計預定進度，上面疊一條綠色細線＝累計實際進度，
-//                 旁邊寫「預定 x%　實際 y%　落後 z%」。
+//                 旁邊寫「預定 x%　實際 y%　落後 z%　已估驗 w%」。
+//   2026-12-21 再加「已估驗」（使用者：「預定實際進度有一個是工程還有一種是金額……這很重要要做」）：
+//                 進度那一條上的紫色圓點＝累計估驗金額占契約金額（後端 dash_estimate_cum_percent），旁邊的字多一段「已估驗 w%」。
+//                 預定、實際是進度表與日誌的百分比；已估驗是已經估驗計價的錢。沒填契約金額寫「未填契約金額」；看不到估驗的帳號不顯示。
 // 原本另外一條「實際開工～完工」併進工期那條的綠色；實際開工、完工日期照舊寫在工程名稱下面與提示框裡。
 // 資料用核心 web_search_read 讀工程的儲存欄位與 dash_workday_*、dash_progress_*（以看的人的權限算，一頁 DASH_PAGE_SIZE 列），
 // 沒有新的後端方法；這一頁只做顯示整理，不算任何指標（工作天的數字與總覽頁、單一工程頁同一份）。
@@ -18,8 +21,8 @@ import { Layout } from "@web/search/layout";
 import { TimelineChart } from "@construction_progress/components/timeline_chart/timeline_chart";
 import { ZOOM_QUARTER, dayOf, daysBetween, formatDate, isoOf } from "@construction_progress/components/timeline_chart/timeline_utils";
 import {
-    DASH_PAGE_SIZE, LOAD_FAILED_MESSAGE, PROJECT_MODEL, TIMELINE_PAGE_TAG, WORKDAY_BAD_STATES, backLabel, formatDateLabel, formatPercent,
-    goBack, groupStatus, openProjectPage, splitKeys, taiwanToday, workdayText,
+    DASH_PAGE_SIZE, DEFAULT_CURRENCY_SYMBOL, LOAD_FAILED_MESSAGE, PROJECT_MODEL, STATUS_NO_ACCESS, TIMELINE_PAGE_TAG, WORKDAY_BAD_STATES,
+    backLabel, formatDateLabel, formatMoney, formatPercent, goBack, groupStatus, openProjectPage, splitKeys, taiwanToday, workdayText,
 } from "./dash_common";
 
 // 一列要讀的欄位
@@ -41,6 +44,10 @@ export const TIMELINE_ROW_SPECIFICATION = {
     dash_progress_actual: {},
     dash_progress_variance: {},
     dash_has_schedule: {},
+    contract_amount: {},
+    currency_id: { fields: { symbol: {} } },
+    dash_estimate_cum_amount: {},
+    dash_estimate_cum_percent: {},
     dash_denied_keys: {},
     dash_error_keys: {},
 };
@@ -63,6 +70,7 @@ const KIND_SCALE = "dash_scale";                        // 進度那一條的底
 const KIND_PLANNED_PROGRESS = "dash_planned_progress";  // 累計預定進度（橘）
 const KIND_ACTUAL_PROGRESS = "dash_actual_progress";    // 累計實際進度（綠，細線）
 const KIND_LABEL_ANCHOR = "dash_label_anchor";          // 看不見的定位點：只用來把「進度：…」那句擺在「工期：…」正下方
+const KIND_ESTIMATE = "dash_estimate";                  // 已估驗（紫色圓點）：累計估驗金額占契約金額
 const FULL_PROGRESS = 100;
 const DURATION_PREFIX = "工期：";
 const PROGRESS_PREFIX = "進度：";
@@ -73,8 +81,11 @@ const TIMELINE_LEGEND = [
     { kind: KIND_SCALE, label: "進度那一條整條＝100%" },
     { kind: KIND_PLANNED_PROGRESS, label: "累計預定進度" },
     { kind: KIND_ACTUAL_PROGRESS, label: "累計實際進度（細線）", thin: true },
+    { kind: KIND_ESTIMATE, label: "已估驗（累計估驗金額占契約金額）", marker: true },
 ];
 const NO_SCHEDULE_TEXT = "未建進度表";
+const NO_CONTRACT_AMOUNT_TEXT = "未填契約金額";
+const ESTIMATE_PREFIX = "已估驗";
 const NO_CONTRACT_DATES_TEXT = "未設定契約工期";
 
 const percent = (value) => `${formatPercent(value)}%`;
@@ -85,6 +96,37 @@ function varianceText(variance) {
         return `落後 ${percent(-variance)}`;
     }
     return variance > 0 ? `超前 ${percent(variance)}` : "";
+}
+
+/**
+ * 已估驗（金額）那一段：累計估驗金額占契約金額。回 { text（接在進度那句後面；空字串＝不寫）, lines（提示框）, percent（畫圓點用；null＝不畫） }。
+ * 看不到估驗的帳號整段不顯示（總覽頁同一欄是「無權限查看」，這一頁不必每列重複）；讀取失敗、沒填契約金額各寫一句，不寫 0%。
+ */
+export function estimateSummary(record, status) {
+    if (!status.ok) {
+        const text = status.status === STATUS_NO_ACCESS ? "" : `${ESTIMATE_PREFIX}${status.message}`;
+        return { text, lines: text ? [[ESTIMATE_PREFIX, status.message]] : [], percent: null };
+    }
+    const symbol = (record.currency_id && record.currency_id.symbol) || DEFAULT_CURRENCY_SYMBOL;
+    const contractAmount = Number(record.contract_amount) || 0;
+    const cumulative = Number(record.dash_estimate_cum_amount) || 0;
+    if (contractAmount <= 0) {
+        return {
+            text: `${ESTIMATE_PREFIX}：${NO_CONTRACT_AMOUNT_TEXT}`,
+            lines: [["累計估驗金額", formatMoney(cumulative, symbol)], ["契約金額", NO_CONTRACT_AMOUNT_TEXT]],
+            percent: null,
+        };
+    }
+    const value = Number(record.dash_estimate_cum_percent) || 0;
+    return {
+        text: `${ESTIMATE_PREFIX} ${percent(value)}`,
+        lines: [
+            ["累計估驗金額", formatMoney(cumulative, symbol)],
+            ["契約金額", formatMoney(contractAmount, symbol)],
+            ["已估驗占契約金額", percent(value)],
+        ],
+        percent: value,
+    };
 }
 
 /**
@@ -124,10 +166,17 @@ export function shapeTimelineRow(record, stateLabels, today) {
 
     // 進度的文字：預定 62.0%　實際 58.3%　落後 3.7%（讀不到或沒有進度表時只寫那一句）
     const gap = varianceText(variance);
-    const progressLabel = progressNote || `預定 ${percent(planned)}　實際 ${percent(actual)}${gap ? `　${gap}` : ""}`;
-    const progressLines = progressNote
-        ? [["進度", progressNote]]
-        : [["累計預定進度", percent(planned)], ["累計實際進度", percent(actual)], ...(gap ? [["進度差", gap]] : [])];
+    // 已估驗（金額）：接在進度那一句後面，提示框也多幾行
+    const estimate = estimateSummary(record, groupStatus(denied, failed, "estimate"));
+    const scheduleLabel = progressNote || `預定 ${percent(planned)}　實際 ${percent(actual)}${gap ? `　${gap}` : ""}`;
+    const progressLabel = estimate.text ? `${scheduleLabel}　${estimate.text}` : scheduleLabel;
+    const progressLines = [
+        ...(progressNote
+            ? [["進度", progressNote]]
+            : [["累計預定進度", percent(planned)], ["累計實際進度", percent(actual)], ...(gap ? [["進度差", gap]] : [])]),
+        ...estimate.lines,
+    ];
+    const markers = [];
 
     // 工期的文字與數字：後端現成的工作天欄位（與總覽頁、單一工程頁同一份，這裡不另外算）
     const workday = {
@@ -229,6 +278,16 @@ export function shapeTimelineRow(record, stateLabels, today) {
                 thin: true,
             });
         }
+        // 已估驗的圓點：落在「契約工期 × 已估驗占契約金額」那一天（超過 100% 的畫在最右端）；0% 畫在開工日
+        if (estimate.percent !== null) {
+            markers.push({
+                key: "estimate",
+                date: isoOf(dayOf(start) + Math.max(daysOf(estimate.percent) - 1, 0)),
+                kind: KIND_ESTIMATE,
+                track: TRACK_PROGRESS,
+                tip: { title: "已估驗（金額）", lines: estimate.lines },
+            });
+        }
     } else {
         sub.push(NO_CONTRACT_DATES_TEXT);
         if (!progressNote) {
@@ -284,7 +343,7 @@ export function shapeTimelineRow(record, stateLabels, today) {
         badge: { text: stateLabels[record.state] || record.state || "", tone: STATE_TONE[record.state] || "neutral" },
         clickable: true,
         bars,
-        markers: [],
+        markers,
     };
 }
 

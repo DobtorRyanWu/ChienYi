@@ -160,6 +160,7 @@ SVG_PAD = 2
 SVG_MAX_POINTS = 60
 PROGRESS_MIN = 0.0
 PROGRESS_MAX = 100.0
+FULL_PERCENT = 100.0                     # 金額占比換成百分比
 PROGRESS_EVEN = 0.0                                 # 進度差小於它＝落後（前端 dash_common.js 的 behind 同一個判斷）
 SVG_TEMPLATE = (
     '<svg xmlns="http://www.w3.org/2000/svg" class="o_dash_scurve" viewBox="0 0 {w} {h}" '
@@ -288,6 +289,10 @@ class ProjectProject(models.Model):
     dash_estimate_month_amount = fields.Monetary(
         string='本月估驗金額', currency_field='currency_id', compute='_compute_dash_indicators',
         compute_sudo=False, help='估驗日期在本月（台灣日期）、草稿以外各期的本次估驗總金額加總（合約 §0b-14）')
+    dash_estimate_cum_percent = fields.Float(
+        string='累計估驗占契約金額(%)', digits=(5, 2), compute='_compute_dash_indicators', compute_sudo=False,
+        help='累計估驗金額 ÷ 契約金額 × 100（工程時程頁「已估驗」那一點，2026-12-21）。'
+             '契約金額沒填或是 0 時給 0，畫面改寫「未填契約金額」，不顯示 0%')
     dash_progress_planned = fields.Float(
         string='預定進度(%)', digits=(5, 2), compute='_compute_dash_indicators', compute_sudo=False)
     dash_progress_actual = fields.Float(
@@ -326,7 +331,8 @@ class ProjectProject(models.Model):
             return {'dash_pending_test_count': 0}
         if group == 'estimate':
             return {'dash_latest_estimate_id': False, 'dash_latest_estimate_over_count': 0,
-                    'dash_estimate_punctual': False, 'dash_estimate_cum_amount': 0.0, 'dash_estimate_month_amount': 0.0}
+                    'dash_estimate_punctual': False, 'dash_estimate_cum_amount': 0.0, 'dash_estimate_month_amount': 0.0,
+                    'dash_estimate_cum_percent': 0.0}
         if group == 'progress':
             return {'dash_progress_planned': 0.0, 'dash_progress_actual': 0.0, 'dash_progress_variance': 0.0,
                     'dash_has_schedule': False, 'dash_progress_svg': False}
@@ -505,8 +511,16 @@ class ProjectProject(models.Model):
         return {p.id: {'dash_latest_estimate_id': latest.get(p.id, False),
                        'dash_estimate_punctual': punctual.get(p.id, False),
                        'dash_latest_estimate_over_count': over.get(latest.get(p.id), 0),
-                       'dash_estimate_cum_amount': cum[p.id], 'dash_estimate_month_amount': month[p.id]}
+                       'dash_estimate_cum_amount': cum[p.id], 'dash_estimate_month_amount': month[p.id],
+                       'dash_estimate_cum_percent': self._dash_amount_percent(cum[p.id], p.contract_amount)}
                 for p in self}
+
+    @api.model
+    def _dash_amount_percent(self, amount, contract_amount):
+        """金額占契約金額的百分比。契約金額沒填或不是正數時回 0（畫面另外寫「未填契約金額」）。"""
+        if not contract_amount or contract_amount <= 0:
+            return 0.0
+        return (amount or 0.0) / contract_amount * FULL_PERCENT
 
     def _dash_estimate_punctual(self, today):
         """{工程 id: 準時燈號}；不給燈號的工程不在結果裡。

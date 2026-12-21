@@ -33,6 +33,10 @@ $o-dash-timeline-elapsed-inset: 3px;    // 已過工期上下各縮這麼多（�
         &.o_cy_tl_k_dash_elapsed { background: $o-cy-tl-actual; }
         &.o_cy_tl_k_dash_label_anchor { background: transparent; }
     }
+    // 已估驗的圓點（2026-12-21）：紫色，跟藍（契約工期）、綠（實際）、橘（預定）、橘紅（展延）都分得開；圖例的圓點同色
+    .o_cy_tl_marker, .o_cy_tl_swatch {
+        &.o_cy_tl_k_dash_estimate { background: $o-dash-purple; }
+    }
     // 已過工期（綠）疊在契約工期（藍）上面、畫窄一點：藍色整條還看得到；超過契約完工日的那一段只剩綠色，一眼看出超過多少。
     // 用裁切不改高度：位置與高度是共用元件算的；裁掉的上下兩邊滑鼠會落到底下的契約工期，它的說明照常跳出來
     .o_cy_tl_bar.o_cy_tl_k_dash_elapsed { clip-path: inset($o-dash-timeline-elapsed-inset 0 round $o-dash-timeline-elapsed-inset); }
