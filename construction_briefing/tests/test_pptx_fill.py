@@ -226,7 +226,8 @@ def _photo(number, size=LANDSCAPE, caption=None):
 
 @tagged('post_install', '-at_install', 'construction_briefing')
 class TestPptxFillPhotos(BaseCase):
-    """照片頁（0.3.0）：方框換成照片、照比例縮進方框不變形、圖說一一對應、放不下加頁、用不到的方框拿掉。"""
+    """照片頁（0.3.0）：方框換成照片、圖說一一對應、放不下加頁、用不到的方框拿掉；
+    0.5.0 起每張照片填滿自己的方框、多的裁掉（之前是縮進方框，一頁裡的照片大小不一）。"""
 
     def _fill(self, photos, slots=2, **kwargs):
         return fill_presentation(make_photo_template(slots=slots, **kwargs), PHOTO_VALUES, photos={'construction': photos})
@@ -244,19 +245,24 @@ class TestPptxFillPhotos(BaseCase):
             self.assertNotIn('photo:construction', slide['names'], '方框換成照片以後不留著（最後一張用不到的也拿掉）')
         self.assertEqual(slides[2]['names'].count('caption:construction'), 1, '最後一張只剩一個圖說')
 
-    def test_photo_keeps_ratio_and_stays_inside_slot(self):
+    def test_photos_are_the_same_size_and_cropped_not_stretched(self):
+        """同一頁的照片一樣大（0.5.0）：填滿方框、多的對稱裁掉、不變形。
+        修前（0.4.0）是照比例縮進方框：橫的照片矮一截、直的窄一截，排起來參差不齊。"""
         output, _report = self._fill([_photo(1, LANDSCAPE), _photo(2, PORTRAIT)])
         first, second = read_slides(output)[0]['pictures']
         slot_width, slot_height = PHOTO_SLOT_SIZE
-        for (_name, left, top, width, height), (image_width, image_height) in ((first, LANDSCAPE), (second, PORTRAIT)):
-            self.assertAlmostEqual(width / height, image_width / image_height, places=2, msg='不變形')
-            self.assertLessEqual(width, slot_width)
-            self.assertLessEqual(height, slot_height)
-            self.assertGreaterEqual(top, PHOTO_SLOT_TOP)
-            self.assertLessEqual(top + height, PHOTO_SLOT_TOP + slot_height)
-        self.assertEqual(first[3], slot_width, '橫的照片：寬度貼滿方框')
-        self.assertEqual(second[4], slot_height, '直的照片：高度貼滿方框')
+        for _name, _left, top, width, height in (first, second):
+            self.assertEqual((top, width, height), (PHOTO_SLOT_TOP, slot_width, slot_height), '位置與大小＝方框')
         self.assertLess(first[1], second[1], '照左到右的順序放')
+        crops = read_crops(output)
+        cases = (('照片 1', LANDSCAPE, (0.25, 0, 0.25, 0)),     # 2：1 放進 1：1 的方框：左右各裁 1/4
+                 ('照片 2', PORTRAIT, (0, 0.25, 0, 0.25)))      # 1：2：上下各裁 1/4
+        for name, (image_width, image_height), expected in cases:
+            left, top, right, bottom = crops[name]
+            for got, want in zip((left, top, right, bottom), expected):
+                self.assertAlmostEqual(got, want, places=3, msg=name)
+            shown = (image_width * (1 - left - right)) / (image_height * (1 - top - bottom))
+            self.assertAlmostEqual(shown, slot_width / slot_height, places=3, msg='%s 露出來的部分跟方框同比例＝不變形' % name)
 
     def test_no_photos_means_no_photo_slide(self):
         """一張照片都沒有：照片頁整張不出（0.4.0；修前出一張只寫「（無照片）」的投影片）。"""

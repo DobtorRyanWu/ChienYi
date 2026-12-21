@@ -611,6 +611,25 @@ class TestBriefingStageEdition(DashIndicatorCase):
         self.pa.sudo().write({'management_company_name': 'BRIEF 監造'})
         self.assertEqual(self._data()['values']['cover.party2'], '監造單位　BRIEF 監造')
 
+    @freeze_time(FROZEN_NOW)
+    def test_cover_columns_stay_symmetric(self):
+        """封面單位橫排三欄（0.5.0）：1 個放中間、2 個放左右、3 個全放；用不到的欄是空白。"""
+        def columns():
+            values = self._data()['values']
+            return [(values['cover.role%d' % slot], values['cover.name%d' % slot]) for slot in (1, 2, 3)]
+
+        self.pa.sudo().write({'authority_name': 'BRIEF 機關', 'management_company_name': 'BRIEF 監造'})
+        three = columns()
+        self.assertEqual(three[:2], [('主辦機關', 'BRIEF 機關'), ('監造單位', 'BRIEF 監造')])
+        self.assertEqual(three[2][0], '施工廠商')
+        self.assertTrue(three[2][1], '夾具的工程有施工廠商')
+        self.pa.sudo().write({'management_company_name': False})
+        two = columns()
+        self.assertEqual((two[0], two[1]), (('主辦機關', 'BRIEF 機關'), ('', '')), '2 個：放左右，中間那一欄空白')
+        self.assertEqual(two[2], three[2])
+        self.pa.sudo().write({'authority_name': False})
+        self.assertEqual(columns(), [('', ''), three[2], ('', '')], '1 個：放中間')
+
     def test_top_rows_are_the_most_frequent_ones(self):
         rows = [{'no': str(number), 'name': name, 'count': str(count)}
                 for number, (name, count) in enumerate((('甲', 1), ('乙', 5), ('丙', 5), ('丁', 0), ('戊', 9)), 1)]

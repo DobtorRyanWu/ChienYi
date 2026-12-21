@@ -331,6 +331,7 @@ def _remove_shape(shape):
 
 def _fill_photos(slide, key, slots, captions, page_photos, lookup, number_from):
     """把這一張的照片方框換成照片（page_photos：[{'image': JPEG 位元組, 'width', 'height', 其餘欄位給圖說用}]）。
+    每張都填滿自己的方框、多的裁掉，所以同一頁的照片一樣大。
 
     回 (寫了幾張, 換掉的代號, 不認得的代號)。用不到的方框與圖說拿掉；一張都沒有時第一個方框留著寫「（無照片）」。
     """
@@ -346,14 +347,8 @@ def _fill_photos(slide, key, slots, captions, page_photos, lookup, number_from):
             if caption is not None:
                 _remove_shape(caption)
             continue
-        # 照比例縮進方框、置中
-        scale = min(slot.width / photo['width'], slot.height / photo['height'])
-        width, height = int(photo['width'] * scale), int(photo['height'] * scale)
-        picture = slide.shapes.add_picture(
-            io.BytesIO(photo['image']), slot.left + (slot.width - width) // 2, slot.top + (slot.height - height) // 2, width, height)
-        picture.name = PHOTO_PICTURE_NAME % (number_from + index)
-        slot._element.addprevious(picture._element)     # 放在方框原本的層次（不蓋住上面的字）
-        _remove_shape(slot)
+        # 填滿方框、多的裁掉（0.5.0；之前是照比例縮進方框，比例不同的照片大小不一，一頁六格排起來參差不齊）
+        _place_picture(slide, slot, photo, PHOTO_PICTURE_NAME % (number_from + index))
         if caption is not None:
             def photo_lookup(name, photo=photo):
                 if name.startswith(PHOTO_TOKEN_PREFIX):
@@ -368,19 +363,11 @@ def _fill_photos(slide, key, slots, captions, page_photos, lookup, number_from):
     return min(len(page_photos), len(slots)), used, unknown
 
 
-def _fill_image(slide, key, slot, image):
-    """把方框換成圖片：照比例放大到填滿方框、多出來的裁掉（置中）。image 是 None 時方框留著、只把裡面的說明字清掉。
-
-    回 放了幾張（0 或 1）。
-    """
-    if not image:
-        if getattr(slot, 'has_text_frame', False) and slot.has_text_frame:
-            for paragraph in slot.text_frame.paragraphs:
-                for run in paragraph.runs:
-                    run.text = ''
-        return 0
+def _place_picture(slide, slot, image, name):
+    """把方框換成圖片：照比例放大到填滿方框、多出來的裁掉（置中）。不變形；裁掉的部分還在檔案裡，
+    在 PowerPoint 用「裁剪」可以把要看的地方拉回來。image：{'image': JPEG 位元組, 'width', 'height'}。"""
     picture = slide.shapes.add_picture(io.BytesIO(image['image']), slot.left, slot.top, slot.width, slot.height)
-    picture.name = IMAGE_PICTURE_NAME % key
+    picture.name = name
     slot_ratio = slot.width / slot.height
     image_ratio = image['width'] / image['height']
     if image_ratio > slot_ratio:                        # 圖比方框扁：裁左右
@@ -391,6 +378,21 @@ def _fill_image(slide, key, slot, image):
         picture.crop_top = picture.crop_bottom = hidden
     slot._element.addprevious(picture._element)         # 放在方框原本的層次（不蓋住上面的字）
     _remove_shape(slot)
+    return picture
+
+
+def _fill_image(slide, key, slot, image):
+    """把方框換成圖片（填滿方框、多的裁掉）。image 是 None 時方框留著、只把裡面的說明字清掉。
+
+    回 放了幾張（0 或 1）。
+    """
+    if not image:
+        if getattr(slot, 'has_text_frame', False) and slot.has_text_frame:
+            for paragraph in slot.text_frame.paragraphs:
+                for run in paragraph.runs:
+                    run.text = ''
+        return 0
+    _place_picture(slide, slot, image, IMAGE_PICTURE_NAME % key)
     return 1
 
 

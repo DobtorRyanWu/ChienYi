@@ -22,7 +22,7 @@
 0.4.0（2026-12-21，使用者：「我看到的內容看起來不是很好，至少是無法上臺報告」）改成上台用的排法，比照原本那份查核簡報：
 一個主題一張、標題下一行大字結論、表格只放摘錄（逐筆的看管制總表）、能畫圖的畫圖。多給這幾樣（都是從上面同一批資料整理的）：
 * 工程基本資料表（basics）：有填的才列，沒填的那一列不出
-* 封面：單位（cover.party1～4，有填的才列）、封面照片（image:cover，最近拍的照片裡挑一張橫的）
+* 封面：單位（cover.party1～4，有填的才列；橫排三欄用 cover.role1～3／cover.name1～3）、封面照片（image:cover，最近拍的照片裡挑一張橫的）
 * 材料設備送審：狀態圖（合格／條件式通過／不合格／審查中／尚未送審）＋最近送審的幾項
 * 自主檢查、材料檢(試)驗：次數最多的幾項；檢(試)驗另有結果圖（合格／不合格／待判定）
 * 缺失：最近的幾件（發現日期、缺失事項、類別、限期、改善完成）
@@ -125,6 +125,10 @@ DEFECT_IMPROVING_LABEL = '改善中'
 # 封面下方的單位：有填的才列，依序放進 cover.party1～4。系統沒有設計單位的欄位，所以不列（要放請在 PowerPoint 補）
 COVER_PARTY_SLOTS = 4
 COVER_PARTY_FORMAT = '%s　%s'
+# 封面單位另一種排法（0.5.0）：橫排三欄、一欄一個單位（上面是角色、下面是名稱）。系統最多三個單位，
+# 排進哪幾欄看有幾個：1 個放中間、2 個放左右、3 個全放——不管幾個都是對稱的，不會全擠在左邊。
+COVER_COLUMN_SLOTS = 3
+COVER_COLUMN_LAYOUT = {1: (2,), 2: (1, 3), 3: (1, 2, 3)}
 # 封面照片：從簡報挑的那幾張施工照片裡挑。封面那一格是橫的、又要放大到整個版面寬，所以先看夠不夠寬
 # （太小的圖放大會糊）；候選有好幾張時挑拍攝時間在中間的那一張——施工中段的畫面，
 # 最早與最新的常常是告示牌、空地或完工後的零星照片（開發站工程 500 頭尾兩張都是告示牌）
@@ -221,6 +225,12 @@ BRIEFING_TOKENS = (
     ('cover.party2', '封面單位第 2 個（沒有就是空白）'),
     ('cover.party3', '封面單位第 3 個'),
     ('cover.party4', '封面單位第 4 個'),
+    ('cover.role1', '封面單位橫排三欄：第 1 欄的角色（主辦機關／監造單位／施工廠商；1 個單位放第 2 欄、2 個放第 1、3 欄）'),
+    ('cover.name1', '封面單位橫排三欄：第 1 欄的名稱'),
+    ('cover.role2', '封面單位橫排三欄：第 2 欄的角色'),
+    ('cover.name2', '封面單位橫排三欄：第 2 欄的名稱'),
+    ('cover.role3', '封面單位橫排三欄：第 3 欄的角色'),
+    ('cover.name3', '封面單位橫排三欄：第 3 欄的名稱'),
     ('page.no', '第幾張（表格放不下自動加頁時）'),
     ('page.total', '共幾張'),
     ('page.label', '頁次（只有一張時空白；兩張以上是「（1／3）」）'),
@@ -403,15 +413,23 @@ class ProjectProjectBriefing(models.Model):
         return {'values': values, 'tables': tables, 'charts': charts, 'photos': photos, 'images': images}
 
     def _briefing_cover_values(self):
-        """封面下方的單位：有填的才列，依序放進 cover.party1～4（用不到的是空白，不會留一個只有「監造單位」四個字的空格）。"""
+        """封面下方的單位：有填的才列，依序放進 cover.party1～4（用不到的是空白，不會留一個只有「監造單位」四個字的空格）；
+        另外給橫排三欄用的 cover.role1～3／cover.name1～3（排法見 COVER_COLUMN_LAYOUT）。"""
         parties = [(label, name.strip()) for label, name in (
             ('主辦機關', self.authority_name or ''), ('監造單位', self.management_company_name or ''),
             ('施工廠商', contractor_name(self) or ''),
         ) if name.strip()]
-        return {
+        values = {
             'cover.party%d' % (index + 1): COVER_PARTY_FORMAT % parties[index] if index < len(parties) else ''
             for index in range(COVER_PARTY_SLOTS)
         }
+        # 橫排三欄：用不到的欄是空白
+        columns = dict(zip(COVER_COLUMN_LAYOUT.get(len(parties), ()), parties))
+        for slot in range(1, COVER_COLUMN_SLOTS + 1):
+            role, name = columns.get(slot, ('', ''))
+            values['cover.role%d' % slot] = role
+            values['cover.name%d' % slot] = name
+        return values
 
     def _briefing_basics(self, values):
         """工程基本資料表：BASICS_ROWS 裡有值的才列（沒填契約編號、監造單位的工程，不出一列空白）。"""
