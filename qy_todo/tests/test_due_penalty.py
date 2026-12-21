@@ -11,6 +11,7 @@ from lxml import etree
 from odoo.exceptions import AccessError
 from odoo.tests import Form, new_test_user, tagged
 from odoo.tests.common import TransactionCase
+from odoo.tools.safe_eval import safe_eval
 
 from ..models.mail_activity import DUE_LATER, DUE_OVERDUE, DUE_SOON, DUE_SOON_DAYS, due_state
 
@@ -94,6 +95,67 @@ class TestQyTodoDuePenalty(TransactionCase):
     def test_soon_item_has_no_total_yet(self):
         soon = self._fixed(TODAY + timedelta(days=2), DAILY_BIG)
         self.assertEqual((soon.qy_due_bucket, soon.qy_penalty_total), (DUE_SOON, 0.0))
+
+    # ------------------------------------------------------------------
+    # 逾期就罰（1.10.2；使用者 12-21：還有救的要看得到「一過期就罰多少」）
+    # ------------------------------------------------------------------
+    @freeze_time(NOW_UTC)
+    def test_at_stake_only_for_soon_items(self):
+        """逾期就罰：只有即將逾期的有值（＝一天罰多少）；已逾期的看已經被罰；之後的、不會罰的都是 0"""
+        soon = self._fixed(TODAY + timedelta(days=2), DAILY_BIG)
+        due_today = self._fixed(TODAY, DAILY_SMALL)
+        overdue = self._fixed(TODAY - timedelta(days=3), DAILY_BIG)
+        later = self._fixed(TODAY + timedelta(days=DUE_SOON_DAYS + 5), DAILY_BIG)
+        no_penalty = self._todo(TODAY + timedelta(days=1))
+        self.assertEqual(soon.qy_penalty_at_stake, DAILY_BIG)
+        self.assertEqual(due_today.qy_penalty_at_stake, DAILY_SMALL, '今天到期還有救，也算')
+        self.assertEqual((overdue.qy_penalty_at_stake, overdue.qy_penalty_total), (0.0, 3 * DAILY_BIG))
+        self.assertEqual(later.qy_penalty_at_stake, 0.0)
+        self.assertEqual(no_penalty.qy_penalty_at_stake, 0.0)
+        # 改金額、改成不會罰：跟著變
+        soon.write({'qy_penalty_daily': DAILY_SMALL})
+        self.assertEqual(soon.qy_penalty_at_stake, DAILY_SMALL)
+        soon.write({'qy_penalty_basis': 'none'})
+        self.assertEqual(soon.qy_penalty_at_stake, 0.0)
+
+    def test_refresh_moves_at_stake_with_bucket(self):
+        """日期過了：進到 7 天內的開始有「逾期就罰」，過了截止日的歸零、改算已經被罰"""
+        with freeze_time(NOW_UTC):
+            soon = self._fixed(TODAY + timedelta(days=1), DAILY_SMALL)
+            far = self._fixed(TODAY + timedelta(days=DUE_SOON_DAYS + 2), DAILY_BIG)
+            self.assertEqual((soon.qy_penalty_at_stake, far.qy_penalty_at_stake), (DAILY_SMALL, 0.0))
+        with freeze_time('2026-11-21 02:00:00'):
+            self.Activity._qy_todo_refresh_due_state()
+            self.assertEqual((soon.qy_due_bucket, soon.qy_penalty_at_stake, soon.qy_penalty_total),
+                             (DUE_OVERDUE, 0.0, 2 * DAILY_SMALL))
+            self.assertEqual((far.qy_due_bucket, far.qy_penalty_at_stake), (DUE_SOON, DAILY_BIG))
+
+    def test_list_marks_soon_rows_red_and_shows_at_stake(self):
+        """清單：即將逾期（含今天到期）整列標紅；「逾期就罰」在「已經被罰」左邊、有合計；
+        即將逾期那一列不重複顯示「一天罰多少」"""
+        arch = self._list_arch()
+        self.assertEqual(arch.get('js_class'), 'qy_todo_due_list', '區標題列的合計要交給不顯示 0 的清單')
+        danger, warning = arch.get('decoration-danger'), arch.get('decoration-warning')
+        cases = [
+            # (state, 到期狀況, 預期紅, 預期黃)
+            ('planned', DUE_SOON, True, False),
+            ('today', DUE_SOON, True, False),
+            ('overdue', DUE_OVERDUE, True, False),
+            ('planned', DUE_LATER, False, False),
+        ]
+        for state, bucket, want_red, want_yellow in cases:
+            values = {'state': state, 'qy_due_bucket': bucket}
+            self.assertEqual(bool(safe_eval(danger, values)), want_red, (state, bucket))
+            self.assertEqual(bool(safe_eval(warning, values)), want_yellow, (state, bucket))
+        names = [node.get('name') for node in arch.iter('field')]
+        self.assertLess(names.index('qy_penalty_at_stake'), names.index('qy_penalty_total'))
+        at_stake = arch.find(".//field[@name='qy_penalty_at_stake']")
+        self.assertEqual(at_stake.get('string'), '逾期就罰')
+        self.assertTrue(self.Activity._fields['qy_penalty_at_stake'].aggregator, '區標題列要有合計')
+        daily = arch.find(".//field[@name='qy_penalty_daily']")
+        for bucket, want_hidden in ((DUE_SOON, True), (DUE_OVERDUE, False)):
+            hidden = safe_eval(daily.get('invisible'), {'qy_penalty_daily': DAILY_BIG, 'qy_due_bucket': bucket})
+            self.assertEqual(bool(hidden), want_hidden, bucket)
 
     # ------------------------------------------------------------------
     # 日期過了：排程重算

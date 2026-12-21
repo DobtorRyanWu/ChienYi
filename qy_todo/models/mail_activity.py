@@ -167,6 +167,11 @@ class MailActivity(models.Model):
     qy_penalty_total = fields.Float(
         string='已經被罰', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_due_state', store=True,
         help='已經逾期的：逾期幾天 × 一天罰多少，到今天為止已經被罰了多少（元）。')
+    # 1.10.2（使用者 12-21：「還可以挽救的…也要列出即將被罰多少」「即將逾期的要『逾期就罰』」）：
+    # 還有救的那一區要直接看到「一過期就罰多少」；已逾期與之後的是 0
+    qy_penalty_at_stake = fields.Float(
+        string='逾期就罰', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_due_state', store=True,
+        help='即將逾期的（今天起 7 天內到期）：一過截止日就一天罰多少（元）。已逾期與之後的是 0。')
 
     # ------------------------------------------------------------------
     # 計算欄位
@@ -290,17 +295,19 @@ class MailActivity(models.Model):
         return 0.0
 
     def _qy_due_state_vals(self):
-        """這筆待辦現在的到期狀況、逾期天數、累計罰款"""
+        """這筆待辦現在的到期狀況、逾期天數、累計罰款、逾期就罰"""
         self.ensure_one()
         bucket, overdue_days = due_state(self.date_deadline, self._qy_todo_today())
         total = overdue_days * self.qy_penalty_daily
         cap = self._qy_penalty_cap()
         if cap:
             total = min(total, cap)
+        at_stake = self.qy_penalty_daily if bucket == DUE_SOON else 0.0
         return {
             'qy_due_bucket': bucket,
             'qy_overdue_days': overdue_days,
             'qy_penalty_total': float_round(total, precision_digits=PENALTY_DIGITS),
+            'qy_penalty_at_stake': float_round(at_stake, precision_digits=PENALTY_DIGITS),
         }
 
     @api.depends('date_deadline', 'qy_penalty_daily', 'user_id', 'user_id.tz')
@@ -310,7 +317,7 @@ class MailActivity(models.Model):
 
     @api.model
     def _qy_todo_refresh_due_state(self):
-        """日期過了之後重算到期狀況、逾期天數、累計罰款（排程每小時叫一次）。回傳改了幾筆。
+        """日期過了之後重算到期狀況、逾期天數、累計罰款、逾期就罰（排程每小時叫一次）。回傳改了幾筆。
 
         名稱用底線開頭：只給排程叫。只看有可能變的（快到期的、已經不在「之後」那一區的），
         而且只寫真的有變的：大多數待辦一天最多變一次，其他時候這裡什麼都不寫。

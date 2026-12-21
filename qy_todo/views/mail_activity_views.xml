@@ -174,15 +174,19 @@
          （順序＝qy_due_bucket 的值）；同一區裡罰得多的排前面——已逾期看累計罰款，其餘看每日罰款，
          一樣多再看截止日。分區寫在清單上而不是動作的 context：寫在動作上會連看板一起改分組。
          default_order 第一項一定要是 qy_due_bucket：畫面分組時會拿「有加總的欄位」去排各區，
-         少了它「已逾期」會因為累計罰款合計最大而跑到最上面（12-20 實看抓到） -->
+         少了它「已逾期」會因為累計罰款合計最大而跑到最上面（12-20 實看抓到）
+         1.10.2（使用者 12-21）：即將逾期那一區整列標紅，金額放在「逾期就罰」（一過期就一天罰多少），
+         那一列的「一天罰多少」不再重複顯示；區標題列的合計交給 js_class="qy_todo_due_list"（不顯示 0） -->
     <record id="view_qy_todo_activity_list_mine" model="ir.ui.view">
         <field name="name">qy.todo.mail.activity.list.mine</field>
         <field name="model">mail.activity</field>
         <field name="priority">95</field>
         <field name="arch" type="xml">
             <list string="待辦事項" create="0" default_group_by="qy_due_bucket" expand="1"
+                  js_class="qy_todo_due_list"
                   default_order="qy_due_bucket, qy_penalty_total desc, qy_penalty_daily desc, date_deadline, qy_sort_score desc, id"
-                  decoration-danger="state == 'overdue'" decoration-warning="state == 'today'"
+                  decoration-danger="state == 'overdue' or qy_due_bucket == '1_soon'"
+                  decoration-warning="state == 'today' and qy_due_bucket != '1_soon'"
                   decoration-muted="not active">
                 <header>
                     <button name="%(qy_todo.action_qy_todo_create_wizard)d" type="action"
@@ -202,9 +206,13 @@
                        invisible="not qy_overdue_days"/>
                 <!-- width：欄名五個字，後台 20px 大字下預設欄寬會被截成「一天罰…」（12-21 實看抓到） -->
                 <field name="qy_penalty_daily" string="一天罰多少" optional="show" width="136px"
-                       invisible="not qy_penalty_daily"/>
+                       invisible="not qy_penalty_daily or qy_due_bucket == '1_soon'"/>
+                <!-- digits：清單最下面那列合計不看欄位的位數，沒寫會顯示「96,137.00」（12-21 實看抓到）；
+                     跟欄位的 PENALTY_FIELD_DIGITS 一樣算到元 -->
+                <field name="qy_penalty_at_stake" string="逾期就罰" optional="show" sum="逾期就罰合計"
+                       invisible="not qy_penalty_at_stake" decoration-bf="1" digits="[16, 0]"/>
                 <field name="qy_penalty_total" string="已經被罰" optional="show" sum="已經被罰合計"
-                       invisible="not qy_penalty_total" decoration-danger="qy_penalty_total &gt; 0"/>
+                       invisible="not qy_penalty_total" decoration-danger="qy_penalty_total &gt; 0" digits="[16, 0]"/>
                 <field name="qy_urgency" widget="badge" decoration-danger="qy_urgency == 'urgent'"
                        decoration-info="qy_urgency == 'standard'" optional="show"/>
                 <field name="qy_importance" widget="badge" decoration-primary="qy_importance == 'important'"
