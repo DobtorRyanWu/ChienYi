@@ -1,16 +1,19 @@
 # -*- coding: utf-8 -*-
-"""產出查核簡報：選底版與資料截止日 → 把工程資料填進底版 → 下載 pptx。"""
+"""產出查核簡報：選底版與資料截止日 → 把工程資料填進底版 → 下載 pptx。
+
+產出的檔放在這個視窗自己的紀錄上（不掛在工程上）：只有按的人自己下載得到（security 的 rule_briefing_export_wizard_owner），
+視窗紀錄被系統定期清掉時檔案一起清。0.1.0 掛在工程上——能看工程的人都拿得到，裡面卻可能有他在權限開關表上被關掉的資料。
+"""
 import base64
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
-from odoo.addons.construction_template.models.template_export_mixin import EXPORT_ATTACHMENT_MARKER
-
 from ..utils.pptx_fill import BriefingFillError, fill_presentation
 
-PPTX_MIMETYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 FILENAME_DATE_FORMAT = '%Y%m%d'
+DOWNLOAD_URL = ('/web/content?model=construction.briefing.export.wizard&id=%s'
+                '&field=output_file&filename_field=output_filename&download=true')
 # 檔名不能有的字元（Windows 存檔會失敗）換成底線
 FILENAME_FORBIDDEN = '\\/:*?"<>|\r\n\t'
 
@@ -29,6 +32,8 @@ class ConstructionBriefingExportWizard(models.TransientModel):
         string='資料截止日', required=True, default=fields.Date.context_today,
         help='工期、進度、缺失、送審的數字都算到這一天（含）為止。')
     template_problem = fields.Text(string='底版要處理的地方', related='template_id.scan_problem')
+    output_file = fields.Binary(string='產出的簡報', readonly=True, attachment=True)
+    output_filename = fields.Char(string='產出的檔名', readonly=True)
 
     @api.depends('project_id')
     def _compute_company_id(self):
@@ -62,36 +67,13 @@ class ConstructionBriefingExportWizard(models.TransientModel):
             if written != expected:
                 raise UserError(_('表格 %(key)s 應該有 %(expected)s 筆，簡報裡只寫了 %(written)s 筆，沒有出檔。') % {
                     'key': key, 'expected': expected, 'written': written})
-        attachment = self._create_attachment(project, self._filename(project), output)
+        self.write({'output_file': base64.b64encode(output), 'output_filename': self._filename(project)})
         return {
             'type': 'ir.actions.act_url',
-            'url': '/web/content/%s?download=true' % attachment.id,
+            'url': DOWNLOAD_URL % self.id,
             'target': 'self',
         }
 
     def _filename(self, project):
         name = ''.join('_' if char in FILENAME_FORBIDDEN else char for char in (project.name or str(project.id)))
         return '查核簡報_%s_%s.pptx' % (name, self.date_to.strftime(FILENAME_DATE_FORMAT))
-
-    @api.model
-    def _create_attachment(self, project, filename, content):
-        """下載用的檔掛在工程上；同一個工程、同一個檔名重複產出時，先刪上一次產出的那一份（不累積）。
-
-        標記沿用套印文件的 EXPORT_ATTACHMENT_MARKER：只刪帶標記的，使用者自己上傳到工程的附件不會被動到。
-        以按按鈕的人的權限建立與刪除（能用這個功能的人本來就能改工程）。
-        """
-        Attachment = self.env['ir.attachment']
-        Attachment.search([
-            ('res_model', '=', project._name),
-            ('res_id', '=', project.id),
-            ('name', '=', filename),
-            ('description', '=', EXPORT_ATTACHMENT_MARKER),
-        ]).unlink()
-        return Attachment.create({
-            'name': filename,
-            'raw': content,
-            'description': EXPORT_ATTACHMENT_MARKER,
-            'res_model': project._name,
-            'res_id': project.id,
-            'mimetype': PPTX_MIMETYPE,
-        })

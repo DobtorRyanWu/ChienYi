@@ -9,7 +9,8 @@
 * 缺失依類別：同儀表板統計圖表的條件（``_dash_chart_domain``＋``_dash_chart_counts``，一般式＋預約式合併），
   只是分組從「狀態」換成「缺失類別」。類別收成查核簡報慣用的三類：職安／環境／施工。
 
-都以按按鈕的人的權限讀（不 sudo）。
+都以按按鈕的人的權限讀（不 sudo）。權限開關表上「查」被關掉的功能：跟匯出、印報表同一條規則，有一項不能看就整份不出
+（_briefing_check_sources），不出「少一章」的簡報。
 """
 from odoo import _, api, models
 from odoo.exceptions import AccessError
@@ -17,12 +18,23 @@ from odoo.exceptions import AccessError
 from odoo.addons.construction_company_dashboard.models.project_dashboard import (
     DEFECT_MODELS, WORKDAY_ERROR, WORKDAY_NO_CALENDAR, WORKDAY_NO_DATES,
 )
+from odoo.addons.construction_supervision_base.models import access_features as af
 from odoo.addons.construction_template.mappings import review_control
 from odoo.addons.construction_template.utils.formatters import contractor_name, roc_date_cn
 
-# 第一版只開給系統管理員（工程管理者帶這個群組）。不開給代操作員：公司儀表板鎖住「公司員工與代操作員的模型存取權、選單
-# 完全相同」（test_company_staff.test_same_business_access_as_operator），要開就得兩個一起開、並對進權限開關表
-BRIEFING_GROUPS = ('base.group_system',)
+# 誰能產出查核簡報：系統管理員（工程管理者帶這個群組）、代操作員、公司員工。
+# 2026-12-21 使用者核可開給代操作員與公司員工——兩個一起開：公司儀表板鎖住「公司員工與代操作員的模型存取權、選單完全相同」
+# （test_company_staff.test_same_business_access_as_operator）。底版的上傳、修改、刪除照舊只給系統管理員
+# （底版要先整理成帶代號的版本才能用；開放別人上傳以前，pptx_fill 的大小檢查要先補上故意寫假大小的檔）。
+SYSTEM_GROUP = 'base.group_system'
+OPERATOR_GROUP = 'construction_supervision_base.group_operator'
+COMPANY_STAFF_GROUP = 'construction_supervision_base.group_company_staff'
+BRIEFING_STAFF_GROUPS = (OPERATOR_GROUP, COMPANY_STAFF_GROUP)
+# 簡報要讀的業務資料（進度表、施工日誌、送審管制、兩種缺失單）：這些模型所屬的功能在權限開關表上「查」被關掉的人不能產出。
+# 施工日誌：簡報沒有直接列日誌，但累計實際進度是日誌加總出來的（construction_progress 的 progress_calc，內部以 sudo 讀）；
+# 簡報是帶得走的檔，所以從嚴——日誌不能看的人不出檔（2026-12-21 審查，有重現）
+BRIEFING_SOURCE_MODELS = ('progress.schedule', 'daily.log.sheet', 'supervision.review.application') + tuple(DEFECT_MODELS)
+SWITCH_MODEL = 'construction.access.switch'
 ROC_YEAR_OFFSET = 1911
 PERCENT_DIGITS = 1                       # 與儀表板畫面相同：一位小數
 WORKDAY_BAD_STATES = (WORKDAY_NO_CALENDAR, WORKDAY_NO_DATES, WORKDAY_ERROR)
@@ -112,9 +124,33 @@ class ProjectProjectBriefing(models.Model):
     # ── 入口 ────────────────────────────────────────────────────────────
     @api.model
     def _briefing_check_user(self):
-        """查核簡報第一版只給系統管理員／工程管理者（按鈕有 groups，這裡是伺服器端再擋一次）。"""
-        if not any(self.env.user.has_group(group) for group in BRIEFING_GROUPS):
-            raise AccessError(_('產出查核簡報目前只開放給工程管理者（系統管理員）。'))
+        """誰能產出查核簡報（按鈕與存取權只認群組，這裡是伺服器端再擋一次）。
+
+        代操作員、公司員工還要「不是受限帳號」（res.users._is_company_staff，全系統同一份判斷）：同時被設成
+        營造廠主管、後台角色帳號的帳號照受限帳號算，叫不到。
+        """
+        user = self.env.user
+        if user.has_group(SYSTEM_GROUP):
+            return
+        if user._is_company_staff() and any(user.has_group(group) for group in BRIEFING_STAFF_GROUPS):
+            return
+        raise AccessError(_('產出查核簡報只開放給工程管理者、代操作員與公司員工。'))
+
+    @api.model
+    def _briefing_check_sources(self):
+        """簡報要讀的資料，按按鈕的人有一項不能看就不出檔。
+
+        權限開關表的「查」不在讀取層擋（construction_supervision_base 的 access_gate：關掉＝選單消失、不能直接開、不能匯出、
+        不能印報表；別的畫面順帶讀到的不擋），所以這裡要自己問表——產出簡報跟匯出、印報表是同一類事。
+        不問的話，「查」被關掉的人照樣把那個功能的資料產進簡報帶走（2026-12-21 開給代操作員與公司員工時的測試抓到）。
+        """
+        Switch = self.env[SWITCH_MODEL]
+        features = Switch._model_features()
+        for model in BRIEFING_SOURCE_MODELS:
+            self.env[model].check_access('read')
+            feature = features.get(model)
+            if feature and not self.env.su and Switch._user_denied(feature, af.OP_READ):
+                raise Switch._deny_error(feature, af.OP_READ, model)
 
     def action_open_briefing_wizard(self):
         self.ensure_one()
@@ -134,6 +170,7 @@ class ProjectProjectBriefing(models.Model):
         self.ensure_one()
         self._briefing_check_user()
         self.check_access('read')
+        self._briefing_check_sources()
         values = {}
         values.update(self._briefing_project_values(cutoff))
         values.update(self._briefing_workday_values(cutoff))

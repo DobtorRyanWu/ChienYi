@@ -4,8 +4,11 @@
 鎖住三件事：
 1. 簡報上的數字就是系統那一份（工期 4／21 剩 17、進度預定 12 實際 5 落後 7 與儀表板同一份；送審表列數＝申請筆數；
    缺失圓餅＝各類件數）。
-2. 只有工程管理者（系統管理員）能用；代操作員、公司員工、後台一般使用者叫不到。
+2. 工程管理者（系統管理員）、代操作員、公司員工能用（2026-12-21 使用者核可開給後兩種）；底版只有系統管理員改得到。
+   其他帳號（只帶工程後台使用者的、一般內部帳號、營造廠主管）叫不到；公司員工又被塞進受限群組的帳號也叫不到。
 3. 底版分公司：別家公司的底版選不到、硬塞也不出檔。
+4. 資料用按的人自己的權限讀：權限開關表把某個功能的「查」關掉，就不出檔（不出少一章的簡報）。
+5. 產出的檔只有按的人自己拿得到，不掛在工程上。
 """
 import base64
 from datetime import date
@@ -15,15 +18,24 @@ from freezegun import freeze_time
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
 
+from odoo.addons.construction_company_dashboard.tests.test_access_switch import SwitchTools
 from odoo.addons.construction_company_dashboard.tests.test_dashboard_indicators import (
     FOUND_DATE, FROZEN_NOW, SUPERVISOR_ADMIN, TODAY, DashIndicatorCase,
 )
+from odoo.addons.construction_supervision_base.models import access_features as af
 
 from .common import break_package, make_template, read_back
 
 OPERATOR_GROUP = 'construction_supervision_base.group_operator'
 MANAGER_GROUP = 'construction_supervision_base.group_engineering_manager'    # 工程管理者＝代操作員＋系統管理員
 STAFF_GROUP = 'construction_supervision_base.group_company_staff'
+CONTRACTOR_MANAGER_GROUP = 'construction_company_dashboard.group_contractor_manager'    # 營造廠主管（受限帳號）
+WIZARD = 'construction.briefing.export.wizard'
+TEMPLATE = 'construction.briefing.template'
+WRITE_OPERATIONS = ('write', 'create', 'unlink')
+# 簡報要讀的功能（權限開關表的列）→ 關掉「查」以後錯誤訊息裡要出現的功能名稱
+SOURCE_FEATURES = (('b.progress', '進度與排程'), ('b.daily_log', '施工日誌'), ('b.review', '送審管制'),
+                   ('b.defect', '缺失改善'))
 ROWS_PER_SLIDE = 3
 PPTX_FILL_LOGGER = 'odoo.addons.construction_briefing.utils.pptx_fill'
 REVIEW_COUNT = 5
@@ -35,7 +47,7 @@ AFTER_CUTOFF = date(2026, 11, 20)
 
 
 @tagged('post_install', '-at_install', 'construction_briefing')
-class TestBriefingExport(DashIndicatorCase):
+class TestBriefingExport(DashIndicatorCase, SwitchTools):
 
     @classmethod
     def setUpClass(cls):
@@ -45,6 +57,7 @@ class TestBriefingExport(DashIndicatorCase):
         # 兩家公司都能切換的工程管理者：看得到別家公司的底版，但拿它產這個工程的簡報要被擋
         cls.multi = cls._user('brief_multi', [MANAGER_GROUP], cls.co_s, cls.co_s | cls.co_a)
         cls.staff = cls._user('brief_staff', [STAFF_GROUP], cls.co_s)
+        cls.staff_two = cls._user('brief_staff_two', [STAFF_GROUP], cls.co_s)
         cls.template = cls.env['construction.briefing.template'].create({
             'name': 'BRIEF 底版', 'company_id': cls.co_s.id, 'pptx_filename': 'brief.pptx',
             'pptx_file': base64.b64encode(make_template(three_d=True, body_rows=ROWS_PER_SLIDE))})
@@ -71,17 +84,25 @@ class TestBriefingExport(DashIndicatorCase):
             'project_id': (project or self.pa).id, 'template_id': (template or self.template).id, 'date_to': TODAY})
 
     def _export(self, user, **kwargs):
-        action = self._wizard(user, **kwargs).action_export()
+        """按「產出並下載」。回產出視窗的紀錄（檔在 output_file、檔名在 output_filename）。"""
+        wizard = self._wizard(user, **kwargs)
+        action = wizard.action_export()
         self.assertEqual(action['type'], 'ir.actions.act_url')
-        attachment_id = int(action['url'].split('/web/content/')[1].split('?')[0])
-        return self.env['ir.attachment'].browse(attachment_id)
+        self.assertIn('model=%s&id=%s&field=output_file' % (WIZARD, wizard.id), action['url'])
+        return wizard
+
+    def _content(self, wizard):
+        return base64.b64decode(wizard.with_context(bin_size=False).output_file)
+
+    def _project_files(self):
+        """掛在工程 PA 上的附件。"""
+        return self.env['ir.attachment'].search([('res_model', '=', 'project.project'), ('res_id', '=', self.pa.id)])
 
     @freeze_time(FROZEN_NOW)
     def test_exported_numbers_are_the_system_numbers(self):
-        attachment = self._export(self.manager)
-        self.assertTrue(attachment.name.endswith('_20261105.pptx'))
-        self.assertEqual((attachment.res_model, attachment.res_id), ('project.project', self.pa.id))
-        result = read_back(attachment.raw)
+        wizard = self._export(self.manager)
+        self.assertTrue(wizard.output_filename.endswith('_20261105.pptx'))
+        result = read_back(self._content(wizard))
         # 文字：工程名稱照原樣（夾具的名稱故意放了 <script> 與引號）、截止日民國寫法
         self.assertEqual(result['texts'][0][0], '工程：%s（115年11月5日）' % self.pa.name)
         # 工期、進度：與儀表板同一份（PA：第 4／21 工作天剩 17；預定 12、實際 5、落後 7）
@@ -115,28 +136,101 @@ class TestBriefingExport(DashIndicatorCase):
         self.assertEqual(data['values']['defect.safety'], '2')
 
     @freeze_time(FROZEN_NOW)
-    def test_reexport_replaces_previous_file_only(self):
-        """同一天再產一次：上一次產出的那一份換掉，不累積；使用者自己傳到工程上的同名檔不動。"""
-        first = self._export(self.manager)
-        mine = self.env['ir.attachment'].create({
-            'name': first.name, 'raw': b'user file', 'res_model': 'project.project', 'res_id': self.pa.id})
-        second = self._export(self.manager)
-        self.assertFalse(first.exists())
-        self.assertTrue(second.exists())
-        self.assertTrue(mine.exists(), '沒有匯出標記的附件不可以被刪')
+    def test_output_belongs_to_the_one_who_exported(self):
+        """產出的檔放在產出視窗自己的紀錄上：不掛在工程上，別人（同公司的公司員工、工程管理者）讀不到那筆紀錄。
+
+        修前（0.1.0）：檔掛在工程上，能看工程的人都拿得到。"""
+        before = self._project_files()
+        wizard = self._export(self.staff)
+        self.assertEqual(self._project_files(), before, '工程上不可以多出附件')
+        self.assertTrue(self._content(wizard).startswith(b'PK'), '按的人自己拿得到檔')
+        # 欄位附件要在條件裡點名 res_field 才搜得到（核心預設把它們藏起來）
+        stored = self.env['ir.attachment'].sudo().search([
+            ('res_model', '=', WIZARD), ('res_id', '=', wizard.id), ('res_field', '=', 'output_file')])
+        self.assertEqual(stored.mapped('res_field'), ['output_file'], '檔存在產出視窗那筆紀錄的欄位上')
+        for other in (self.staff_two, self.manager, self.operator):
+            with self.subTest(other.login):
+                self.env.invalidate_all()
+                self.assertFalse(self.env[WIZARD].with_user(other).search([('id', '=', wizard.id)]))
+                with self.assertRaises(AccessError):
+                    self.env[WIZARD].with_user(other).browse(wizard.id).read(['output_file'])
+                with self.assertRaises(AccessError):
+                    stored.with_user(other).read(['datas'])
+        # 視窗紀錄被清掉（系統定期清暫存紀錄）時，檔跟著清掉
+        wizard.sudo().unlink()
+        self.assertFalse(stored.exists())
 
     @freeze_time(FROZEN_NOW)
-    def test_only_engineering_manager_can_export(self):
-        self._export(self.manager)
-        for user in (self.operator, self.staff, self.sup, self.plain):
+    def test_operator_and_company_staff_can_export(self):
+        """代操作員、公司員工產得出來，內容跟工程管理者產的一樣；底版只能選來用，不能改。"""
+        expected = read_back(self._content(self._export(self.manager)))
+        Template = self.env[TEMPLATE]
+        for user in (self.operator, self.staff):
             with self.subTest(user.login):
-                self.assertFalse(self.env['construction.briefing.template'].with_user(user).has_access('read'))
+                action = self._as(user, self.pa).action_open_briefing_wizard()
+                self.assertEqual(action['res_model'], WIZARD)
+                result = read_back(self._content(self._export(user)))
+                self.assertEqual(result, expected)
+                self.assertEqual(Template.with_user(user).search([('name', 'like', 'BRIEF')]), self.template)
+                for operation in WRITE_OPERATIONS:
+                    self.assertFalse(Template.with_user(user).has_access(operation), '底版：%s 不開' % operation)
+                with self.assertRaises(AccessError):
+                    self.template.with_user(user).write({'name': 'BRIEF 改名'})
+                with self.assertRaises(AccessError):
+                    Template.with_user(user).create({
+                        'name': 'BRIEF 自己傳的', 'company_id': self.co_s.id, 'pptx_filename': 'mine.pptx',
+                        'pptx_file': base64.b64encode(make_template())})
+        self.assertEqual(expected['slides'], 4)
+
+    @freeze_time(FROZEN_NOW)
+    def test_other_accounts_cannot_export(self):
+        """沒開的帳號：只帶工程後台使用者的內部帳號、一般內部帳號、營造廠主管。"""
+        for user in (self.sup, self.plain, self.mgr):
+            with self.subTest(user.login):
+                self.assertFalse(self.env[TEMPLATE].with_user(user).has_access('read'))
+                self.assertFalse(self.env[WIZARD].with_user(user).has_access('create'))
                 with self.assertRaises(AccessError):
                     self._wizard(user).action_export()
                 with self.assertRaises(AccessError):
                     self._as(user, self.pa).action_open_briefing_wizard()
                 with self.assertRaises(AccessError):
                     self._as(user, self.pa)._briefing_data(TODAY)
+
+    @freeze_time(FROZEN_NOW)
+    def test_staff_group_on_restricted_account_is_refused(self):
+        """公司員工群組被塞到受限帳號上（群組約束擋得住畫面，這裡用 SQL 繞過）：照受限帳號算，叫不到。
+
+        修前（只看群組）：這個帳號過得了伺服器端的檢查。"""
+        self._export(self.staff)
+        self.env.flush_all()
+        self.env.cr.execute('INSERT INTO res_groups_users_rel (gid, uid) VALUES (%s, %s) ON CONFLICT DO NOTHING',
+                            [self.env.ref(CONTRACTOR_MANAGER_GROUP).id, self.staff.id])
+        self.env.invalidate_all()
+        self.env.registry.clear_cache()
+        self.addCleanup(self.env.registry.clear_cache)
+        self.assertTrue(self.staff.has_group(STAFF_GROUP), '前提：公司員工群組還在')
+        self.assertFalse(self.staff._is_company_staff(), '前提：帶了營造廠主管群組就是受限帳號')
+        with self.assertRaises(AccessError):
+            self._as(self.staff, self.pa).action_open_briefing_wizard()
+        with self.assertRaises(AccessError):
+            self._as(self.staff, self.pa)._briefing_data(TODAY)
+        with self.assertRaises(AccessError):
+            self._wizard(self.staff).action_export()
+
+    @freeze_time(FROZEN_NOW)
+    def test_switch_table_read_off_means_no_file(self):
+        """權限開關表把簡報要讀的功能「查」關掉：這個等級的人產不出來（訊息寫是哪個功能），不出少一章的簡報；開回去就照常。
+
+        修前：「查」不在讀取層擋，被關掉的人照樣產得出來、資料都在裡面。"""
+        for feature, label in SOURCE_FEATURES:
+            with self.subTest(feature):
+                self._switch(af.SIDE_SUPERVISION, af.TIER_STAFF, feature, read=False)
+                with self.assertRaises(AccessError) as caught:
+                    self._wizard(self.staff).action_export()
+                self.assertIn(label, str(caught.exception))
+                self.assertTrue(self._content(self._export(self.operator)).startswith(b'PK'), '代操作員那一欄沒關：照常')
+                self._switch(af.SIDE_SUPERVISION, af.TIER_STAFF, feature, read=True)
+                self.assertTrue(self._content(self._export(self.staff)).startswith(b'PK'), '開回去就產得出來')
 
     @freeze_time(FROZEN_NOW)
     def test_template_of_another_company_is_not_usable(self):

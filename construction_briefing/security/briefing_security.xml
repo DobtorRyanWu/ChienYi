@@ -6,4 +6,11 @@
         <field name="model_id" ref="model_construction_briefing_template"/>
         <field name="domain_force">[('company_id', 'in', company_ids)]</field>
     </record>
+
+    <!-- 產出視窗的紀錄（上面放著產出的簡報檔）只有按的人自己讀得到：別人知道紀錄編號也下載不了。全域規則，管理員也一樣 -->
+    <record id="rule_briefing_export_wizard_owner" model="ir.rule">
+        <field name="name">查核簡報產出：只拿得到自己產出的</field>
+        <field name="model_id" ref="model_construction_briefing_export_wizard"/>
+        <field name="domain_force">[('create_uid', '=', user.id)]</field>
+    </record>
 </odoo>

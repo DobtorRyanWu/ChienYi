@@ -9,7 +9,7 @@
                     <field name="project_id" options="{'no_open': True}"/>
                     <field name="company_id" invisible="1"/>
                     <field name="template_id" options="{'no_create': True, 'no_open': True}"
-                           placeholder="這家公司還沒有底版時，請先到 系統設定 → 樣板設定 → 查核簡報底版 上傳"/>
+                           placeholder="這家公司還沒有底版時，請系統管理員先到 系統設定 → 樣板設定 → 查核簡報底版 上傳"/>
                     <field name="date_to"/>
                 </group>
                 <div class="alert alert-warning" role="alert" invisible="not template_problem">
