@@ -2,6 +2,8 @@
 """測試用的小底版：用 python-pptx 現做（不放真的簡報檔進 repo）。三張：文字、表格、圖表。
 
 0.3.0 另有兩份：make_photo_template（只有照片頁）、make_second_template（第二版各章各一張）。
+0.4.0（上台用的排法）：make_mixed_template（同一張有表也有圖）、make_image_template（單張圖片）、
+make_label_template（{{page.label}}）、make_stage_template（封面＋各章一張）。
 """
 import io
 import zipfile
@@ -212,3 +214,114 @@ def read_slides(content):
                 entry['charts'][shape.name] = {series.name: list(series.values) for series in plot.series}
         slides.append(entry)
     return slides
+
+
+# ── 0.4.0：上台用的排法（空的章節不出、單張圖片、摘錄表）──────────────────────
+IMAGE_SLOT = (Inches(1), Inches(1), Inches(6), Inches(2))      # 左、上、寬、高：3：1 的橫框
+IMAGE_SLOT_NOTE = '封面照片'
+LABEL_TITLE = '清單{{page.label}}'
+STAGE_COVER_TEXT = '{{cover.party1}}｜{{cover.party2}}｜{{cover.party3}}｜{{cover.party4}}'
+STAGE_REVIEW_TEXT = '審查中 {{review.pending}}／尚未送審 {{review.unsent}}'
+STAGE_TABLES = {
+    'basics': ('{{row.label}}', '{{row.value}}'),
+    'review_recent': ('{{row.name}}', '{{row.reviewDate}}', '{{row.status}}'),
+    'inspection_top': ('{{row.no}}', '{{row.type}}', '{{row.count}}'),
+    'test_top': ('{{row.name}}', '{{row.count}}', '{{row.pass}}', '{{row.fail}}', '{{row.pending}}'),
+    'defect_recent': ('{{row.date}}', '{{row.description}}', '{{row.category}}', '{{row.deadline}}', '{{row.improveDate}}'),
+    'plan': ('{{row.itemNo}}', '{{row.name}}'),
+}
+# 每一張放什麼：(表格…), (圖表…)
+STAGE_SLIDES = (
+    (('basics',), ()), (('review_recent',), ('review_status',)), (('inspection_top',), ()),
+    (('test_top',), ('test_result',)), (('defect_recent',), ('defect_category',)), ((), ('rain_monthly',)), (('plan',), ()),
+)
+STAGE_BODY_ROWS = 13
+
+
+def _add_table(slide, key, tokens, body_rows, top=Inches(1.2)):
+    frame = slide.shapes.add_table(1 + body_rows, len(tokens), Inches(0.4), top, Inches(5), Inches(2))
+    frame.name = 'table:' + key
+    for index, token in enumerate(tokens):
+        frame.table.cell(0, index).text = '欄 %d' % (index + 1)
+        frame.table.cell(1, index).text = token
+    return frame
+
+
+def _add_chart(slide, key, chart_type=XL_CHART_TYPE.BAR_CLUSTERED):
+    data = CategoryChartData()
+    data.categories = ['甲', '乙']
+    data.add_series('示意', (1, 2))
+    frame = slide.shapes.add_chart(chart_type, Inches(5.6), Inches(1.2), Inches(4), Inches(3), data)
+    frame.name = 'chart:' + key
+    return frame
+
+
+def _save(presentation):
+    output = io.BytesIO()
+    presentation.save(output)
+    return output.getvalue()
+
+
+def make_mixed_template(body_rows=3):
+    """兩張：第 1 張只有字；第 2 張同時有表（table:review）與圖（chart:defect_category）。"""
+    presentation = Presentation()
+    blank = presentation.slide_layouts[BLANK_LAYOUT]
+    presentation.slides.add_slide(blank).shapes.add_textbox(
+        Inches(1), Inches(1), Inches(8), Inches(1)).text_frame.text = '工程：{{project.name}}'
+    slide = presentation.slides.add_slide(blank)
+    slide.shapes.add_textbox(Inches(0.4), Inches(0.3), Inches(8), Inches(0.6)).text_frame.text = '應送 {{review.total}} 項'
+    _add_table(slide, 'review', TABLE_ROW_TOKENS, body_rows)
+    _add_chart(slide, 'defect_category', XL_CHART_TYPE.PIE)
+    return _save(presentation)
+
+
+def make_image_template(with_table=False):
+    """一張：image:cover 的橫框（裡面有說明字）＋一行字。with_table：同一張再放一張表（測「封面不算在有沒有資料裡」）。"""
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[BLANK_LAYOUT])
+    left, top, width, height = IMAGE_SLOT
+    slot = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, left, top, width, height)
+    slot.name = 'image:cover'
+    slot.text_frame.text = IMAGE_SLOT_NOTE
+    slide.shapes.add_textbox(Inches(1), Inches(4), Inches(8), Inches(0.6)).text_frame.text = '工程：{{project.name}}'
+    if with_table:
+        _add_table(slide, 'review', TABLE_ROW_TOKENS, 3, top=Inches(5))
+    return _save(presentation)
+
+
+def make_label_template(body_rows=3):
+    """一張：標題「清單{{page.label}}」＋ table:review。"""
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[BLANK_LAYOUT])
+    slide.shapes.add_textbox(Inches(0.4), Inches(0.3), Inches(8), Inches(0.6)).text_frame.text = LABEL_TITLE
+    _add_table(slide, 'review', TABLE_ROW_TOKENS, body_rows)
+    return _save(presentation)
+
+
+def make_stage_template():
+    """上台用的排法各章各一張：封面（image:cover＋四個單位）、基本資料、送審（圖＋摘錄）、自主檢查、檢試驗（圖＋摘錄）、
+    缺失（摘錄＋圓餅）、降雨（圖）、計畫書。"""
+    presentation = Presentation()
+    blank = presentation.slide_layouts[BLANK_LAYOUT]
+    slide = presentation.slides.add_slide(blank)
+    left, top, width, height = IMAGE_SLOT
+    slot = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, left, top, width, height)
+    slot.name = 'image:cover'
+    slot.text_frame.text = IMAGE_SLOT_NOTE
+    slide.shapes.add_textbox(Inches(1), Inches(4), Inches(8), Inches(0.6)).text_frame.text = STAGE_COVER_TEXT
+    for table_keys, chart_keys in STAGE_SLIDES:
+        slide = presentation.slides.add_slide(blank)
+        if 'review_recent' in table_keys:
+            slide.shapes.add_textbox(Inches(0.4), Inches(0.3), Inches(8), Inches(0.6)).text_frame.text = STAGE_REVIEW_TEXT
+        for key in table_keys:
+            _add_table(slide, key, STAGE_TABLES[key], STAGE_BODY_ROWS)
+        for key in chart_keys:
+            _add_chart(slide, key, XL_CHART_TYPE.PIE if key == 'defect_category' else XL_CHART_TYPE.BAR_CLUSTERED)
+    return _save(presentation)
+
+
+def read_crops(content):
+    """每一張圖片的裁切：{名稱: (左, 上, 右, 下)}（各是 0～1 的比例）。"""
+    presentation = Presentation(io.BytesIO(content))
+    return {shape.name: (shape.crop_left, shape.crop_top, shape.crop_right, shape.crop_bottom)
+            for slide in presentation.slides for shape in slide.shapes if shape.shape_type == MSO_SHAPE_TYPE.PICTURE}

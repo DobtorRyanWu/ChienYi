@@ -25,9 +25,13 @@ from odoo.addons.construction_company_dashboard.tests.test_dashboard_indicators 
 )
 from odoo.addons.construction_supervision_base.models import access_features as af
 
-from ..models.project_briefing import PHOTO_LIMIT
+from ..models.project_briefing import (
+    BASICS_ROWS, COVER_MIN_WIDTH, DEFECT_RECENT_ROWS, DEFECT_TEXT_LIMIT, EXCERPT_NAME_LIMIT, EXCERPT_ROWS, PHOTO_LIMIT,
+)
 from ..utils.pptx_fill import BriefingFillError
-from .common import break_package, make_second_template, make_template, read_back, read_slides
+from .common import (
+    break_package, make_second_template, make_stage_template, make_template, read_back, read_slides,
+)
 
 OPERATOR_GROUP = 'construction_supervision_base.group_operator'
 MANAGER_GROUP = 'construction_supervision_base.group_engineering_manager'    # 工程管理者＝代操作員＋系統管理員
@@ -507,3 +511,212 @@ class TestBriefingSecondEdition(DashIndicatorCase):
         self.assertIn('估驗 %s' % data['values']['estimate.text'], text)
         self.assertIn('計畫書 4／2／1', text)
         self.assertNotIn('{{', ''.join(t for slide in slides for t in slide['texts']))
+
+
+LONG_NAME = 'BRIEF 名稱很長的材料' + '甲' * EXCERPT_NAME_LIMIT
+LONG_DEFECT = 'BRIEF 很長的缺失說明' + '乙' * DEFECT_TEXT_LIMIT
+REVIEW_STATUS_CATEGORIES = ['合格', '條件式通過', '不合格', '審查中', '尚未送審']
+
+
+@tagged('post_install', '-at_install', 'construction_briefing')
+class TestBriefingStageEdition(DashIndicatorCase):
+    """上台用的排法（0.4.0；使用者：「我看到的內容看起來不是很好，至少是無法上臺報告」）：
+    一個主題一張——大字結論＋圖＋摘錄表；沒有資料的章節不出；封面帶工程照片、只列有填的單位。"""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.manager = cls._user('brief3_manager', [MANAGER_GROUP], cls.co_s)
+        cls.template = cls.env[TEMPLATE].create({
+            'name': 'BRIEF 上台版', 'company_id': cls.co_s.id, 'pptx_filename': 'brief3.pptx',
+            'pptx_file': base64.b64encode(make_stage_template())})
+        Application = cls.env['supervision.review.application']
+        # 1、2 合格；3 條件式通過；4 已送還沒審（名稱很長）；5 截止日之後才送；6 還沒送；7 審了不合格、沒填送審日期
+        for number, vals in enumerate((
+            {'review_date': date(2026, 10, 5), 'final_review_date': date(2026, 10, 8), 'final_review_result': 'pass'},
+            {'review_date': date(2026, 10, 6), 'final_review_date': date(2026, 10, 9), 'final_review_result': 'pass'},
+            {'review_date': date(2026, 10, 7), 'final_review_date': date(2026, 10, 10), 'final_review_result': 'conditional'},
+            {'review_date': date(2026, 10, 12), 'name': LONG_NAME},
+            {'review_date': AFTER_CUTOFF}, {}, {'final_review_result': 'fail'},
+        ), 1):
+            Application.create(dict({'project_id': cls.pa.id, 'name': 'BRIEF 材料 %d' % number,
+                                     'expected_review_date': date(2026, 10, number)}, **vals))
+
+    def _data(self, cutoff=TODAY, wanted=None):
+        self.env.invalidate_all()
+        return self._as(self.manager, self.pa)._briefing_data(cutoff, wanted=wanted)
+
+    @freeze_time(FROZEN_NOW)
+    def test_review_status_chart_adds_up_to_total(self):
+        data = self._data()
+        chart = data['charts']['review_status']
+        self.assertEqual(chart['categories'], REVIEW_STATUS_CATEGORIES)
+        (_label, counts), = chart['series']
+        self.assertEqual(counts, [2, 1, 1, 1, 2])
+        values = data['values']
+        self.assertEqual(sum(counts), int(values['review.total']), '每一項恰好落在一類')
+        self.assertEqual((values['review.total'], values['review.submitted'], values['review.approved'],
+                          values['review.pending'], values['review.unsent']), ('7', '5', '3', '1', '2'))
+        later = self._data(cutoff=AFTER_CUTOFF)['charts']['review_status']['series'][0][1]
+        self.assertEqual(later, [2, 1, 1, 2, 1], '截止日往後移：11-20 才送的那一項從尚未送審變成審查中')
+
+    @freeze_time(FROZEN_NOW)
+    def test_review_recent_rows_are_latest_submitted_first(self):
+        rows = self._data()['tables']['review_recent']
+        self.assertEqual([row['reviewDate'] for row in rows], ['115.10.12', '115.10.07', '115.10.06', '115.10.05'],
+                         '只列有送審日期、到截止日為止的，由新到舊（沒填送審日期的第 7 項、截止日後才送的第 5 項不列）')
+        self.assertEqual([row['status'] for row in rows], ['審查中', '條件式通過', '合格', '合格'],
+                         '用詞跟狀態圖一致')
+        self.assertEqual(rows[0]['name'], LONG_NAME[:EXCERPT_NAME_LIMIT] + '…', '名稱太長就截掉')
+        self.assertEqual([row['no'] for row in rows], ['1', '2', '3', '4'])
+        Application = self.env['supervision.review.application']
+        for number in range(EXCERPT_ROWS):
+            Application.create({'project_id': self.pa.id, 'name': 'BRIEF 新送的 %d' % number,
+                                'expected_review_date': date(2026, 10, 20), 'review_date': date(2026, 10, 20)})
+        rows = self._data()['tables']['review_recent']
+        self.assertEqual(len(rows), EXCERPT_ROWS, '最多列這麼多項')
+        self.assertEqual({row['reviewDate'] for row in rows}, {'115.10.20'})
+        self.assertEqual(len(self._data()['tables']['review']), 7 + EXCERPT_ROWS, '完整的管制表不受影響')
+
+    @freeze_time(FROZEN_NOW)
+    def test_basics_lists_only_filled_rows(self):
+        project = self._as(self.manager, self.pa)
+        blank = {token: '' for _label, token, _suffix in BASICS_ROWS}
+        filled = dict(blank, **{'project.name': '甲工程', 'project.contractAmount': '4,000', 'briefing.date': '115年11月5日'})
+        self.pa.write({'contract_amount_manual': True, 'contract_amount': 4000.0})
+        self.assertEqual(project._briefing_basics(filled), [
+            {'label': '工程名稱', 'value': '甲工程'}, {'label': '契約金額', 'value': '4,000 元'},
+            {'label': '資料截止日', 'value': '115年11月5日'}], '沒填的不列（修前：契約編號、監造單位各留一列空白）')
+        rows = self._data()['tables']['basics']
+        self.assertEqual(rows[0], {'label': '工程名稱', 'value': self.pa.name})
+        self.assertTrue(all(row['value'].strip() for row in rows))
+        labels = [row['label'] for row in rows]
+        self.assertEqual(labels, [label for label, _token, _suffix in BASICS_ROWS if label in labels], '順序照定義')
+        # 沒填契約金額：不印「0 元」
+        with patch.object(type(self.env['project.project']), '_dash_amount_percent', return_value=0.0):
+            self.pa.sudo().write({'contract_amount_manual': True, 'contract_amount': 0})
+        self.env.invalidate_all()
+        self.assertFalse(self.pa.contract_amount, '前提：手動輸入 0 寫得進去')
+        self.assertNotIn('契約金額', [row['label'] for row in project._briefing_basics(dict(filled, **{'project.contractAmount': '0'}))])
+
+    @freeze_time(FROZEN_NOW)
+    def test_cover_parties_list_only_filled_ones_in_order(self):
+        self.pa.sudo().write({'authority_name': 'BRIEF 機關', 'management_company_name': False})
+        values = self._data()['values']
+        parties = [values['cover.party%d' % number] for number in (1, 2, 3, 4)]
+        self.assertEqual(parties[0], '主辦機關　BRIEF 機關')
+        self.assertFalse([party for party in parties if party.startswith('監造單位')], '沒填的單位不列')
+        filled = [party for party in parties if party]
+        self.assertEqual(parties, filled + [''] * (4 - len(filled)), '有填的往前排，用不到的格子是空白')
+        self.pa.sudo().write({'management_company_name': 'BRIEF 監造'})
+        self.assertEqual(self._data()['values']['cover.party2'], '監造單位　BRIEF 監造')
+
+    def test_top_rows_are_the_most_frequent_ones(self):
+        rows = [{'no': str(number), 'name': name, 'count': str(count)}
+                for number, (name, count) in enumerate((('甲', 1), ('乙', 5), ('丙', 5), ('丁', 0), ('戊', 9)), 1)]
+        Project = self.env['project.project']
+        top = Project._briefing_top_rows(rows, limit=3)
+        self.assertEqual([(row['no'], row['name']) for row in top], [('1', '戊'), ('2', '乙'), ('3', '丙')],
+                         '次數多的在前、同次數維持原順序、項次重編')
+        self.assertEqual(rows[0]['no'], '1', '原本的表不被改到')
+        self.assertEqual(len(Project._briefing_top_rows(rows)), len(rows), '不到上限就全部列')
+        self.assertEqual(Project._briefing_top_rows([]), [])
+
+    @freeze_time(FROZEN_NOW)
+    def test_test_chart_and_top_rows_match_the_statistics(self):
+        data = self._data()
+        values = data['values']
+        self.assertEqual(data['charts']['test_result'], {
+            'categories': ['合格', '不合格', '待判定'],
+            'series': [('次數', [int(values['test.pass']), int(values['test.fail']), int(values['test.pending'])])]})
+        self.assertEqual(sum(data['charts']['test_result']['series'][0][1]), int(values['test.total']))
+        self.assertGreater(int(values['test.total']), 0, '前提：夾具有檢試驗紀錄')
+        self.assertEqual([row['name'] for row in data['tables']['test_top']],
+                         [row['name'] for row in sorted(data['tables']['test'], key=lambda row: -int(row['count']))][:EXCERPT_ROWS])
+
+    @freeze_time(FROZEN_NOW)
+    def test_rain_chart_is_the_monthly_table(self):
+        sheets = self.env['daily.log.sheet'].search([('project_id', '=', self.pa.id), ('log_date', '<=', TODAY)])
+        self.assertTrue(sheets, '前提：PA 有施工日誌')
+        sheets[0].sudo().write({'weather_am': 'rainy', 'weather_pm': 'sunny'})
+        data = self._data()
+        chart = data['charts']['rain_monthly']
+        (label, counts), = chart['series']
+        self.assertEqual(label, '降雨天數')
+        self.assertEqual(counts, [int(row['rainDays']) for row in data['tables']['rain']])
+        self.assertEqual(len(chart['categories']), len(data['tables']['rain']))
+        self.assertEqual(sum(counts), int(data['values']['rain.total']))
+        self.assertGreaterEqual(sum(counts), 1)
+        first = sheets.sorted('log_date')[0].log_date
+        self.assertEqual(chart['categories'][0], '%d/%02d' % (first.year - 1911, first.month))
+
+    @freeze_time(FROZEN_NOW)
+    def test_defect_recent_rows(self):
+        safety = {'check_type': 'safety_env', 'defect_category': 'safety'}
+        self._defect(self.pa, 'notified', deadline=date(2026, 11, 3),
+                     extra=dict(safety, found_date=date(2026, 11, 1), notification_date=date(2026, 11, 1)))
+        self._defect(self.pa, 'notified', extra={
+            'check_type': 'safety_env', 'defect_category': 'environment', 'defect_description': LONG_DEFECT,
+            'found_date': date(2026, 11, 2), 'notification_date': date(2026, 11, 2)})
+        self._defect(self.pa, 'notified', extra=dict(safety, found_date=AFTER_CUTOFF, notification_date=AFTER_CUTOFF))
+        rows = self._data()['tables']['defect_recent']
+        self.assertEqual(len(rows), DEFECT_RECENT_ROWS, '夾具原有 6 件＋這裡 2 件，只摘錄最近的幾件')
+        self.assertEqual([row['no'] for row in rows], [str(number) for number in range(1, DEFECT_RECENT_ROWS + 1)])
+        self.assertEqual([(row['date'], row['category']) for row in rows[:2]], [('115.11.02', '環境'), ('115.11.01', '職安')],
+                         '由新到舊；截止日之後才發現的那一件不列')
+        self.assertEqual(rows[0]['description'], LONG_DEFECT[:DEFECT_TEXT_LIMIT] + '…')
+        self.assertEqual(rows[1]['deadline'], '115.11.03')
+        self.assertEqual(rows[1]['improveDate'], '改善中')
+        self.assertEqual({row['date'] for row in rows[2:]}, {'115.10.01'})
+        self.assertEqual({row['category'] for row in rows[2:]}, {'施工'})
+        later = self._data(cutoff=AFTER_CUTOFF)['tables']['defect_recent']
+        self.assertEqual(later[0]['date'], '115.11.20')
+
+    def test_cover_image_is_the_middle_one_of_the_wide_landscape_photos(self):
+        Project = self.env['project.project']
+
+        def photos(*sizes):
+            return [{'image': b'photo %d' % index, 'width': width, 'height': height, 'no': str(index)}
+                    for index, (width, height) in enumerate(sizes)]
+        self.assertIsNone(Project._briefing_cover_image([]))
+        wide = COVER_MIN_WIDTH
+        cases = (
+            ('夠寬的橫式有三張：挑中間那一張', photos((720, 540), (wide, 900), (wide + 400, 1200), (wide, 675), (900, wide)), 2),
+            ('沒有夠寬的：從最寬的橫式裡挑中間', photos((720, 405), (720, 540), (720, 540), (600, 400)), 1),
+            ('只有直式：挑最寬的', photos((400, 800), (600, 900)), 1),
+            ('只有一張', photos((300, 200)), 0),
+        )
+        for label, items, expected in cases:
+            with self.subTest(label):
+                chosen = Project._briefing_cover_image(items)
+                self.assertEqual(chosen, {key: items[expected][key] for key in ('image', 'width', 'height')})
+
+    @freeze_time(FROZEN_NOW)
+    def test_export_leaves_out_empty_chapters_and_fills_the_rest(self):
+        """按「產出並下載」：計畫書一筆都沒有 → 那一張不出；其餘各章填得進去、沒有殘留代號、封面有照片。
+
+        修前（0.3.0）：沒有資料的章節照樣出一張只有「（無資料）」的空表。"""
+        for shot_at in PHOTO_BEFORE:
+            self._photo(self.pa, shot_at)
+        self.assertFalse(self.env['supervision.plan.control'].search([('project_id', '=', self.pa.id)]), '前提：PA 沒有計畫書')
+        self.env.invalidate_all()
+        wizard = self.env[WIZARD].with_user(self.manager).create({
+            'project_id': self.pa.id, 'template_id': self.template.id, 'date_to': TODAY})
+        self.assertFalse(wizard.template_problem, '底版沒有系統不認得的東西')
+        wizard.action_export()
+        slides = read_slides(base64.b64decode(wizard.with_context(bin_size=False).output_file))
+        data = self._data()
+        names = [name for slide in slides for name in slide['names']]
+        self.assertNotIn('table:plan', names, '沒有計畫書：那一張不出')
+        tables = {name: rows for slide in slides for name, rows in slide['tables'].items()}
+        for key in ('basics', 'review_recent', 'test_top', 'defect_recent'):
+            self.assertTrue(data['tables'][key], '前提：%s 有資料' % key)
+            self.assertEqual(len(tables['table:' + key]) - 1, len(data['tables'][key]), key)
+        if not data['tables']['inspection_top']:
+            self.assertNotIn('table:inspection_top', names)
+        charts = {name: series for slide in slides for name, series in slide['charts'].items()}
+        self.assertEqual(charts['chart:review_status'], {'項數': [2.0, 1.0, 1.0, 1.0, 2.0]})
+        self.assertEqual([name for name, *_frame in slides[0]['pictures']], ['圖片 cover'], '封面放了照片')
+        self.assertIn('審查中 1／尚未送審 2', [text for slide in slides for text in slide['texts']])
+        self.assertNotIn('{{', ''.join(text for slide in slides for text in slide['texts']))
+        self.assertNotIn('（無資料）', [cell for rows in tables.values() for row in rows for cell in row])

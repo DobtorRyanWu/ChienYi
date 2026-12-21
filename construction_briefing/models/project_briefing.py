@@ -19,6 +19,16 @@
 * 降雨天數：施工日誌的上午／下午天氣
 * 施工照片：supervision.photo 到截止日為止的照片，照拍攝日期平均挑幾張
 
+0.4.0（2026-12-21，使用者：「我看到的內容看起來不是很好，至少是無法上臺報告」）改成上台用的排法，比照原本那份查核簡報：
+一個主題一張、標題下一行大字結論、表格只放摘錄（逐筆的看管制總表）、能畫圖的畫圖。多給這幾樣（都是從上面同一批資料整理的）：
+* 工程基本資料表（basics）：有填的才列，沒填的那一列不出
+* 封面：單位（cover.party1～4，有填的才列）、封面照片（image:cover，最近拍的照片裡挑一張橫的）
+* 材料設備送審：狀態圖（合格／條件式通過／不合格／審查中／尚未送審）＋最近送審的幾項
+* 自主檢查、材料檢(試)驗：次數最多的幾項；檢(試)驗另有結果圖（合格／不合格／待判定）
+* 缺失：最近的幾件（發現日期、缺失事項、類別、限期、改善完成）
+* 降雨天數：每月降雨天數圖
+沒有資料的那一張由 pptx_fill 整張拿掉（不出只寫「無資料」的投影片）。
+
 都以按按鈕的人的權限讀（不 sudo）。權限開關表上「查」被關掉的功能：跟匯出、印報表同一條規則，有一項不能看就整份不出
 （_briefing_check_sources），不出「少一章」的簡報。
 """
@@ -87,9 +97,48 @@ TABLE_PLAN = 'plan'
 TABLE_INSPECTION = 'inspection'
 TABLE_TEST = 'test'
 TABLE_RAIN = 'rain'
+TABLE_BASICS = 'basics'
+TABLE_REVIEW_RECENT = 'review_recent'
+TABLE_INSPECTION_TOP = 'inspection_top'
+TABLE_TEST_TOP = 'test_top'
+TABLE_DEFECT_RECENT = 'defect_recent'
 CHART_DEFECT_CATEGORY = 'defect_category'
 CHART_PROGRESS_CURVE = 'progress_curve'
+CHART_REVIEW_STATUS = 'review_status'
+CHART_TEST_RESULT = 'test_result'
+CHART_RAIN_MONTHLY = 'rain_monthly'
 PHOTO_CONSTRUCTION = 'construction'
+IMAGE_COVER = 'cover'
+# 摘錄表放幾列：一張投影片放得下、字級還夠投影（13 級以上）的列數。逐筆完整的看各自的管制總表
+EXCERPT_ROWS = 8
+DEFECT_RECENT_ROWS = 5
+DEFECT_TEXT_LIMIT = 26                   # 缺失事項超過這麼多字就截掉（整張寬的表，一列排一行）
+ELLIPSIS = '…'
+REVIEW_PENDING_LABEL = '審查中'
+REVIEW_UNSENT_LABEL = '尚未送審'
+REVIEW_RESULT_LABELS = (('pass', '合格'), ('conditional', '條件式通過'), ('fail', '不合格'))
+REVIEW_STATUS_SERIES_LABEL = '項數'
+TEST_RESULT_SERIES_LABEL = '次數'
+TEST_RESULT_CATEGORIES = ('合格', '不合格', '待判定')
+RAIN_SERIES_LABEL = '降雨天數'
+DEFECT_IMPROVING_LABEL = '改善中'
+# 封面下方的單位：有填的才列，依序放進 cover.party1～4。系統沒有設計單位的欄位，所以不列（要放請在 PowerPoint 補）
+COVER_PARTY_SLOTS = 4
+COVER_PARTY_FORMAT = '%s　%s'
+# 封面照片：從簡報挑的那幾張施工照片裡挑。封面那一格是橫的、又要放大到整個版面寬，所以先看夠不夠寬
+# （太小的圖放大會糊）；候選有好幾張時挑拍攝時間在中間的那一張——施工中段的畫面，
+# 最早與最新的常常是告示牌、空地或完工後的零星照片（開發站工程 500 頭尾兩張都是告示牌）
+COVER_MIN_WIDTH = 1200
+EXCERPT_NAME_LIMIT = 24                  # 摘錄表裡的名稱超過這麼多字就截掉（半張寬的表，一列排兩行以內）
+# 工程基本資料表的列：(標籤, 代號, 接在後面的字)。值是空白的那一列不出
+BASICS_ROWS = (
+    ('工程名稱', 'project.name', ''), ('契約編號', 'project.contractNo', ''), ('主辦機關', 'project.authority', ''),
+    ('監造單位', 'project.supervision', ''), ('施工廠商', 'project.contractor', ''), ('工程地點', 'project.location', ''),
+    ('契約金額', 'project.contractAmount', ' 元'), ('開工日期', 'project.startDate', ''),
+    ('契約完工日期', 'project.endDate', ''), ('工期', 'workday.text', ''), ('進度', 'progress.text', ''),
+    ('已估驗', 'estimate.text', ''), ('資料截止日', 'briefing.date', ''),
+)
+CONTRACT_AMOUNT_TOKEN = 'project.contractAmount'
 FULL_PERCENT = 100.0
 NO_ESTIMATE_TEXT = '尚無估驗'
 NO_INSPECTION_TEXT = '尚無施工自主檢查紀錄（草稿不計）'
@@ -166,8 +215,15 @@ BRIEFING_TOKENS = (
     ('defect.safety', '職安類缺失件數'),
     ('defect.environment', '環境類缺失件數'),
     ('defect.construction', '施工類缺失件數'),
+    ('review.pending', '材料設備送審：審查中項數（已送、還沒有審查結果）'),
+    ('review.unsent', '材料設備送審：尚未送審項數'),
+    ('cover.party1', '封面單位第 1 個（主辦機關、監造單位、施工廠商裡有填的依序放；寫法：主辦機關　○○○）'),
+    ('cover.party2', '封面單位第 2 個（沒有就是空白）'),
+    ('cover.party3', '封面單位第 3 個'),
+    ('cover.party4', '封面單位第 4 個'),
     ('page.no', '第幾張（表格放不下自動加頁時）'),
     ('page.total', '共幾張'),
+    ('page.label', '頁次（只有一張時空白；兩張以上是「（1／3）」）'),
 )
 # 表格每一列可以寫的欄位：{{row.欄位}}。材料設備送審管制表沿用印出來那份的欄位
 BRIEFING_TABLES = {
@@ -200,9 +256,36 @@ BRIEFING_TABLES.update({
         ('month', '月份'), ('logDays', '有施工日誌的天數'), ('rainDays', '降雨天數'),
     )),
 })
+BRIEFING_TABLES.update({
+    TABLE_BASICS: ('工程基本資料（有填的才列）', (('label', '項目'), ('value', '內容'))),
+    TABLE_REVIEW_RECENT: ('材料設備送審：最近送審的 %d 項（摘錄）' % EXCERPT_ROWS, (
+        ('no', '項次'), ('name', '材料(設備)名稱'), ('reviewDate', '送審日期'), ('finalReviewDate', '審查日期'),
+        ('status', '審查結果（還沒審完寫「審查中」）'),
+    )),
+    TABLE_INSPECTION_TOP: ('施工自主檢查：次數最多的 %d 種檢查類型（摘錄）' % EXCERPT_ROWS, (
+        ('no', '項次'), ('type', '施工項目（檢查類型）'), ('count', '檢查次數'), ('pass', '合格'),
+        ('conditional', '條件合格'), ('fail', '不合格'), ('none', '未判定'), ('passRate', '合格率（%）'),
+    )),
+    TABLE_TEST_TOP: ('材料檢(試)驗：次數最多的 %d 個試驗工項（摘錄）' % EXCERPT_ROWS, (
+        ('no', '項次'), ('name', '試驗工項'), ('items', '試驗項目數'), ('count', '檢(試)驗次數'), ('pass', '合格'), ('fail', '不合格'),
+        ('pending', '待判定'), ('lastDate', '最近一次抽樣（或進場）日期'),
+    )),
+    TABLE_DEFECT_RECENT: ('缺失：最近發現的 %d 件（摘錄）' % DEFECT_RECENT_ROWS, (
+        ('no', '項次'), ('date', '發現日期'), ('description', '缺失事項（超過 %d 字截掉）' % DEFECT_TEXT_LIMIT),
+        ('category', '類別（職安／環境／施工）'), ('deadline', '限期完成日期'), ('improveDate', '改善完成日期（還沒完成寫「改善中」）'),
+    )),
+})
 BRIEFING_CHARTS = {
     CHART_DEFECT_CATEGORY: '缺失依類別（職安／環境／施工）件數',
     CHART_PROGRESS_CURVE: '進度曲線（每月月底的累計預定、累計實際；請用折線圖）',
+    CHART_REVIEW_STATUS: '材料設備送審狀態（合格／條件式通過／不合格／審查中／尚未送審）項數',
+    CHART_TEST_RESULT: '材料檢(試)驗結果（合格／不合格／待判定）次數',
+    CHART_RAIN_MONTHLY: '每月降雨天數（有施工日誌的月份）',
+}
+# 單張圖片：{名稱: 說明}。底版把方框命名成 image:名稱
+BRIEFING_IMAGES = {
+    IMAGE_COVER: ('封面照片（簡報挑的那幾張施工照片裡，寬 %d 像素以上的橫式照片中拍攝時間在中間的一張；'
+                  '沒有夠寬的就從最寬的橫式照片裡挑）' % COVER_MIN_WIDTH),
 }
 # 照片組：{名稱: (說明, 圖說可以寫的欄位)}。底版把照片方框命名成 photo:名稱、圖說命名成 caption:名稱
 BRIEFING_PHOTOS = {
@@ -273,8 +356,9 @@ class ProjectProjectBriefing(models.Model):
     def _briefing_data(self, cutoff, wanted=None):
         """這個工程到 cutoff（含）為止的簡報資料：{'values': {...}, 'tables': {...}, 'charts': {...}, 'photos': {...}}。
 
+        回傳另有 'images': {名稱: 圖或 None}。
         wanted：底版讀出來的結果（scan_template 的回傳）。進度曲線要逐日算、照片要讀檔縮圖，比較花時間，
-        底版沒放就不算；沒給 wanted 就全部算。文字代號與表格都便宜，一律算。
+        底版沒放就不算；沒給 wanted 就全部算。文字代號、表格與其他的圖都便宜，一律算。
         """
         self.ensure_one()
         self._briefing_check_user()
@@ -288,22 +372,81 @@ class ProjectProjectBriefing(models.Model):
         values.update(self._briefing_workday_values(cutoff))
         values.update(self._briefing_progress_values(cutoff))
         values.update(self._briefing_estimate_values(cutoff))
-        tables, charts, photos = {}, {}, {}
-        for key, builder in (
-            (TABLE_REVIEW, self._briefing_review), (TABLE_WORKS, self._briefing_works), (TABLE_PLAN, self._briefing_plan),
-            (TABLE_INSPECTION, self._briefing_inspections), (TABLE_TEST, self._briefing_tests), (TABLE_RAIN, self._briefing_rain),
-        ):
+        values.update(self._briefing_cover_values())
+        tables, charts, photos, images = {}, {}, {}, {}
+        tables[TABLE_BASICS] = self._briefing_basics(values)
+        for key, builder in ((TABLE_WORKS, self._briefing_works), (TABLE_PLAN, self._briefing_plan)):
             tables[key], table_values = builder(cutoff)
             values.update(table_values)
+        (tables[TABLE_REVIEW], review_values, tables[TABLE_REVIEW_RECENT],
+         charts[CHART_REVIEW_STATUS]) = self._briefing_review(cutoff)
+        tables[TABLE_INSPECTION], inspection_values = self._briefing_inspections(cutoff)
+        tables[TABLE_INSPECTION_TOP] = self._briefing_top_rows(tables[TABLE_INSPECTION])
+        tables[TABLE_TEST], test_values, charts[CHART_TEST_RESULT] = self._briefing_tests(cutoff)
+        tables[TABLE_TEST_TOP] = self._briefing_top_rows(tables[TABLE_TEST])
+        tables[TABLE_RAIN], rain_values, charts[CHART_RAIN_MONTHLY] = self._briefing_rain(cutoff)
         charts[CHART_DEFECT_CATEGORY], defect_values = self._briefing_defects(cutoff)
-        values.update(defect_values)
+        tables[TABLE_DEFECT_RECENT] = self._briefing_defect_recent(cutoff)
+        for more in (review_values, inspection_values, test_values, rain_values, defect_values):
+            values.update(more)
         if needs('charts', CHART_PROGRESS_CURVE):
             charts[CHART_PROGRESS_CURVE] = self._briefing_progress_curve(cutoff)
         photo_records = self._briefing_photo_records(cutoff)
         values['photo.total'] = str(len(photo_records))
+        picked = None
         if needs('photos', PHOTO_CONSTRUCTION):
-            photos[PHOTO_CONSTRUCTION] = self._briefing_photos(photo_records)
-        return {'values': values, 'tables': tables, 'charts': charts, 'photos': photos}
+            picked = photos[PHOTO_CONSTRUCTION] = self._briefing_photos(photo_records)
+        if needs('images', IMAGE_COVER):
+            # 封面從同一批照片裡挑（已經讀好、縮好了，不用再讀一次檔）；底版沒放施工照片時才另外讀
+            images[IMAGE_COVER] = self._briefing_cover_image(
+                picked if picked is not None else self._briefing_photos(photo_records))
+        return {'values': values, 'tables': tables, 'charts': charts, 'photos': photos, 'images': images}
+
+    def _briefing_cover_values(self):
+        """封面下方的單位：有填的才列，依序放進 cover.party1～4（用不到的是空白，不會留一個只有「監造單位」四個字的空格）。"""
+        parties = [(label, name.strip()) for label, name in (
+            ('主辦機關', self.authority_name or ''), ('監造單位', self.management_company_name or ''),
+            ('施工廠商', contractor_name(self) or ''),
+        ) if name.strip()]
+        return {
+            'cover.party%d' % (index + 1): COVER_PARTY_FORMAT % parties[index] if index < len(parties) else ''
+            for index in range(COVER_PARTY_SLOTS)
+        }
+
+    def _briefing_basics(self, values):
+        """工程基本資料表：BASICS_ROWS 裡有值的才列（沒填契約編號、監造單位的工程，不出一列空白）。"""
+        rows = []
+        for label, token, suffix in BASICS_ROWS:
+            value = (values.get(token) or '').strip()
+            if token == CONTRACT_AMOUNT_TOKEN and not self.contract_amount:
+                continue                                # 沒填契約金額：不印「0 元」
+            if value:
+                rows.append({'label': label, 'value': value + suffix})
+        return rows
+
+    @api.model
+    def _briefing_top_rows(self, rows, count_field='count', limit=EXCERPT_ROWS):
+        """次數最多的幾列（同次數的維持原本的順序），項次重新編。rows 是統計表的列（每列一個 dict，數字是字串）。"""
+        ordered = sorted(rows, key=lambda row: -int(row.get(count_field) or 0))[:limit]
+        return [dict(row, no=str(sequence)) for sequence, row in enumerate(ordered, 1)]
+
+    @api.model
+    def _briefing_cover_image(self, photos):
+        """封面照片：photos（_briefing_photos 挑好縮好的，照拍攝日期由舊到新）裡，
+        候選＝夠寬（COVER_MIN_WIDTH 以上）的橫式照片；沒有夠寬的，候選＝最寬的那幾張橫式照片；連橫的都沒有，候選＝最寬的那幾張。
+        從候選裡挑拍攝時間在中間的那一張；一張照片都沒有回 None（封面那一格留底色）。
+        產出後是一般的圖片，可以在 PowerPoint 換掉、調整裁剪範圍。
+        """
+        if not photos:
+            return None
+        landscape = [photo for photo in photos if photo['width'] >= photo['height']]
+        candidates = [photo for photo in landscape if photo['width'] >= COVER_MIN_WIDTH]
+        if not candidates:
+            pool = landscape or photos
+            widest = max(photo['width'] for photo in pool)
+            candidates = [photo for photo in pool if photo['width'] == widest]
+        chosen = candidates[len(candidates) // 2]
+        return {'image': chosen['image'], 'width': chosen['width'], 'height': chosen['height']}
 
     def _briefing_project_values(self, cutoff):
         return {
@@ -379,11 +522,36 @@ class ProjectProjectBriefing(models.Model):
             return bool(application.final_review_result)
         submitted = applications.filtered(lambda a: (a.review_date and a.review_date <= cutoff) or reviewed(a))
         approved = applications.filtered(lambda a: a.final_review_result in REVIEW_APPROVED_RESULTS and reviewed(a))
+        # 狀態圖（0.4.0）：到截止日為止，每一項恰好落在一類——有審查結果的照結果分；已送但還沒有結果的是審查中；其餘尚未送審
+        judged = {key: len(applications.filtered(lambda a, key=key: a.final_review_result == key and reviewed(a)))
+                  for key, _label in REVIEW_RESULT_LABELS}
+        pending = len(submitted) - sum(judged.values())
+        unsent = len(applications) - len(submitted)
+        chart = {
+            'categories': [label for _key, label in REVIEW_RESULT_LABELS] + [REVIEW_PENDING_LABEL, REVIEW_UNSENT_LABEL],
+            'series': [(REVIEW_STATUS_SERIES_LABEL, [judged[key] for key, _label in REVIEW_RESULT_LABELS] + [pending, unsent])],
+        }
+        # 最近送審的幾項（摘錄）：有實際送審日期、到截止日為止的，由新到舊
+        recent = applications.filtered(lambda a: a.review_date and a.review_date <= cutoff).sorted(
+            key=lambda a: (a.review_date, a.id), reverse=True)[:EXCERPT_ROWS]
+        recent_rows = []
+        result_labels = dict(REVIEW_RESULT_LABELS)
+        for sequence, application in enumerate(recent, 1):
+            row = review_control._item(application, sequence)
+            if len(row['name']) > EXCERPT_NAME_LIMIT:
+                row['name'] = row['name'][:EXCERPT_NAME_LIMIT] + ELLIPSIS
+            done = reviewed(application)
+            row['finalReviewDate'] = row['finalReviewDate'] if done else ''
+            # 用詞跟旁邊的狀態圖一致（系統欄位的選項名稱；管制總表印的是「條件通過」）
+            row['status'] = (result_labels.get(application.final_review_result) if done else '') or REVIEW_PENDING_LABEL
+            recent_rows.append(row)
         return rows, {
             'review.total': str(len(applications)),
             'review.submitted': str(len(submitted)),
             'review.approved': str(len(approved)),
-        }
+            'review.pending': str(pending),
+            'review.unsent': str(unsent),
+        }, recent_rows, chart
 
     def _briefing_defects(self, cutoff):
         """缺失依類別（一般式＋預約式合併；條件同儀表板統計圖表，日期用發現日期、到截止日為止）。"""
@@ -418,6 +586,34 @@ class ProjectProjectBriefing(models.Model):
             'defect.environment': str(groups[DEFECT_GROUP_ENVIRONMENT]),
             'defect.construction': str(groups[DEFECT_GROUP_CONSTRUCTION]),
         }
+
+    def _briefing_defect_recent(self, cutoff):
+        """最近發現的幾件缺失（摘錄；一般式＋預約式合併，條件同上面的圓餅，只是沒填發現日期的排不了先後、不列）。"""
+        Project = self.env['project.project']
+        found = []
+        for model in DEFECT_MODELS:
+            domain = Project._dash_chart_domain(model, self, True, None, None, None) + [(DEFECT_DATE_FIELD, '<=', cutoff)]
+            found.extend(Project._dash_chart_model(model).search(
+                domain, order='%s desc, id desc' % DEFECT_DATE_FIELD, limit=DEFECT_RECENT_ROWS))
+        found.sort(key=lambda record: (record[DEFECT_DATE_FIELD], record.id), reverse=True)
+        labels = dict(DEFECT_GROUP_LABELS)
+
+        def category(record):
+            if record.defect_category in (DEFECT_GROUP_SAFETY, DEFECT_GROUP_ENVIRONMENT):
+                return labels[record.defect_category]
+            return labels[DEFECT_GROUP_CONSTRUCTION] if record.defect_category else DEFECT_UNSET_LABEL
+
+        def description(record):
+            text = ' '.join((record.defect_description or '').split())
+            return text if len(text) <= DEFECT_TEXT_LIMIT else text[:DEFECT_TEXT_LIMIT] + ELLIPSIS
+
+        def improved(record):
+            day = record.improvement_date or (record.closure_date if record.state == DEFECT_STATE_CLOSED else False)
+            return roc_date_dot(day) if day and day <= cutoff else DEFECT_IMPROVING_LABEL
+        return [{
+            'no': str(sequence), 'date': roc_date_dot(record[DEFECT_DATE_FIELD]), 'description': description(record),
+            'category': category(record), 'deadline': roc_date_dot(record.deadline), 'improveDate': improved(record),
+        } for sequence, record in enumerate(found[:DEFECT_RECENT_ROWS], 1)]
 
     # ── 0.3.0 加的幾章 ──────────────────────────────────────────────────
     def _briefing_estimate_values(self, cutoff):
@@ -546,8 +742,11 @@ class ProjectProjectBriefing(models.Model):
         } for sequence, (name, group) in enumerate(ordered, 1)]
         total = {key: sum(group[key] for group in groups.values()) for key in ('count', 'pass', 'fail', 'pending')}
         standards = set().union(*(group['standards'] for group in groups.values())) if groups else set()
+        chart = {'categories': list(TEST_RESULT_CATEGORIES),
+                 'series': [(TEST_RESULT_SERIES_LABEL, [total['pass'], total['fail'], total['pending']])]}
         return rows, {'test.total': str(total['count']), 'test.items': str(len(groups)), 'test.standards': str(len(standards)),
-                      'test.pass': str(total['pass']), 'test.fail': str(total['fail']), 'test.pending': str(total['pending'])}
+                      'test.pass': str(total['pass']), 'test.fail': str(total['fail']),
+                      'test.pending': str(total['pending'])}, chart
 
     def _briefing_rain(self, cutoff):
         """降雨天數表：施工日誌上午或下午的天氣是雨天、豪雨、颱風的日子，依月份數（同一天有兩本日誌只算一天）。"""
@@ -566,7 +765,10 @@ class ProjectProjectBriefing(models.Model):
         rows = [{
             'month': MONTH_LABEL_CN % (year - ROC_YEAR_OFFSET, month), 'logDays': str(count), 'rainDays': str(rain),
         } for (year, month), (count, rain) in sorted(months.items())]
-        return rows, {'rain.total': str(sum(rain for _count, rain in months.values())), 'rain.logDays': str(len(days))}
+        ordered = sorted(months.items())
+        chart = {'categories': [MONTH_LABEL % (year - ROC_YEAR_OFFSET, month) for (year, month), _counts in ordered],
+                 'series': [(RAIN_SERIES_LABEL, [rain for _key, (_count, rain) in ordered])]}
+        return rows, {'rain.total': str(sum(rain for _count, rain in months.values())), 'rain.logDays': str(len(days))}, chart
 
     def _briefing_progress_curve(self, cutoff):
         """進度曲線：get_progress_chart_data（與儀表板進度曲線同一份）每個月取月底那一點；實際進度只畫到截止日。

@@ -31,7 +31,7 @@ class ConstructionBriefingExportWizard(models.TransientModel):
     date_to = fields.Date(
         string='資料截止日', required=True, default=fields.Date.context_today,
         help='工期、進度、估驗、缺失、送審、自主檢查、檢試驗、降雨天數、照片都算到這一天（含）為止。'
-             '只有工作項目表的契約金額與已施工金額是現在的數字。')
+             '只有工作項目表的契約金額與已施工金額是現在的數字。沒有資料的章節（例如還沒有計畫書送審紀錄）那一張不會出。')
     template_problem = fields.Text(string='底版要處理的地方', related='template_id.scan_problem')
     output_file = fields.Binary(string='產出的簡報', readonly=True, attachment=True)
     output_filename = fields.Char(string='產出的檔名', readonly=True)
@@ -60,11 +60,12 @@ class ConstructionBriefingExportWizard(models.TransientModel):
         scan, scan_error = template._scan()
         if scan_error:
             raise UserError(scan_error)
-        # 0.3.0 以前上傳的底版，存著的讀取結果沒有照片那一項：這種就全部算
-        data = project._briefing_data(self.date_to, wanted=scan if scan and 'photos' in scan else None)
+        # 舊版上傳的底版，存著的讀取結果沒有照片（0.3.0 以前）或單張圖片（0.4.0 以前）那一項：這種就全部算
+        data = project._briefing_data(self.date_to, wanted=scan if scan and 'images' in scan else None)
         content = base64.b64decode(template.with_context(bin_size=False).pptx_file or b'')
         try:
-            output, report = fill_presentation(content, data['values'], data['tables'], data['charts'], data['photos'])
+            output, report = fill_presentation(
+                content, data['values'], data['tables'], data['charts'], data['photos'], data['images'])
         except BriefingFillError as error:
             raise UserError(str(error))
         # 上游有幾筆，簡報裡就要有幾筆：對不上寧可不出檔

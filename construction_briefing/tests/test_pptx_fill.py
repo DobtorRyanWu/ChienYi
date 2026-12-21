@@ -15,8 +15,9 @@ from ..utils.pptx_fill import (
     BriefingFillError, NO_DATA_TEXT, NO_PHOTO_TEXT, PHOTO_MAX_EDGE, fill_presentation, prepare_image, scan_template,
 )
 from .common import (
-    PHOTO_SLOT_SIZE, PHOTO_SLOT_TOP, break_package, make_image, make_photo_template, make_second_template, make_template,
-    read_back, read_slides,
+    IMAGE_SLOT, IMAGE_SLOT_NOTE, PHOTO_SLOT_SIZE, PHOTO_SLOT_TOP, break_package, make_image, make_image_template,
+    make_label_template, make_mixed_template, make_photo_template, make_second_template, make_template, read_back,
+    read_crops, read_slides,
 )
 
 VALUES = {
@@ -72,12 +73,62 @@ class TestPptxFill(BaseCase):
         self.assertEqual(result['texts'][1][0], '送審表（第 1／1 張）應送 7 項')
         self.assertEqual(report['tables'], {'review': 2})
 
-    def test_empty_table_says_no_data(self):
+    def test_slide_with_nothing_to_show_is_left_out(self):
+        """一張上的表格、圖表全部沒有資料：整張不出，報告裡寫是哪一張（0.4.0）。
+
+        修前（0.3.0）：照樣出一張只有表頭和「（無資料）」的投影片——開發站工程 500 的計畫書、自主檢查各佔一張空表，
+        使用者：「無法上臺報告」。"""
         output, report = self._fill(tables={'review': []})
-        table = read_back(output)['tables'][0]
-        self.assertEqual(len(table), 2)
-        self.assertEqual(table[1][0], NO_DATA_TEXT)
-        self.assertEqual(report['tables'], {'review': 0})
+        result = read_back(output)
+        self.assertEqual(result['slides'], TEMPLATE_SLIDES - 1)
+        self.assertEqual(result['tables'], [], '那張空表不在簡報裡')
+        self.assertEqual(report['dropped'], [['table:review']])
+        self.assertNotIn('review', report['tables'])
+        self.assertFalse([text for texts in result['texts'] for text in texts if '送審表' in text], '那一張的標題也跟著不出')
+        # 圖表沒有東西可畫（沒有類別，或數值全是 0）也一樣
+        for label, chart in (('沒有類別', {'categories': [], 'series': []}),
+                             ('全是 0', {'categories': ['職安', '環境'], 'series': [('件數', [0, 0])]}),
+                             ('全是空的', {'categories': ['職安', '環境'], 'series': [('件數', [None, None])]})):
+            with self.subTest(label):
+                output, report = self._fill(charts={'defect_category': chart})
+                self.assertEqual(report['dropped'], [['chart:defect_category']])
+                self.assertIsNone(read_back(output)['chart'])
+                self.assertFalse([name for name in zipfile.ZipFile(io.BytesIO(output)).namelist()
+                                  if name.startswith('ppt/charts/')], '圖表的資料檔不留在簡報檔裡')
+        # 有資料的照常，報告的「沒出的」是空的
+        _output, report = self._fill()
+        self.assertEqual(report['dropped'], [])
+
+    def test_empty_part_next_to_data_stays_and_says_so(self):
+        """同一張上有一樣有資料：這一張留著；空的表寫「（無資料）」、空的圖表拿掉（不留底版的示意數字）。"""
+        template = make_mixed_template(body_rows=ROWS_PER_SLIDE)
+        values = dict(VALUES)
+        # 表空、圖有
+        output, report = fill_presentation(template, values, {'review': []}, CHARTS)
+        slide = read_slides(output)[1]
+        self.assertEqual(len(slide['tables']['table:review']), 2)
+        self.assertEqual(slide['tables']['table:review'][1][0], NO_DATA_TEXT)
+        self.assertEqual((report['tables'], report['charts'], report['dropped']), ({'review': 0}, {'defect_category': 3}, []))
+        # 表有、圖空
+        output, report = fill_presentation(template, values, {'review': ROWS[:2]},
+                                           {'defect_category': {'categories': ['職安'], 'series': [('件數', [0])]}})
+        slide = read_slides(output)[1]
+        self.assertEqual(len(slide['tables']['table:review']), 3)
+        self.assertNotIn('chart:defect_category', slide['names'], '空的圖表拿掉')
+        self.assertEqual((report['tables'], report['charts'], report['dropped']), ({'review': 2}, {'defect_category': 0}, []))
+        self.assertFalse([name for name in zipfile.ZipFile(io.BytesIO(output)).namelist() if name.startswith('ppt/charts/')])
+        # 兩樣都空：整張不出
+        output, report = fill_presentation(template, values, {'review': []},
+                                           {'defect_category': {'categories': [], 'series': []}})
+        self.assertEqual(len(read_slides(output)), 1)
+        self.assertEqual(report['dropped'], [['chart:defect_category', 'table:review']])
+
+    def test_page_label_only_shows_when_there_is_more_than_one_page(self):
+        template = make_label_template(body_rows=ROWS_PER_SLIDE)
+        output, _report = fill_presentation(template, VALUES, {'review': ROWS})
+        self.assertEqual([slide['texts'][0] for slide in read_slides(output)], ['清單（%d／3）' % n for n in (1, 2, 3)])
+        output, _report = fill_presentation(template, VALUES, {'review': ROWS[:2]})
+        self.assertEqual([slide['texts'][0] for slide in read_slides(output)], ['清單'], '只有一張就不標')
 
     def test_chart_data_replaced_and_chart_type_kept(self):
         for three_d in (False, True):
@@ -93,7 +144,6 @@ class TestPptxFill(BaseCase):
             ('底版有表、沒給資料', dict(tables={}), 'table:review'),
             ('底版有圖、沒給資料', dict(charts={}), 'chart:defect_category'),
             ('資料少了表格要的欄位', dict(tables={'review': [{'no': '1'}]}), '{{row.name}}'),
-            ('圖表沒有資料', dict(charts={'defect_category': {'categories': [], 'series': []}}), '沒有資料'),
             ('數列筆數對不上', dict(charts={'defect_category': {'categories': ['a', 'b'], 'series': [('件數', [1])]}}),
              '對不上'),
         )
@@ -208,10 +258,20 @@ class TestPptxFillPhotos(BaseCase):
         self.assertEqual(second[4], slot_height, '直的照片：高度貼滿方框')
         self.assertLess(first[1], second[1], '照左到右的順序放')
 
-    def test_no_photos_leaves_a_note(self):
+    def test_no_photos_means_no_photo_slide(self):
+        """一張照片都沒有：照片頁整張不出（0.4.0；修前出一張只寫「（無照片）」的投影片）。"""
         output, report = self._fill([])
+        self.assertEqual(read_slides(output), [])
+        self.assertEqual(report['dropped'], [['photo:construction']])
+        self.assertEqual(report['photos'], {})
+
+    def test_no_photos_next_to_a_table_leaves_a_note(self):
+        """照片頁上還有一張有資料的表：這一張留著，照片的位置寫「（無照片）」。"""
+        output, report = fill_presentation(make_photo_template(slots=2, with_table=True), PHOTO_VALUES,
+                                           tables={'review': [{'name': '甲'}]}, photos={'construction': []})
         slide, = read_slides(output)
         self.assertEqual(report['photos'], {'construction': 0})
+        self.assertEqual(report['dropped'], [])
         self.assertEqual(slide['pictures'], [])
         self.assertIn(NO_PHOTO_TEXT, slide['texts'])
         self.assertEqual(slide['names'].count('photo:construction'), 1, '只留第一個方框寫「（無照片）」')
@@ -265,3 +325,60 @@ class TestPptxFillPhotos(BaseCase):
         self.assertEqual(chart_slide['charts']['chart:progress_curve'], {'預定': [10.0, 40.0, 100.0], '實際': [8.0, 35.0, None]},
                          '還沒發生的月份實際進度是空的（線不往下掉到 0）')
         self.assertEqual(report['charts'], {'progress_curve': 3})
+
+
+COVER_NAME = '圖片 cover'
+
+
+@tagged('post_install', '-at_install', 'construction_briefing')
+class TestPptxFillImage(BaseCase):
+    """單張圖片（0.4.0，封面照片）：放大到填滿方框、多的置中裁掉、不變形；沒有圖時方框留著、說明字清掉。"""
+
+    def _fill(self, image, **kwargs):
+        return fill_presentation(make_image_template(**kwargs), {'project.name': '測試工程'},
+                                 tables={'review': []}, images={'cover': image})
+
+    @staticmethod
+    def _image(width, height):
+        image, width, height = prepare_image(make_image(width, height))
+        return {'image': image, 'width': width, 'height': height}
+
+    def test_image_fills_the_slot_and_crops_the_overflow(self):
+        left, top, width, height = IMAGE_SLOT                      # 3：1
+        cases = (
+            ('比方框高（2：1）：裁上下', (400, 200), (0, 1 / 6, 0, 1 / 6)),
+            ('比方框扁（4：1）：裁左右', (800, 200), (1 / 8, 0, 1 / 8, 0)),
+            ('比例一樣：不裁', (600, 200), (0, 0, 0, 0)),
+        )
+        for label, size, expected in cases:
+            with self.subTest(label):
+                output, report = self._fill(self._image(*size))
+                slide, = read_slides(output)
+                self.assertEqual(slide['pictures'], [(COVER_NAME, left, top, width, height)], '圖片的位置與大小＝方框')
+                for got, want in zip(read_crops(output)[COVER_NAME], expected):
+                    self.assertAlmostEqual(got, want, places=3)
+                self.assertNotIn('image:cover', slide['names'], '方框換成圖片以後不留著')
+                self.assertNotIn(IMAGE_SLOT_NOTE, slide['texts'])
+                self.assertEqual(report['images'], {'cover': 1})
+
+    def test_no_image_keeps_the_box_without_its_note(self):
+        output, report = self._fill(None)
+        slide, = read_slides(output)
+        self.assertEqual(slide['pictures'], [])
+        self.assertIn('image:cover', slide['names'], '方框留著（有底色，封面不會開天窗）')
+        self.assertNotIn(IMAGE_SLOT_NOTE, slide['texts'], '裡面的說明字清掉')
+        self.assertIn('工程：測試工程', slide['texts'])
+        self.assertEqual((report['images'], report['dropped']), ({'cover': 0}, []), '封面沒有照片也要出')
+
+    def test_image_does_not_keep_an_otherwise_empty_slide(self):
+        """有沒有資料只看表格、圖表、照片組；單張圖片不算——同一張的表沒資料，有圖也不出。"""
+        output, report = self._fill(self._image(400, 200), with_table=True)
+        self.assertEqual(read_slides(output), [])
+        self.assertEqual(report['dropped'], [['table:review']])
+
+    def test_scan_lists_images_and_missing_data_is_refused(self):
+        self.assertEqual(scan_template(make_image_template())['images'], ['cover'])
+        self.assertEqual(scan_template(make_template())['images'], [])
+        with self.assertRaises(BriefingFillError) as caught:
+            fill_presentation(make_image_template(), {'project.name': '測試工程'})
+        self.assertIn('image:cover', str(caught.exception))
