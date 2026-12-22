@@ -38,12 +38,22 @@ import zipfile
 
 from lxml import etree
 from PIL import Image, ImageOps
-from pptx import Presentation
-from pptx.chart.data import CategoryChartData
-from pptx.opc.constants import RELATIONSHIP_TYPE as RT
-from pptx.oxml import parse_xml
-from pptx.oxml.ns import qn
-from pptx.shapes.group import GroupShape
+
+# python-pptx 是外部套件，Odoo 只在「安裝」這個模組時檢查有沒有它，平常載入不查。這裡直接 import 的話，
+# 伺服器容器重建後少了它，模組一載入就 ImportError、整個站（共用容器的每個站）都起不來（2026-12-22 換版前審查）。
+# 所以沒有它也讓這個檔載入完，只在真的要讀寫 pptx（scan_template、fill_presentation）時報錯。
+try:
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    from pptx.oxml import parse_xml
+    from pptx.oxml.ns import qn
+    from pptx.shapes.group import GroupShape
+except ImportError as error:
+    PPTX_IMPORT_ERROR = error
+    Presentation = CategoryChartData = RT = parse_xml = qn = GroupShape = None
+else:
+    PPTX_IMPORT_ERROR = None
 
 TOKEN_RE = re.compile(r'\{\{\s*([A-Za-z0-9_.]+)\s*\}\}')
 TABLE_PREFIX = 'table:'
@@ -62,6 +72,13 @@ NO_PHOTO_TEXT = '（無照片）'
 # 照片放進簡報以前先縮小：手機原圖一張 3～8 MB，十幾張就讓簡報檔大到寄不出去。長邊縮到這麼多像素（投影片上一格約 9 公分寬，
 # 1600 像素印出來也夠清楚），一律存成 JPEG。
 PHOTO_MAX_EDGE = 1600
+# 解碼後的像素上限：照片要整張解開才能縮小，解開吃的記憶體跟像素數成正比（2026-12-22 在開發站量：9000×9000 的 PNG
+# 多吃約 308 MB；正式站六個站共用一個容器，一張就會連累別站）。JPEG 解碼時就先縮小（draft，見 prepare_image），
+# 手機原圖（8064×6048）解開後也只有兩千多像素寬，碰不到這個上限；擋到的是 PNG 這類解碼時縮不了的大圖。
+# 2,500 萬像素（6000×4000 的相機原圖算得進來）同一天實量：5000×5000 的 PNG 多吃約 117 MB、透明底的約 212 MB。
+PHOTO_MAX_PIXELS = 25_000_000
+PHOTO_TOO_BIG_MESSAGE = '照片太大（%d×%d 像素，上限 %d 萬像素），跳過'
+PIXELS_PER_WAN = 10_000
 PHOTO_JPEG_QUALITY = 85
 PHOTO_BACKGROUND = (255, 255, 255)      # 透明底的圖（PNG）轉 JPEG 時墊白底
 PHOTO_PICTURE_NAME = '照片 %d'
@@ -80,25 +97,32 @@ CANNOT_OPEN_MESSAGE = '底版打不開，請確認它是 .pptx 檔（不是 .ppt
 BROKEN_MESSAGE = '底版裡面有壞掉的地方，系統讀不了；請用 PowerPoint 打開它、另存成一份新的 .pptx 再上傳。'
 TOO_BIG_MESSAGE = '底版解開後有 %d MB，超過上限 %d MB；請把很大的圖片或影片拿掉再上傳。'
 TOO_MUCH_XML_MESSAGE = '底版不算圖片的內容解開後有 %d MB，超過上限 %d MB；一般的簡報不會這麼大，請確認這個檔。'
+NO_PPTX_MESSAGE = '伺服器少了產出簡報要用的元件（python-pptx），現在不能讀底版、也不能產出簡報；請聯絡系統管理員。'
 LINE_BREAK_AS = '　'            # 換進去的字如果有換行，改成全形空白（一段文字裡的換行 PowerPoint 不認）
-# 複製投影片時要跟著改的關聯代號屬性（圖片、連結）
-REL_ATTRIBUTES = (qn('r:embed'), qn('r:link'), qn('r:id'), qn('r:pict'))
-# 複製投影片時不複製的關聯：版面配置由新投影片自己帶、備忘稿不帶
-SKIP_REL_TYPES = (RT.SLIDE_LAYOUT, RT.NOTES_SLIDE)
-# 這幾種關聯指向「每張投影片自己一份」的東西（圖表有自己的資料檔），共用同一份會互相蓋掉，所以不自動加頁
-UNSHARABLE_REL_TYPES = (RT.CHART,)
 SHAPE_TREE_FIXED_CHILDREN = 2   # spTree 的頭兩個子元素是群組本身的屬性，不是圖形
-# python-pptx 認不得的立體圖型（換資料時會丟 ValueError），資料的結構跟平面版一樣：
-# 換資料的那一下先把它當平面版處理，換完改回原本的圖型（樣式、立體設定都不動）
-PLOT_TAG_STAND_INS = {
-    qn('c:pie3DChart'): qn('c:pieChart'),
-    qn('c:bar3DChart'): qn('c:barChart'),
-    qn('c:line3DChart'): qn('c:lineChart'),
-}
 STAND_IN_MARK = 'briefingOriginalTag'       # 暫時記在元素上的原本圖型，換完資料就拿掉
+if PPTX_IMPORT_ERROR is None:
+    # 複製投影片時要跟著改的關聯代號屬性（圖片、連結）
+    REL_ATTRIBUTES = (qn('r:embed'), qn('r:link'), qn('r:id'), qn('r:pict'))
+    # 複製投影片時不複製的關聯：版面配置由新投影片自己帶、備忘稿不帶
+    SKIP_REL_TYPES = (RT.SLIDE_LAYOUT, RT.NOTES_SLIDE)
+    # 這幾種關聯指向「每張投影片自己一份」的東西（圖表有自己的資料檔），共用同一份會互相蓋掉，所以不自動加頁
+    UNSHARABLE_REL_TYPES = (RT.CHART,)
+    # python-pptx 認不得的立體圖型（換資料時會丟 ValueError），資料的結構跟平面版一樣：
+    # 換資料的那一下先把它當平面版處理，換完改回原本的圖型（樣式、立體設定都不動）
+    PLOT_TAG_STAND_INS = {
+        qn('c:pie3DChart'): qn('c:pieChart'),
+        qn('c:bar3DChart'): qn('c:barChart'),
+        qn('c:line3DChart'): qn('c:lineChart'),
+    }
+else:
+    # 沒有 python-pptx：這幾個用不到（scan_template、fill_presentation 一開頭就報 NO_PPTX_MESSAGE），留空讓檔案載入得完
+    REL_ATTRIBUTES, SKIP_REL_TYPES, UNSHARABLE_REL_TYPES, PLOT_TAG_STAND_INS = (), (), (), {}
 
 
 _logger = logging.getLogger(__name__)
+if PPTX_IMPORT_ERROR is not None:
+    _logger.warning('查核簡報：伺服器沒有 python-pptx（%s），讀底版與產出簡報會報錯；其他功能照常', PPTX_IMPORT_ERROR)
 
 
 class BriefingFillError(Exception):
@@ -283,12 +307,22 @@ def prepare_image(content):
     """照片位元組 → (縮好的 JPEG 位元組, 寬, 高)。打不開、不是圖片、大得不合理都丟 BriefingFillError。
 
     照手機記的方向轉正（不然直拍的照片會躺著）；長邊超過 PHOTO_MAX_EDGE 就等比例縮小。
+    JPEG 在解碼時就縮小（draft：直接解成 1/2、1/4 或 1/8 大小，不先整張解開）；解開後仍超過 PHOTO_MAX_PIXELS 的圖當成放不進。
     """
     try:
         with warnings.catch_warnings():
             # 像素多到 Pillow 提出警告的圖（解開要吃幾百 MB 記憶體）當成打不開
             warnings.simplefilter('error', Image.DecompressionBombWarning)
             image = Image.open(io.BytesIO(content))
+            # 這時還只讀了檔頭；draft 只對 JPEG 有作用，解出來不小於要的大小（下面的 thumbnail 再縮到剛好）。
+            # 要的大小是「長邊縮到 PHOTO_MAX_EDGE 之後」的寬高：Pillow 依寬、高各自的倍數取小的那個縮，
+            # 直接要 1600×1600 的話，長條的全景照（12000×3000）短邊只有 3000，幾乎縮不到、解開後超過上限被跳過。
+            scale = max(image.width, image.height) / PHOTO_MAX_EDGE
+            if scale > 1:
+                image.draft('RGB', (max(1, int(image.width / scale)), max(1, int(image.height / scale))))
+            if image.width * image.height > PHOTO_MAX_PIXELS:
+                raise BriefingFillError(PHOTO_TOO_BIG_MESSAGE % (image.width, image.height,
+                                                                 PHOTO_MAX_PIXELS // PIXELS_PER_WAN))
             image = ImageOps.exif_transpose(image)
             if image.mode in ('RGBA', 'LA', 'P'):
                 image = image.convert('RGBA')
@@ -301,6 +335,8 @@ def prepare_image(content):
             output = io.BytesIO()
             image.save(output, 'JPEG', quality=PHOTO_JPEG_QUALITY)
             return output.getvalue(), image.width, image.height
+    except BriefingFillError:
+        raise
     except Exception as error:
         raise BriefingFillError('照片打不開（%s）' % error)
 
@@ -474,6 +510,8 @@ def _plain_errors(function):
     """底版是外面來的檔：python-pptx 走到壞掉的部件會丟各種例外，一律換成看得懂的錯誤（原始錯誤留在 log）。"""
     @functools.wraps(function)
     def wrapper(*args, **kwargs):
+        if PPTX_IMPORT_ERROR is not None:
+            raise BriefingFillError(NO_PPTX_MESSAGE)
         try:
             return function(*args, **kwargs)
         except (BriefingFillError, MemoryError):

@@ -4,15 +4,20 @@
 鎖住使用者看得到的結果：代號換掉了（被拆成幾段也一樣）、表格列數＝資料筆數（放不下自動加頁、順序不變）、
 圖表的類別與數值＝資料（立體圓餅也換得了、圖型不變）、有問題就報錯不出檔。
 """
+import importlib.util
 import io
+import sys
 import zipfile
 from unittest.mock import patch
+
+from PIL import Image
 
 from odoo.tests import BaseCase, tagged
 
 from ..utils import pptx_fill
 from ..utils.pptx_fill import (
-    BriefingFillError, NO_DATA_TEXT, NO_PHOTO_TEXT, PHOTO_MAX_EDGE, fill_presentation, prepare_image, scan_template,
+    BriefingFillError, NO_DATA_TEXT, NO_PHOTO_TEXT, PHOTO_MAX_EDGE, PHOTO_MAX_PIXELS, fill_presentation, prepare_image,
+    scan_template,
 )
 from .common import (
     IMAGE_SLOT, IMAGE_SLOT_NOTE, PHOTO_SLOT_SIZE, PHOTO_SLOT_TOP, break_package, make_image, make_image_template,
@@ -388,3 +393,50 @@ class TestPptxFillImage(BaseCase):
         with self.assertRaises(BriefingFillError) as caught:
             fill_presentation(make_image_template(), {'project.name': '測試工程'})
         self.assertIn('image:cover', str(caught.exception))
+
+    def test_loads_without_python_pptx_and_refuses_politely(self):
+        """伺服器少了 python-pptx：這個檔照樣載入完（修前 import 就 ImportError，共用容器的每個站都起不來），
+        讀底版與出檔才報白話的錯；照片縮圖只用 Pillow，照常。"""
+        template = make_template()
+        blocked = {name: None for name in sys.modules if name == 'pptx' or name.startswith('pptx.')}
+        blocked['pptx'] = None
+        probe_name = 'construction_briefing_pptx_fill_without_pptx'
+        spec = importlib.util.spec_from_file_location(probe_name, pptx_fill.__file__)
+        probe = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, blocked), self.assertLogs(probe_name, 'WARNING'):
+            spec.loader.exec_module(probe)
+        self.assertIsInstance(probe.PPTX_IMPORT_ERROR, ImportError)
+        for name, call in (('scan_template', lambda: probe.scan_template(template)),
+                           ('fill_presentation', lambda: probe.fill_presentation(template, VALUES))):
+            with self.subTest(name):
+                with self.assertRaises(probe.BriefingFillError) as caught:
+                    call()
+                self.assertEqual(str(caught.exception), probe.NO_PPTX_MESSAGE)
+        small = (400, 300)
+        _image, width, height = probe.prepare_image(make_image(*small))
+        self.assertEqual((width, height), small)
+
+    def test_prepare_image_decodes_big_jpeg_small_and_skips_huge_others(self):
+        """大照片不整張解開（修前照單全收，9000×9000 一張多吃約 300 MB）：JPEG 解碼時就縮小；
+        解碼時縮不了的（PNG）超過 PHOTO_MAX_PIXELS 當成放不進，剛好在上限的照常縮。"""
+        decoded = []
+        original_thumbnail = Image.Image.thumbnail
+
+        def spy(image, *args, **kwargs):
+            decoded.append(image.size)
+            return original_thumbnail(image, *args, **kwargs)
+
+        big_jpeg = (6400, 4800)         # 超過 PHOTO_MAX_PIXELS，但 JPEG 解碼時就縮成一半以下
+        with patch.object(Image.Image, 'thumbnail', spy):
+            _image, width, height = prepare_image(make_image(*big_jpeg))
+        self.assertEqual((width, height), (PHOTO_MAX_EDGE, PHOTO_MAX_EDGE * 3 // 4), '長邊縮到上限、比例不變')
+        self.assertLessEqual(decoded[0][0], big_jpeg[0] // 2, '解碼出來的大小：%s' % decoded)
+        panorama = (12000, 3000)        # 長條的全景照：短邊不大，倍率要照長邊算才縮得下來（0.5.1 第一版被跳過）
+        _image, width, height = prepare_image(make_image(*panorama))
+        self.assertEqual((width, height), (PHOTO_MAX_EDGE, PHOTO_MAX_EDGE * panorama[1] // panorama[0]))
+        side = int(PHOTO_MAX_PIXELS ** 0.5)
+        with self.assertRaises(BriefingFillError) as caught:
+            prepare_image(make_image(side + 1, side, fmt='PNG'))
+        self.assertIn('照片太大', str(caught.exception))
+        _image, width, height = prepare_image(make_image(side, side, fmt='PNG'))
+        self.assertEqual((width, height), (PHOTO_MAX_EDGE, PHOTO_MAX_EDGE), '剛好在上限的照常縮')
