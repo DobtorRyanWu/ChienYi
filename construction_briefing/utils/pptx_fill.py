@@ -45,13 +45,14 @@ from PIL import Image, ImageOps
 try:
     from pptx import Presentation
     from pptx.chart.data import CategoryChartData
-    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    from pptx.opc.constants import CONTENT_TYPE as CT, RELATIONSHIP_TYPE as RT
+    from pptx.opc.packuri import PackURI
     from pptx.oxml import parse_xml
     from pptx.oxml.ns import qn
     from pptx.shapes.group import GroupShape
 except ImportError as error:
     PPTX_IMPORT_ERROR = error
-    Presentation = CategoryChartData = RT = parse_xml = qn = GroupShape = None
+    Presentation = CategoryChartData = CT = RT = PackURI = parse_xml = qn = GroupShape = None
 else:
     PPTX_IMPORT_ERROR = None
 
@@ -98,6 +99,8 @@ BROKEN_MESSAGE = '底版裡面有壞掉的地方，系統讀不了；請用 Powe
 TOO_BIG_MESSAGE = '底版解開後有 %d MB，超過上限 %d MB；請把很大的圖片或影片拿掉再上傳。'
 TOO_MUCH_XML_MESSAGE = '底版不算圖片的內容解開後有 %d MB，超過上限 %d MB；一般的簡報不會這麼大，請確認這個檔。'
 NO_PPTX_MESSAGE = '伺服器少了產出簡報要用的元件（python-pptx），現在不能讀底版、也不能產出簡報；請聯絡系統管理員。'
+SLIDE_PARTNAME = '/ppt/slides/slide%d.xml'
+DUPLICATE_PART_MESSAGE = '產出的簡報裡有重複的檔名（%s），PowerPoint 會打不開，所以沒有出檔；請把底版交給系統管理員檢查。'
 LINE_BREAK_AS = '　'            # 換進去的字如果有換行，改成全形空白（一段文字裡的換行 PowerPoint 不認）
 SHAPE_TREE_FIXED_CHILDREN = 2   # spTree 的頭兩個子元素是群組本身的屬性，不是圖形
 STAND_IN_MARK = 'briefingOriginalTag'       # 暫時記在元素上的原本圖型，換完資料就拿掉
@@ -460,6 +463,27 @@ def _drop_slide(presentation, slide):
             return
 
 
+def _renumber_slides(presentation):
+    """存檔前把投影片的檔名照播放順序重新編成 slide1、slide2……，並確認整包沒有重複的檔名。
+
+    python-pptx 加頁時檔名用「目前張數＋1」，沒資料的張數先拿掉以後會撞到還在的那幾張：檔照樣存得出來，
+    PowerPoint 打不開（2026-12-23 正式站中正橋：加頁的照片跟結尾頁都叫 slide12.xml）。
+    拿掉的那一張如果還被別張用超連結指著（目錄頁連到各章），會留在檔裡、只是不播放，PowerPoint 照樣開得了；
+    把它接在後面編號，不然它的舊檔名會跟新編的號碼撞。
+    """
+    shown = [presentation.part.related_part(slide_id.rId) for slide_id in presentation.slides._sldIdLst]
+    parts = list(presentation.part.package.iter_parts())
+    linked_only = [part for part in parts if part.content_type == CT.PML_SLIDE and part not in shown]
+    for number, part in enumerate(shown + linked_only, 1):
+        part.partname = PackURI(SLIDE_PARTNAME % number)
+    seen, repeated = set(), set()
+    for part in parts:
+        name = str(part.partname).lower()               # 檔名不分大小寫（OPC 規格）
+        (repeated if name in seen else seen).add(name)
+    if repeated:
+        raise BriefingFillError(DUPLICATE_PART_MESSAGE % '、'.join(sorted(repeated)))
+
+
 def _fill_chart(key, shape, data):
     if not getattr(shape, 'has_chart', False) or not shape.has_chart:
         raise BriefingFillError('底版裡名字是「%s%s」的東西不是圖表。' % (CHART_PREFIX, key))
@@ -690,6 +714,7 @@ def fill_presentation(content, values, tables=None, charts=None, photos=None, im
 
     report['slides'] = len(presentation.slides)
     report['tokens'] = sorted(set(report['tokens']))
+    _renumber_slides(presentation)
     output = io.BytesIO()
     presentation.save(output)
     return output.getvalue(), report

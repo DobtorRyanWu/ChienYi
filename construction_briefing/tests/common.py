@@ -320,6 +320,30 @@ def make_stage_template():
     return _save(presentation)
 
 
+# ── 0.5.2：拿掉一張之後又加頁 ───────────────────────────────────────────
+ENDING_TEXT = '簡報完畢'
+
+
+def make_drop_then_page_template(link_to_empty=False):
+    """四張：封面、送審表（沒資料就整張不出）、照片頁（多到要加頁）、結尾頁。
+    link_to_empty：封面上的字連到送審表那一張（測「拿掉的那張還被連著」）。"""
+    presentation = Presentation()
+    blank = presentation.slide_layouts[BLANK_LAYOUT]
+    cover = presentation.slides.add_slide(blank)
+    box = cover.shapes.add_textbox(Inches(1), Inches(1), Inches(8), Inches(1))
+    box.text_frame.text = '工程：{{project.name}}'
+    review = presentation.slides.add_slide(blank)
+    _add_table(review, 'review', TABLE_ROW_TOKENS, 3)
+    if link_to_empty:
+        box.click_action.target_slide = review
+    photo = presentation.slides.add_slide(blank)
+    photo.shapes.add_textbox(Inches(0.4), Inches(0.2), Inches(8), Inches(0.5)).text_frame.text = PHOTO_TITLE
+    _add_photo_slots(photo, 2)
+    ending = presentation.slides.add_slide(blank)
+    ending.shapes.add_textbox(Inches(1), Inches(1), Inches(8), Inches(1)).text_frame.text = ENDING_TEXT
+    return _save(presentation)
+
+
 def read_crops(content):
     """每一張圖片的裁切：{名稱: (左, 上, 右, 下)}（各是 0～1 的比例）。"""
     presentation = Presentation(io.BytesIO(content))

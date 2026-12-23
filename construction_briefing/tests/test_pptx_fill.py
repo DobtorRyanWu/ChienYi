@@ -20,9 +20,9 @@ from ..utils.pptx_fill import (
     scan_template,
 )
 from .common import (
-    IMAGE_SLOT, IMAGE_SLOT_NOTE, PHOTO_SLOT_SIZE, PHOTO_SLOT_TOP, break_package, make_image, make_image_template,
-    make_label_template, make_mixed_template, make_photo_template, make_second_template, make_template, read_back,
-    read_crops, read_slides,
+    ENDING_TEXT, IMAGE_SLOT, IMAGE_SLOT_NOTE, PHOTO_SLOT_SIZE, PHOTO_SLOT_TOP, break_package,
+    make_drop_then_page_template, make_image, make_image_template, make_label_template, make_mixed_template,
+    make_photo_template, make_second_template, make_template, read_back, read_crops, read_slides,
 )
 
 VALUES = {
@@ -288,6 +288,64 @@ class TestPptxFillPhotos(BaseCase):
         self.assertEqual(slide['names'].count('photo:construction'), 1, '只留第一個方框寫「（無照片）」')
         self.assertNotIn('caption:construction', slide['names'])
         self.assertFalse([text for text in slide['texts'] if '{{' in text])
+
+    def _slide_files(self, output):
+        """簡報檔裡的投影片檔名；順便確認整包沒有重複的檔名（重複的話 PowerPoint 打不開）。"""
+        names = zipfile.ZipFile(io.BytesIO(output)).namelist()
+        self.assertEqual(sorted(name for name in set(names) if names.count(name) > 1), [], '檔裡有重複的檔名')
+        return sorted(name for name in names if name.startswith('ppt/slides/slide'))
+
+    def test_added_pages_do_not_reuse_a_file_name_after_a_slide_is_left_out(self):
+        """前面有一張沒資料不出、後面照片又要加頁：每張投影片各有自己的檔名、順序與內容都對（0.5.2）。
+
+        修前（0.5.1）：加的那一頁跟結尾頁都叫 slide4.xml——2026-12-23 正式站中正橋產出的檔有兩個 slide12.xml，
+        PowerPoint 打不開。"""
+        cases = (
+            ('不出一張、多一頁', [], 3, 2),
+            ('不出一張、多兩頁', [], 5, 3),
+            ('都有資料、多一頁', [{'no': '1', 'name': '甲', 'finalReviewResult': '合格'}], 3, 2),
+        )
+        for label, review, photo_count, photo_pages in cases:
+            with self.subTest(label):
+                output, report = fill_presentation(
+                    make_drop_then_page_template(), {'project.name': '測試工程', 'photo.total': str(photo_count)},
+                    tables={'review': review}, photos={'construction': [_photo(n) for n in range(1, photo_count + 1)]})
+                expected = 2 + photo_pages + (1 if review else 0)
+                self.assertEqual(self._slide_files(output), ['ppt/slides/slide%d.xml' % n for n in range(1, expected + 1)])
+                slides = read_slides(output)
+                self.assertEqual((len(slides), report['slides']), (expected, expected))
+                self.assertEqual(report['dropped'], [] if review else [['table:review']])
+                self.assertEqual(slides[0]['texts'], ['工程：測試工程'])
+                self.assertEqual([slide['texts'][0] for slide in slides[-1 - photo_pages:-1]],
+                                 ['照片（第 %d／%d 張）共 %d 張' % (n, photo_pages, photo_count)
+                                  for n in range(1, photo_pages + 1)], '加的頁接在原本那張後面')
+                self.assertEqual([name for slide in slides for name, *_rest in slide['pictures']],
+                                 ['照片 %d' % n for n in range(1, photo_count + 1)])
+                self.assertEqual(slides[-1]['texts'], [ENDING_TEXT], '結尾頁還是最後一張')
+
+    def test_link_to_a_left_out_slide_still_produces_a_file(self):
+        """目錄頁連到各章、其中一章這次沒資料沒出：照常出檔、檔名不重複（只重新編號播放的那幾張時，
+        沒出的那一張舊檔名會跟新號碼撞，變成整份產不出來——0.5.2 上線前審查抓到）。"""
+        template = make_drop_then_page_template(link_to_empty=True)
+        values = {'project.name': '測試工程', 'photo.total': '3'}
+        for label, photo_count, shown in (('沒有加頁', 1, 3), ('又加了一頁', 3, 4)):
+            with self.subTest(label):
+                output, report = fill_presentation(
+                    template, values, tables={'review': []},
+                    photos={'construction': [_photo(n) for n in range(1, photo_count + 1)]})
+                # 沒出的那一張還被連著，留在檔裡、排在播放的那幾張後面
+                self.assertEqual(self._slide_files(output), ['ppt/slides/slide%d.xml' % n for n in range(1, shown + 2)])
+                slides = read_slides(output)
+                self.assertEqual((len(slides), report['slides']), (shown, shown))
+                self.assertFalse([slide for slide in slides if slide['tables']], '沒出的那一張不在播放的裡面')
+                self.assertEqual(slides[-1]['texts'], [ENDING_TEXT])
+
+    def test_duplicate_file_names_are_refused(self):
+        """保險：整包裡還是有重複的檔名時報錯，不出 PowerPoint 打不開的檔。"""
+        with patch.object(pptx_fill, 'SLIDE_PARTNAME', '/ppt/slides/slide1.xml%.0s'), \
+                self.assertRaises(BriefingFillError) as caught:
+            self._fill([_photo(number) for number in range(1, 4)])
+        self.assertIn('重複的檔名（/ppt/slides/slide1.xml）', str(caught.exception))
 
     def test_caption_that_looks_like_a_token_is_printed_as_is(self):
         output, _report = self._fill([_photo(1, caption='{{project.name}}'), _photo(2, caption='{{no.such}}')])
