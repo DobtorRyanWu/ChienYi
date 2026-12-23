@@ -375,6 +375,18 @@ class TestBriefingSecondEdition(DashIndicatorCase):
         self.assertEqual([row['name'] for row in self._data()['tables']['works']], ['DASHB 工項', '合計'], '封存的工項不列')
 
     @freeze_time(FROZEN_NOW)
+    def test_works_table_leaves_out_the_grand_total_row(self):
+        """標單表尾的「總價(總計)」（匯入時標「不計入契約金額」）不列：列進來合計會變兩倍（2026-12-23 正式站兩個工程都是）。"""
+        grand_total = self.env['project.task'].create({
+            'name': '總價(總計)', 'project_id': self.pa.id, 'item_no': '參', 'unit': '式', 'planned_qty': 1.0,
+            'unit_price': 4000.0, 'exclude_from_contract_amount': True})
+        self.assertEqual(grand_total.planned_amount, 4000.0, '前提：這一列有金額，沒排除就會算進去')
+        data = self._data()
+        self.assertEqual([(row['name'], row['amount'], row['weight']) for row in data['tables']['works']], [
+            ('DASHB 工項', '1,000', '25.0'), ('BRIEF 第二項', '3,000', '75.0'), ('合計', '4,000', '100.0')])
+        self.assertEqual(data['values']['works.total'], '4,000')
+
+    @freeze_time(FROZEN_NOW)
     def test_plan_table_and_counts(self):
         data = self._data()
         self.assertEqual([row['name'] for row in data['tables']['plan']], ['BRIEF 計畫書 %d' % n for n in (1, 2, 3, 4)],

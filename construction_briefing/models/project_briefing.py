@@ -656,11 +656,13 @@ class ProjectProjectBriefing(models.Model):
         """工作項目表：契約工項第一層（沒有上層、項次不是 1.2 這種）有契約金額的，最後一列合計。
 
         契約金額、已施工金額是工項現成的欄位（已施工＝已確認日誌的完成數量 × 單價，逐層加總）——是現在的數字，不看截止日。
+        「不計入契約金額」的列不列（標單表尾的「總價(總計)」匯入時就標了；列進來合計會變兩倍），跟工程的契約金額同一個口徑。
         占比的分母是這張表的契約金額合計（不是工程的契約金額：兩個對不上時表裡的占比加起來才會是 100%）。
         """
         # 明寫 active：呼叫端的 context 帶 active_test=False 時，封存的工項也不可以跑進簡報
         tasks = self.env['project.task'].search(
-            [('project_id', '=', self.id), ('parent_id', '=', False), ('planned_amount', '>', 0), ('active', '=', True)],
+            [('project_id', '=', self.id), ('parent_id', '=', False), ('planned_amount', '>', 0), ('active', '=', True),
+             ('exclude_from_contract_amount', '=', False)],
             order='sequence, id')
         tasks = tasks.filtered(lambda task: ITEM_NO_SEPARATOR not in (task.item_no or ''))
         total = sum(tasks.mapped('planned_amount'))
