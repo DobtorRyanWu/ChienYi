@@ -195,6 +195,7 @@ UNGATED = frozenset({
     # 路由自己把關（不是角色帳號、單據讀不到一律 404）
     '/construction/linked-doc/<string:model>/<int:res_id>',
     '/construction/settings',
+    '/construction/skin',  # 換自己的皮膚（外觀）：每個登入的人都可以，只改自己那一筆
     '/contactus',
     '/my',
     '/my/construction',

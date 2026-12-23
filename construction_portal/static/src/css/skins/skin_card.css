@@ -1,0 +1,143 @@
+/* 皮膚「卡片藍」（card，設計稿第八版樣式）與「鈦銀藍」（titan）：排法相同，鈦銀藍只換一組顏色。
+   白卡片、藍色重點；首頁把進度和待改缺失放在同一張卡，下面一條進度尺（深色的刻度＝預定進度）。
+   卡片藍的顏色就是 skin_base.css 的預設值。 */
+
+/* ── 鈦銀藍的顏色：柔和偏淺的銀藍 ── */
+html[data-skin="titan"] {
+  --wb-bg0: #EBF0F5;
+  --wb-bg3: #E0E8F0;
+  --wb-bg4: #CBD8E4;
+  --wb-line: #D3DDE7;
+  --wb-bdr: #CBD8E4;
+  --wb-bdr-soft: #DBE4EC;
+  --wb-t1: #172B41;
+  --wb-t2: #3A5066;
+  --wb-t3: #4B6276;
+  --wb-brand: #4C6D94;
+  --wb-brand-light: #CBD8E4;
+  --wb-brand-dark: #3F5F85;
+  --wb-brand-darker: #334E6E;
+  --wb-brand-soft: #DDE7F0;
+  --wb-brand-soft2: #CDDAE7;
+  --wb-brand-border: #7F9DC0;
+  --wb-amber: #3F5F85;
+  --wb-red: #AD1F37;
+  --wb-green: #17663A;
+  --wb-warn: #7A4800;
+  --wb-blue: #3A6796;
+  --wb-notice: #3A6796;
+  --wb-brand-rgb: 127, 157, 192;
+  --wb-blue-rgb: 90, 130, 175;
+  --wb-surface-hover: #E9EFF5;
+  --wb-sk-card-line: rgba(23, 43, 65, 0.08);
+  --wb-sk-shadow: 0 0 0 1px var(--wb-sk-card-line), inset 0 1px 0 #FFFFFF, 0 10px 22px -16px rgba(23, 43, 65, 0.4);
+  --wb-sk-hair: #DAE3EB;
+  --wb-sk-field-line: #AFC0D0;
+  --wb-sk-bar: rgba(233, 239, 245, 0.95);
+  --wb-sk-nav: rgba(240, 244, 248, 0.96);
+  --wb-sk-metal: linear-gradient(180deg, #BFCEDE 0%, #A9BDD2 50%, #97AEC7 100%);
+  --wb-sk-metal-ink: #172B41;
+  --wb-sk-metal-edge: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 1px 2px rgba(23, 43, 65, 0.22);
+  --wb-sk-seg: #D9E3EC;
+}
+html[data-skin="titan"][data-theme="dark"] {
+  --wb-bg0: #131A22;
+  --wb-bg2: #1D2732;
+  --wb-bg3: #2A3744;
+  --wb-bg4: #364655;
+  --wb-card: #1D2732;
+  --wb-line: #364552;
+  --wb-bdr: #384856;
+  --wb-bdr-soft: #2D3A46;
+  --wb-t1: #E8EDF2;
+  --wb-t2: #BCC8D3;
+  --wb-t3: #9DABB9;
+  --wb-brand: #A3BAD2;
+  --wb-brand-light: #C9D7E5;
+  --wb-brand-dark: #B4C8DC;
+  --wb-brand-darker: #C6D6E6;
+  --wb-brand-soft: #2B3A49;
+  --wb-brand-soft2: #374859;
+  --wb-brand-border: #6E8AA6;
+  --wb-amber: #B0C5DA;
+  --wb-blue: #A5C2E0;
+  --wb-notice: #A5C2E0;
+  --wb-brand-rgb: 150, 175, 200;
+  --wb-blue-rgb: 135, 170, 205;
+  --wb-surface: #222E3A;
+  --wb-surface-97: rgba(34, 46, 58, 0.97);
+  --wb-surface-hover: #2D3A46;
+  --wb-sk-card: #1D2732;
+  --wb-sk-card-line: rgba(210, 225, 240, 0.1);
+  --wb-sk-shadow: 0 0 0 1px var(--wb-sk-card-line);
+  --wb-sk-hair: #30404D;
+  --wb-sk-field: #161F28;
+  --wb-sk-field-line: #526577;
+  --wb-sk-bar: rgba(22, 30, 39, 0.95);
+  --wb-sk-nav: rgba(26, 35, 45, 0.96);
+  --wb-sk-metal: linear-gradient(180deg, #C6D4E2 0%, #A9BDD2 50%, #98AEC5 100%);
+  --wb-sk-metal-ink: #121C27;
+  --wb-sk-metal-edge: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  --wb-sk-seg: #26323E;
+  --wb-sk-seg-on: #40515F;
+}
+
+/* ── 首頁：進度｜待改缺失 一張卡＋進度尺；快速新增一排小卡 ── */
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-hud-resbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "progress defect" "ruler ruler" "quick quick";
+  gap: 0;
+}
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-hud-resbar::before {
+  content: "";
+  grid-area: 1 / 1 / 3 / -1;
+  border-radius: var(--wb-sk-r);
+  background: var(--wb-sk-card);
+  box-shadow: var(--wb-sk-shadow);
+}
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-hud-resbar::after {
+  content: "";
+  grid-area: ruler;
+  position: relative;
+  height: 8px;
+  margin: 2px 16px 18px;
+  border-radius: 4px;
+  background:
+    linear-gradient(var(--wb-t1) 0 0) calc(var(--wb-plan) * 1%) 0 / 3px 100% no-repeat,
+    linear-gradient(90deg, var(--wb-brand-border), var(--wb-brand)) 0 0 / calc(var(--wb-act) * 1%) 100% no-repeat,
+    var(--wb-bg3);
+}
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) :is(.cy-res-progress, .cy-res-defect) {
+  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: 14px 16px 10px;
+  text-align: left;
+}
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-res-progress { grid-area: progress; }
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-res-defect { grid-area: defect; }
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-res-defect::before { content: ""; position: absolute; left: 0; top: 16px; bottom: 12px; width: 1px; background: var(--wb-sk-hair); }
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) :is(.cy-res-progress, .cy-res-defect) .cy-hud-resbox-val { font-size: 34px; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; }
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-res-progress .cy-hud-resbox-val { color: var(--wb-t1) !important; }
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-hud-resbox-label { margin: 0; }
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-res-quick { grid-area: quick; margin-top: 24px; }
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-res-quick > .cy-hud-resbox-label { margin-bottom: 10px; }
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-quick-add-menu { margin: 0 -16px; padding: 2px 16px 12px; scroll-padding-left: 16px; }
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-quick-add-item {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  width: 116px;
+  min-height: 98px;
+  padding: 12px;
+  border-radius: var(--wb-sk-r);
+  background: var(--wb-sk-card);
+  box-shadow: var(--wb-sk-shadow);
+  font-weight: 600;
+}
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-quick-add-item > [data-ic] { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 12px; background: var(--wb-brand-soft); color: var(--wb-brand-dark); }
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-home .cy-content { padding-top: 6px !important; }

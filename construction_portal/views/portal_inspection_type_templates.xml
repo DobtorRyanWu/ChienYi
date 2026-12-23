@@ -64,7 +64,7 @@
                            style="text-decoration:none;">專案 <t t-esc="count_project"/></a>
                         <t t-if="can_create">
                             <a href="/construction/inspection-types/new"
-                               style="margin-left:auto;background:var(--wb-brand);color:#fff;border-radius:10px;padding:8px 14px;font-size:.88rem;font-weight:700;text-decoration:none;">➕ 新增樣板</a>
+                               style="margin-left:auto;background:var(--wb-brand);color:var(--wb-on-brand);border-radius:10px;padding:8px 14px;font-size:.88rem;font-weight:700;text-decoration:none;"><span data-ic="plus">➕</span> 新增樣板</a>
                         </t>
                     </div>
 
@@ -76,7 +76,7 @@
                                placeholder="搜尋名稱 / 代碼…"
                                style="flex:1;border:1px solid var(--wb-line);border-radius:10px;padding:9px 12px;font-size:.9rem;min-height:42px;"/>
                         <select name="category" onchange="this.form.submit()"
-                                style="border:1px solid var(--wb-line);border-radius:10px;padding:9px 10px;font-size:.9rem;min-height:42px;background:#fff;">
+                                style="border:1px solid var(--wb-line);border-radius:10px;padding:9px 10px;font-size:.9rem;min-height:42px;background:var(--wb-surface);">
                             <option value="">全部類別</option>
                             <t t-foreach="categories_map.items()" t-as="cat">
                                 <option t-att-value="cat[0]" t-att-selected="'selected' if cur_category==cat[0] else None">
@@ -97,7 +97,7 @@
                            class="cy-card"
                            style="display:block;padding:14px;margin-bottom:10px;text-decoration:none;color:inherit;">
                             <div style="display:flex;align-items:flex-start;gap:10px;">
-                                <span style="font-size:1.4rem;line-height:1;">📑</span>
+                                <span style="font-size:1.4rem;line-height:1;" data-ic="book">📑</span>
                                 <div style="flex:1;min-width:0;">
                                     <div style="font-size:.98rem;font-weight:700;color:var(--wb-t1);">
                                         <t t-esc="t.name"/>
@@ -110,7 +110,7 @@
                                         <span>· <t t-esc="len(t.default_item_ids)"/> 個項目</span>
                                         <span t-if="t.project_id">· <t t-esc="t.project_id.name"/></span>
                                         <span t-else="">· 全域</span>
-                                        <span t-if="t.template_file" style="color:var(--wb-brand);">· 📎 含 docx</span>
+                                        <span t-if="t.template_file" style="color:var(--wb-brand);">· <span data-ic="link">📎</span> 含 docx</span>
                                     </div>
                                 </div>
                                 <span style="color:var(--wb-t3);font-size:1.1rem;">›</span>
@@ -158,7 +158,7 @@
                         <t t-if="rec.template_file">
                             <a t-attf-href="/construction/inspection-types/#{rec.id}/template/download"
                                style="display:inline-flex;align-items:center;gap:6px;margin-top:12px;background:var(--wb-bg2);color:var(--wb-brand);border-radius:10px;padding:8px 14px;font-size:.85rem;font-weight:700;text-decoration:none;">
-                                📎 下載樣板 docx
+                                <span data-ic="link">📎</span> 下載樣板 docx
                             </a>
                         </t>
                     </div>
@@ -167,7 +167,7 @@
                     <t t-if="can_write or can_unlink">
                         <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
                             <a t-if="can_write" t-attf-href="/construction/inspection-types/#{rec.id}/edit"
-                               style="flex:1;text-align:center;background:var(--wb-brand);color:#fff;border-radius:10px;padding:10px;font-size:.88rem;font-weight:700;text-decoration:none;min-width:90px;">✏ 編輯</a>
+                               style="flex:1;text-align:center;background:var(--wb-brand);color:var(--wb-on-brand);border-radius:10px;padding:10px;font-size:.88rem;font-weight:700;text-decoration:none;min-width:90px;"><span data-ic="edit">✏</span> 編輯</a>
                             <form t-if="can_write" t-attf-action="/construction/inspection-types/#{rec.id}/toggle" method="post" style="flex:1;min-width:90px;">
                                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                                 <button type="submit" style="width:100%;background:var(--wb-bg2);color:var(--wb-t1);border:none;border-radius:10px;padding:10px;font-size:.88rem;font-weight:700;min-height:42px;">
@@ -177,7 +177,7 @@
                             <form t-if="can_unlink" t-attf-action="/construction/inspection-types/#{rec.id}/delete" method="post" style="flex:1;min-width:90px;"
                                   onsubmit="return confirm('確定刪除此樣板？若已被檢查記錄引用將改為停用。');">
                                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-                                <button type="submit" style="width:100%;background:rgba(232,54,79,.06);color:var(--wb-red);border:1px solid rgba(232,54,79,.2);border-radius:10px;padding:10px;font-size:.88rem;font-weight:700;min-height:42px;">🗑 刪除</button>
+                                <button type="submit" style="width:100%;background:rgba(var(--wb-red-rgb),.06);color:var(--wb-red);border:1px solid rgba(var(--wb-red-rgb),.2);border-radius:10px;padding:10px;font-size:.88rem;font-weight:700;min-height:42px;">🗑 刪除</button>
                             </form>
                         </div>
                     </t>
@@ -260,7 +260,7 @@
                         <t t-if="request.env.user._is_backend_staff()">
                             <label class="cyf-label">樣板 docx（選填，上傳即取代原檔）</label>
                             <t t-if="rec and rec.template_filename">
-                                <div style="font-size:.8rem;color:var(--wb-t3);margin-bottom:6px;">目前：📎 <t t-esc="rec.template_filename"/></div>
+                                <div style="font-size:.8rem;color:var(--wb-t3);margin-bottom:6px;">目前：<span data-ic="link">📎</span> <t t-esc="rec.template_filename"/></div>
                             </t>
                             <input type="file" name="template_file" accept=".docx"
                                    style="font-size:.85rem;width:100%;"/>
@@ -272,7 +272,7 @@
                     <t t-if="not rec">
                         <div class="cy-card" style="padding:14px;margin-bottom:14px;">
                             <div style="font-size:.85rem;color:var(--wb-t2);line-height:1.6;">
-                                💡 儲存後會自動建立「施工前／施工中／施工後」三個查驗段落，
+                                <span data-ic="info">💡</span> 儲存後會自動建立「施工前／施工中／施工後」三個查驗段落，
                                 並轉到編輯頁讓你設定檢查項目與調整段落。
                             </div>
                         </div>
@@ -301,12 +301,12 @@
                                                class="cyf-input" style="margin:0;" placeholder="管理標準（必填）" required="required"/>
                                     </div>
                                     <button type="button" class="cyf-del-row"
-                                            style="background:rgba(232,54,79,.06);color:var(--wb-red);border:none;border-radius:8px;width:36px;min-height:42px;font-size:1rem;flex-shrink:0;">✕</button>
+                                            style="background:rgba(var(--wb-red-rgb),.06);color:var(--wb-red);border:none;border-radius:8px;width:36px;min-height:42px;font-size:1rem;flex-shrink:0;">✕</button>
                                 </div>
                             </t>
                         </div>
                         <button type="button" id="addItemRow"
-                                style="width:100%;background:var(--wb-bg2);color:var(--wb-brand);border:1px dashed var(--wb-brand);border-radius:10px;padding:9px;font-size:.85rem;font-weight:700;min-height:42px;">➕ 新增項目</button>
+                                style="width:100%;background:var(--wb-bg2);color:var(--wb-brand);border:1px dashed var(--wb-brand);border-radius:10px;padding:9px;font-size:.85rem;font-weight:700;min-height:42px;"><span data-ic="plus">➕</span> 新增項目</button>
                     </div>
 
                     <!-- 範本列（JS clone 用，__IDX__ 會被替換） -->
@@ -326,13 +326,13 @@
                                 <input type="text" name="item_standard___IDX__" class="cyf-input" style="margin:0;" placeholder="管理標準（必填）" required="required"/>
                             </div>
                             <button type="button" class="cyf-del-row"
-                                    style="background:rgba(232,54,79,.06);color:var(--wb-red);border:none;border-radius:8px;width:36px;min-height:42px;font-size:1rem;flex-shrink:0;">✕</button>
+                                    style="background:rgba(var(--wb-red-rgb),.06);color:var(--wb-red);border:none;border-radius:8px;width:36px;min-height:42px;font-size:1rem;flex-shrink:0;">✕</button>
                         </div>
                     </template>
                     </t>
 
                     <button type="submit"
-                            style="width:100%;background:var(--wb-brand);color:#fff;border:none;border-radius:14px;padding:15px;font-size:1rem;font-weight:800;min-height:52px;margin-bottom:24px;">
+                            style="width:100%;background:var(--wb-brand);color:var(--wb-on-brand);border:none;border-radius:14px;padding:15px;font-size:1rem;font-weight:800;min-height:52px;margin-bottom:24px;">
                         儲存樣板
                     </button>
                 </form>
@@ -343,7 +343,7 @@
             <!-- 表單樣式 + items 動態增刪 JS -->
             <style>
                 .cyf-label { display:block; font-size:.82rem; font-weight:600; color:var(--wb-t2); margin:12px 0 5px; }
-                .cyf-input { width:100%; border:1px solid var(--wb-line); border-radius:10px; padding:9px 12px; font-size:.9rem; min-height:42px; background:#fff; box-sizing:border-box; }
+                .cyf-input { width:100%; border:1px solid var(--wb-line); border-radius:10px; padding:9px 12px; font-size:.9rem; min-height:42px; background:var(--wb-surface); box-sizing:border-box; }
             </style>
             <script type="text/javascript">
                 (function () {

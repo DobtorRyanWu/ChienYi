@@ -51,15 +51,15 @@
                                                 <t t-if="test.task_id"> · <t t-esc="test.task_id.sudo().name"/></t>
                                             </div>
                                         </div>
-                                        <span t-attf-style="flex-shrink: 0; font-size: 0.78rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; #{test.result == 'pass' and 'background: rgba(34,197,94,.15); color: var(--wb-green);' or (test.result == 'fail' and 'background: rgba(239,68,68,.15); color: var(--wb-red);' or 'background: var(--wb-bg2); color: var(--wb-t3);')}">
+                                        <span t-attf-style="flex-shrink: 0; font-size: 0.78rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; #{test.result == 'pass' and 'background: rgba(var(--wb-ok-rgb),.15); color: var(--wb-green);' or (test.result == 'fail' and 'background: rgba(var(--wb-danger-rgb),.15); color: var(--wb-red);' or 'background: var(--wb-bg2); color: var(--wb-t3);')}">
                                             <t t-if="test.result == 'pass'">合格</t>
                                             <t t-elif="test.result == 'fail'">不合格</t>
                                             <t t-else="">待判定</t>
                                         </span>
                                     </div>
                                     <div style="display: flex; gap: 12px; font-size: 0.82rem; color: var(--wb-t2); margin-top: 8px; flex-wrap: wrap;">
-                                        <span t-if="test.sample_date">📅 抽樣 <t t-esc="test.sample_date"/></span>
-                                        <span t-if="test.related_photo_count">📷 <t t-esc="test.related_photo_count"/></span>
+                                        <span t-if="test.sample_date"><span data-ic="calendar">📅</span> 抽樣 <t t-esc="test.sample_date"/></span>
+                                        <span t-if="test.related_photo_count"><span data-ic="camera">📷</span> <t t-esc="test.related_photo_count"/></span>
                                     </div>
                                 </div>
                             </a>
@@ -109,7 +109,7 @@
                                 <t t-esc="test.name or ''"/>
                             </div>
                         </div>
-                        <span t-attf-style="flex-shrink: 0; font-size: 0.8rem; font-weight: 700; padding: 4px 12px; border-radius: 999px; #{test.result == 'pass' and 'background: rgba(34,197,94,.15); color: var(--wb-green);' or (test.result == 'fail' and 'background: rgba(239,68,68,.15); color: var(--wb-red);' or 'background: var(--wb-bg2); color: var(--wb-t3);')}">
+                        <span t-attf-style="flex-shrink: 0; font-size: 0.8rem; font-weight: 700; padding: 4px 12px; border-radius: 999px; #{test.result == 'pass' and 'background: rgba(var(--wb-ok-rgb),.15); color: var(--wb-green);' or (test.result == 'fail' and 'background: rgba(var(--wb-danger-rgb),.15); color: var(--wb-red);' or 'background: var(--wb-bg2); color: var(--wb-t3);')}">
                             <t t-esc="result_selection.get(test.result, test.result or '待判定')"/>
                         </span>
                     </div>

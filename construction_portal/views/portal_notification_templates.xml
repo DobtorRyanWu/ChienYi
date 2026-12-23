@@ -42,7 +42,7 @@
                             </div>
                             <t t-if="it['url']">
                                 <a t-att-href="it['url']"
-                                   style="padding: 10px 16px; border-radius: 10px; border: none; background: #3b82f6; color: #fff; font-size: 0.9rem; font-weight: 700; text-decoration: none; white-space: nowrap; display: flex; align-items: center;">
+                                   style="padding: 10px 16px; border-radius: 10px; border: none; background: var(--wb-notice); color: var(--wb-on-brand); font-size: 0.9rem; font-weight: 700; text-decoration: none; white-space: nowrap; display: flex; align-items: center;">
                                     查看 →
                                 </a>
                             </t>

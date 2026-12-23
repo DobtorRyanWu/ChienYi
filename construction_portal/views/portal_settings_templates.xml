@@ -35,7 +35,7 @@
                     <!-- 用戶資訊大卡 -->
                     <div class="cy-card" style="overflow: hidden; margin-bottom: 16px;">
                         <div style="padding: 24px 16px; display: flex; align-items: center; gap: 14px;">
-                            <div style="width: 64px; height: 64px; border-radius: 16px; background: linear-gradient(135deg, var(--wb-brand), var(--wb-brand-dark)); display: flex; align-items: center; justify-content: center; font-size: 1.75rem; font-weight: 900; color: #fff; flex-shrink: 0; box-shadow: 0 2px 8px rgba(118,159,205,0.3);">
+                            <div style="width: 64px; height: 64px; border-radius: 16px; background: linear-gradient(135deg, var(--wb-brand), var(--wb-brand-dark)); display: flex; align-items: center; justify-content: center; font-size: 1.75rem; font-weight: 900; color: var(--wb-on-brand); flex-shrink: 0; box-shadow: 0 2px 8px rgba(var(--wb-brand-rgb),0.3);">
                                 <t t-esc="user.name[:1]"/>
                             </div>
                             <div style="min-width: 0; flex: 1;">
@@ -57,7 +57,7 @@
                     <div class="cy-card" style="overflow: hidden; margin-bottom: 16px;">
                         <a href="/my/account" style="padding: 16px; display: flex; align-items: center; justify-content: space-between; text-decoration: none; color: inherit; min-height: 56px;">
                             <div style="display: flex; align-items: center; gap: 12px;">
-                                <span style="font-size: 1.2rem;">✏</span>
+                                <span style="font-size: 1.2rem;" data-ic="edit">✏</span>
                                 <div>
                                     <div style="font-size: 0.95rem; font-weight: 600;">編輯個人資料</div>
                                     <div style="font-size: 0.78rem; color: var(--wb-t3); margin-top: 2px;">姓名、Email、密碼</div>
@@ -72,7 +72,7 @@
                     <div class="cy-card" style="overflow: hidden; margin-bottom: 24px;">
                         <div style="padding: 16px; display: flex; align-items: center; justify-content: space-between; min-height: 56px;">
                             <div style="display: flex; align-items: center; gap: 12px;">
-                                <span style="font-size: 1.2rem;">📱</span>
+                                <span style="font-size: 1.2rem;" data-ic="monitor">📱</span>
                                 <span style="font-size: 0.95rem; font-weight: 600;">系統版本</span>
                             </div>
                             <span style="font-size: 0.85rem; color: var(--wb-t3); font-weight: 600;">ChienYi Portal v11.0</span>
@@ -80,7 +80,7 @@
                     </div>
 
                     <!-- 登出 -->
-                    <a href="/web/session/logout" style="display: block; width: 100%; padding: 16px; border-radius: 14px; border: 1px solid rgba(232,54,79,0.2); background: rgba(232,54,79,0.06); color: var(--wb-red); font-size: 0.95rem; font-weight: 700; text-align: center; text-decoration: none; min-height: 52px;">
+                    <a href="/web/session/logout" style="display: block; width: 100%; padding: 16px; border-radius: 14px; border: 1px solid rgba(var(--wb-red-rgb),0.2); background: rgba(var(--wb-red-rgb),0.06); color: var(--wb-red); font-size: 0.95rem; font-weight: 700; text-align: center; text-decoration: none; min-height: 52px;">
                         登出
                     </a>
                 </div>

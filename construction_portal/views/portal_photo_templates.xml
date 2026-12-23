@@ -79,7 +79,7 @@
                         <span>
                             <i class="fa fa-filter" style="margin-right: 4px;"/>篩選
                             <t t-if="source_filter or category_filter">
-                                <span class="cy-badge" style="background: var(--wb-blue); color: #fff; margin-left: 6px;">已篩選</span>
+                                <span class="cy-badge" style="background: var(--wb-blue); color: var(--wb-on-brand); margin-left: 6px;">已篩選</span>
                             </t>
                         </span>
                         <i class="fa fa-chevron-down" style="font-size: 0.8rem; color: var(--wb-t3);"/>
@@ -148,7 +148,7 @@
                                             <t t-if="project.year">民國<t t-esc="project.year"/>年 · </t>
                                             <t t-esc="project.name"/>
                                         </div>
-                                        <div class="cy-photo-card-loc" t-if="photo.location_description">📍 <t t-esc="photo.location_description"/></div>
+                                        <div class="cy-photo-card-loc" t-if="photo.location_description"><span data-ic="pin">📍</span> <t t-esc="photo.location_description"/></div>
                                     </div>
                                 </a>
                             </t>

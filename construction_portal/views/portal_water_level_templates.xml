@@ -23,7 +23,7 @@
                 <div class="cy-content">
                     <t t-if="not devices">
                         <div class="wl-empty">
-                            <div class="wl-empty-icon">〰</div>
+                            <div class="wl-empty-icon" data-ic="droplet">〰</div>
                             <div class="wl-empty-title">這個工程還沒有水位監測站</div>
                             <div class="wl-empty-hint">
                                 請在後台「品質安全 → 水位監測 → 監測站」建立，

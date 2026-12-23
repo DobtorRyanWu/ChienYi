@@ -56,7 +56,7 @@
     transition: background 0.15s, box-shadow 0.15s;
 }
 .cy-map-search:focus-within {
-    background: #fff;
+    background: var(--wb-surface);
     box-shadow: 0 1px 6px rgba(0,0,0,0.15);
 }
 .cy-map-search-icon {
@@ -108,7 +108,7 @@
     padding: 7px 14px;
     border: 1px solid var(--wb-bdr, #e0e3eb);
     border-radius: 999px;
-    background: #fff;
+    background: var(--wb-surface);
     font-size: 13px; font-weight: 500;
     color: var(--wb-t2, #5a6070);
     white-space: nowrap; cursor: pointer;
@@ -118,7 +118,7 @@
 .cy-pill:hover { background: var(--wb-bg3, #f0f1f5); }
 .cy-pill.active {
     background: var(--wb-blue, #3b8de0);
-    color: #fff;
+    color: var(--wb-on-brand);
     border-color: var(--wb-blue, #3b8de0);
 }
 .cy-pill i { font-size: 11px; }
@@ -149,7 +149,7 @@
 .cy-map-fab {
     width: 48px; height: 48px;
     border: none; border-radius: 50%;
-    background: #fff;
+    background: var(--wb-surface);
     color: var(--wb-t2, #5a6070);
     font-size: 18px; cursor: pointer;
     box-shadow: 0 3px 12px rgba(0,0,0,0.18);
@@ -159,9 +159,9 @@
 .cy-map-fab:hover { transform: scale(1.05); color: var(--wb-blue, #3b8de0); }
 .cy-map-fab-primary {
     background: var(--wb-blue, #3b8de0);
-    color: #fff;
+    color: var(--wb-on-brand);
 }
-.cy-map-fab-primary:hover { color: #fff; background: #2d7dcc; }
+.cy-map-fab-primary:hover { color: var(--wb-on-brand); background: #2d7dcc; }
 
 /* 當 sheet 展開時把 FAB 往上推 */
 .cy-photos-map-app:has(.cy-map-sheet-half) .cy-map-fab-group {
@@ -181,14 +181,14 @@
 .cy-legend-toggle {
     width: 38px; height: 38px;
     border: none; border-radius: 50%;
-    background: #fff; color: var(--wb-t2, #5a6070);
+    background: var(--wb-surface); color: var(--wb-t2, #5a6070);
     font-size: 15px; cursor: pointer;
     box-shadow: 0 2px 8px rgba(0,0,0,0.15);
 }
 .cy-legend-body {
     display: none;
     margin-top: 6px;
-    background: rgba(255,255,255,0.97);
+    background: var(--wb-surface-97);
     backdrop-filter: blur(8px);
     border-radius: 12px;
     padding: 10px 14px;
@@ -213,7 +213,7 @@
     left: 0; right: 0;
     bottom: var(--map-nav-h);
     height: var(--map-sheet-peek);
-    background: #fff;
+    background: var(--wb-surface);
     border-radius: 20px 20px 0 0;
     box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
     z-index: 560;
@@ -254,16 +254,16 @@
 .cy-map-sheet-full .cy-sheet-handle {
     min-height: 44px;
     padding: 8px 0 6px;
-    background: linear-gradient(180deg, rgba(118,159,205,0.05), transparent);
+    background: linear-gradient(180deg, rgba(var(--wb-brand-rgb),0.05), transparent);
     border-bottom: 1px solid rgba(0,0,0,0.05);
 }
 .cy-map-sheet-half .cy-sheet-handle:hover,
 .cy-map-sheet-full .cy-sheet-handle:hover {
-    background: linear-gradient(180deg, rgba(118,159,205,0.10), rgba(118,159,205,0.02));
+    background: linear-gradient(180deg, rgba(var(--wb-brand-rgb),0.10), rgba(var(--wb-brand-rgb),0.02));
 }
 .cy-map-sheet-half .cy-sheet-handle:active,
 .cy-map-sheet-full .cy-sheet-handle:active {
-    background: rgba(118,159,205,0.14);
+    background: rgba(var(--wb-brand-rgb),0.14);
 }
 
 /* 提示文字（只在 half/full 顯示） */
@@ -292,7 +292,7 @@
     height: 36px;
     border-radius: 50%;
     border: 1px solid rgba(0,0,0,0.10);
-    background: #fff;
+    background: var(--wb-surface);
     color: var(--wb-t1, #1a1d26);
     font-size: 16px;
     cursor: pointer;
@@ -304,7 +304,7 @@
     box-shadow: 0 2px 6px rgba(0,0,0,0.12);
     z-index: 2;
 }
-.cy-sheet-collapse:hover { background: #f5f6fa; }
+.cy-sheet-collapse:hover { background: var(--wb-surface-hover); }
 .cy-sheet-collapse:active { transform: scale(0.92); }
 /* 在 peek 狀態箭頭沒意義就隱藏 */
 .cy-map-sheet-peek .cy-sheet-collapse { display: none; }
@@ -331,7 +331,7 @@
 }
 .cy-seg-btn i { margin-right: 3px; }
 .cy-seg-btn.active {
-    background: #fff;
+    background: var(--wb-surface);
     color: var(--wb-blue, #3b8de0);
     box-shadow: 0 1px 3px rgba(0,0,0,0.08);
 }
@@ -432,7 +432,7 @@
     padding: 10px;
     border: 1px solid var(--wb-bdr, #e0e3eb);
     border-radius: 10px;
-    background: #fff;
+    background: var(--wb-surface);
     color: var(--wb-blue, #3b8de0);
     font-size: 14px; font-weight: 500;
     cursor: pointer;
@@ -455,14 +455,14 @@
     padding: 6px 12px;
     border: 1px solid var(--wb-bdr, #e0e3eb);
     border-radius: 999px;
-    background: #fff;
+    background: var(--wb-surface);
     font-size: 12px; font-weight: 500;
     color: var(--wb-t2, #5a6070);
     cursor: pointer;
 }
 .cy-radius-btn.active {
     background: var(--wb-blue, #3b8de0);
-    color: #fff;
+    color: var(--wb-on-brand);
     border-color: var(--wb-blue, #3b8de0);
 }
 
@@ -473,7 +473,7 @@
 .cy-filter-chip {
     display: inline-block;
     padding: 5px 12px;
-    background: rgba(59,141,224,0.1);
+    background: rgba(var(--wb-blue-rgb),0.1);
     color: var(--wb-blue, #3b8de0);
     border-radius: 999px;
     font-size: 12px;
@@ -500,7 +500,7 @@
     position: absolute;
     left: 0; right: 0; bottom: 0;
     max-height: 80vh;
-    background: #fff;
+    background: var(--wb-surface);
     border-radius: 20px 20px 0 0;
     display: flex; flex-direction: column;
     animation: slideUp 0.25s ease;
@@ -551,14 +551,14 @@
     padding: 7px 14px;
     border: 1px solid var(--wb-bdr, #e0e3eb);
     border-radius: 999px;
-    background: #fff;
+    background: var(--wb-surface);
     font-size: 13px;
     color: var(--wb-t2, #5a6070);
     cursor: pointer;
 }
 .cy-filter-opt.active {
     background: var(--wb-blue, #3b8de0);
-    color: #fff;
+    color: var(--wb-on-brand);
     border-color: var(--wb-blue, #3b8de0);
 }
 .cy-filter-date-row {
@@ -595,11 +595,11 @@
 .cy-filter-btn-primary {
     border: none;
     background: var(--wb-blue, #3b8de0);
-    color: #fff;
+    color: var(--wb-on-brand);
 }
 .cy-filter-btn-secondary {
     border: 1px solid var(--wb-bdr, #e0e3eb);
-    background: #fff;
+    background: var(--wb-surface);
     color: var(--wb-t2, #5a6070);
 }
 
@@ -761,7 +761,7 @@ body.lightbox-open { overflow: hidden; }
     box-shadow: 0 2px 8px rgba(0,0,0,0.15) !important;
 }
 .leaflet-control-zoom a {
-    background: #fff !important;
+    background: var(--wb-surface) !important;
     color: var(--wb-t2, #5a6070) !important;
     border: none !important;
     width: 36px !important;

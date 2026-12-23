@@ -1714,6 +1714,12 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
         Drawer user block 已直接連 /my/account,此路由保留作舊書籤/外部連結相容。"""
         return request.redirect('/my/account')
 
+    @http.route(['/construction/skin'],
+                type='json', auth='user', methods=['POST'], website=True)
+    def portal_construction_skin(self, skin='', **kw):
+        """換皮膚（主選單「外觀」）：只改登入的人自己的，空字串＝原版。回 {'ok': 有沒有存成功}。"""
+        return {'ok': request.env['construction.portal.skin']._choose(skin or '')}
+
     @http.route(['/construction/switch-project'],
                 type='http', auth='user', website=True)
     def portal_construction_switch_project(self, **kw):

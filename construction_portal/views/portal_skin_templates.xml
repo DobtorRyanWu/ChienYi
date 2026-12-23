@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 皮膚（外觀，2026-12-23）
+         1. <html data-skin="代號">：由伺服器寫上，頁面一打開就是選好的樣子，不會先閃一下原版。
+            沒登入、沒選過＝沒有這個屬性＝原版（_current 回 False，QWeb 就不輸出屬性）。
+         2. 主選單「系統」裡的「外觀」：點了展開六張小預覽，點哪張立刻換（static/src/js/portal_v10.js setupSkinPicker）。
+         要加一款或收掉一款：models/portal_skin.py 的 SKINS。 -->
+    <template id="frontend_layout_portal_skin" inherit_id="web.frontend_layout" name="前台：皮膚">
+        <xpath expr="//html" position="attributes">
+            <attribute name="t-att-data-skin">request.env['construction.portal.skin']._current()</attribute>
+        </xpath>
+    </template>
+
+    <template id="portal_skin_picker" name="主選單：外觀">
+        <t t-set="_skin_now" t-value="request.env['construction.portal.skin']._current() or ''"/>
+        <t t-set="_skin_choices" t-value="request.env['construction.portal.skin']._choices()"/>
+        <button type="button" class="cy-drawer-item cy-skin-toggle" id="cySkinToggle"
+                aria-expanded="false" aria-controls="cySkinPicker">
+            <span class="cy-drawer-item-icon" data-ic="palette">🎨</span>
+            <span class="cy-drawer-item-label">外觀</span>
+            <span class="cy-drawer-item-aux" id="cySkinName"><t t-esc="dict((c[0], c[1]) for c in _skin_choices)[_skin_now]"/></span>
+            <span class="cy-drawer-item-arrow">›</span>
+        </button>
+        <div id="cySkinPicker" class="cy-skin-picker" hidden="hidden">
+            <div class="cy-skin-grid" role="radiogroup" aria-label="外觀">
+                <t t-foreach="_skin_choices" t-as="c">
+                    <button type="button" class="cy-skin-opt" role="radio"
+                            t-att-data-skin-code="c[0]" t-att-data-skin-name="c[1]"
+                            t-att-aria-checked="'true' if c[0] == _skin_now else 'false'">
+                        <!-- 小預覽圖：純色塊，畫法在 skins/skin_picker.css -->
+                        <span t-attf-class="cy-skin-mini cy-skin-mini-#{c[0] or 'classic'}" aria-hidden="true">
+                            <i class="m-bar"/><i class="m-hero"/><i class="m-a"/><i class="m-b"/><i class="m-c"/><i class="m-nav"/><i class="m-cam"/>
+                        </span>
+                        <span class="cy-skin-name"><t t-esc="c[1]"/></span>
+                        <span class="cy-skin-hint"><t t-esc="c[2]"/></span>
+                    </button>
+                </t>
+            </div>
+            <div class="cy-skin-status" id="cySkinStatus" role="status"/>
+        </div>
+    </template>
+</odoo>

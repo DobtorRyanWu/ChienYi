@@ -19,12 +19,12 @@
 
                     <!-- 訊息區 -->
                     <t t-if="success">
-                        <div class="cy-alert" style="background: rgba(34,179,87,0.12); color: var(--wb-green); padding: 12px; border-radius: var(--wb-radius); margin-bottom: 16px;">
+                        <div class="cy-alert" style="background: rgba(var(--wb-green-rgb),0.12); color: var(--wb-green); padding: 12px; border-radius: var(--wb-radius); margin-bottom: 16px;">
                             工期展延已送出，進度區間已補充完成。
                         </div>
                     </t>
                     <t t-if="error">
-                        <div class="cy-alert" style="background: rgba(232,54,79,0.12); color: var(--wb-red); padding: 12px; border-radius: var(--wb-radius); margin-bottom: 16px;">
+                        <div class="cy-alert" style="background: rgba(var(--wb-red-rgb),0.12); color: var(--wb-red); padding: 12px; border-radius: var(--wb-radius); margin-bottom: 16px;">
                             <t t-if="error == 'not_found'">找不到可展延的進度表。</t>
                             <t t-elif="error == 'not_draft'">只有草稿狀態的進度表可展延。</t>
                             <t t-elif="error == 'invalid_value'">請輸入有效的展延天數。</t>
@@ -111,7 +111,7 @@
                                 <div style="color: var(--wb-t3); font-size: 0.85rem; margin-top: 6px;">
                                     提交後將自動補充缺少的進度區間（僅對草稿進度表有效）。
                                 </div>
-                                <button type="submit" class="cy-btn" style="margin-top: 16px; width: 100%; padding: 12px; background: var(--wb-amber); color: #fff; font-weight: 700; border-radius: var(--wb-radius-sm); border: none; cursor: pointer;">
+                                <button type="submit" class="cy-btn" style="margin-top: 16px; width: 100%; padding: 12px; background: var(--wb-amber); color: var(--wb-on-brand); font-weight: 700; border-radius: var(--wb-radius-sm); border: none; cursor: pointer;">
                                     送出展延並補充區間
                                 </button>
                             </div>

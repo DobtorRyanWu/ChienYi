@@ -48,6 +48,29 @@
   --wb-nav-h: 76px;
   --wb-radius: 14px;
   --wb-radius-sm: 8px;
+
+  /* 以下是 2026-12-23 把寫死在各處的顏色收成變數（值＝原本的顏色，原版畫面不變），給皮膚換色用。
+     -rgb 結尾的是「r, g, b」三個數字，用在 rgba(var(--wb-…-rgb), 透明度) */
+  --wb-brand-rgb: 118, 159, 205;
+  --wb-blue-rgb: 59, 141, 224;
+  --wb-red-rgb: 232, 54, 79;
+  --wb-green-rgb: 34, 179, 87;
+  --wb-warn-rgb: 214, 139, 26;
+  --wb-orange-rgb: 253, 126, 20;
+  --wb-grey-rgb: 139, 144, 160;
+  --wb-danger-rgb: 239, 68, 68;   /* 錯誤提示框的底 */
+  --wb-ok-rgb: 34, 197, 94;       /* 成功提示框的底 */
+  --wb-ghost-rgb: 255, 255, 255;  /* 「取消」鈕、明細分隔的淡框線 */
+  --wb-shade-rgb: 0, 0, 0;        /* 說明區塊的淡底 */
+  --wb-orange: #fd7e14;
+  --wb-teal: #1a9e94;
+  --wb-notice: #3b82f6;
+  --wb-green-deep: #1a9648;
+  --wb-red-deep: #c0292b;
+  --wb-on-brand: #fff;            /* 放在主色、藍、紅、綠底上的字 */
+  --wb-surface: #fff;             /* 照片地圖、樣板表單的白底（深色模式原本就維持白色） */
+  --wb-surface-97: rgba(255, 255, 255, 0.97);
+  --wb-surface-hover: #f5f6fa;
 }
 
 /* === 深色模式（[data-theme="dark"] 由 portal_v10.js 切換） === */
@@ -236,7 +259,7 @@
   height: 36px;
   border-radius: 50%;
   background: var(--wb-amber);
-  color: #fff;
+  color: var(--wb-on-brand);
   font-weight: 700;
   font-size: 1rem;
   display: flex;
@@ -258,9 +281,9 @@
   background: linear-gradient(135deg, var(--wb-brand), var(--wb-brand-dark));
   border: none;
   position: relative;
-  box-shadow: 0 2px 6px rgba(118, 159, 205, 0.32),
+  box-shadow: 0 2px 6px rgba(var(--wb-brand-rgb), 0.32),
               inset 0 1px 0 rgba(255, 255, 255, 0.25);
-  color: #fff;
+  color: var(--wb-on-brand);
   font-size: 1.1rem;
   font-weight: 800;
   cursor: pointer;
@@ -270,7 +293,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 .cy-hud-avatar.cy-hud-menu-avatar:hover {
-  box-shadow: 0 4px 12px rgba(118, 159, 205, 0.42),
+  box-shadow: 0 4px 12px rgba(var(--wb-brand-rgb), 0.42),
               inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 .cy-hud-avatar.cy-hud-menu-avatar:active {
@@ -498,7 +521,7 @@
   align-items: center;
   justify-content: center;
   font-size: 0.8rem;
-  color: #fff;
+  color: var(--wb-on-brand);
   flex-shrink: 0;
 }
 
@@ -523,7 +546,7 @@
   padding: 8px 14px;
   border-radius: 8px;
   border: none;
-  background: rgba(118, 159, 205, 0.08);
+  background: rgba(var(--wb-brand-rgb), 0.08);
   color: var(--wb-amber);
   font-size: 0.9rem;
   font-weight: 700;
@@ -581,9 +604,12 @@
   align-items: center;
   justify-content: center;
   font-size: 1.5rem;
-  box-shadow: 0 4px 20px rgba(118, 159, 205, 0.2);
+  box-shadow: 0 4px 20px rgba(var(--wb-brand-rgb), 0.2);
   color: #000;
 }
+
+/* 夾在文字裡的小圖示外面那層 span 是給皮膚換圖示用的（data-ic）；原版當它不存在，排版跟沒有這層一樣 */
+:where(span[data-ic]:not([class]):not([style])) { display: contents; }
 
 /* === Nav emoji === */
 .cy-nav-emoji {
@@ -614,21 +640,21 @@
 }
 
 .cy-event-urgent {
-  background: rgba(232, 54, 79, 0.06);
-  border: 1px solid rgba(232, 54, 79, 0.2);
+  background: rgba(var(--wb-red-rgb), 0.06);
+  border: 1px solid rgba(var(--wb-red-rgb), 0.2);
 }
 .cy-event-urgent::before {
   background: linear-gradient(180deg, var(--wb-brand-light), var(--wb-brand), #e8364f);
 }
 
 .cy-event-warn {
-  background: rgba(118, 159, 205, 0.06);
-  border: 1px solid rgba(118, 159, 205, 0.2);
+  background: rgba(var(--wb-brand-rgb), 0.06);
+  border: 1px solid rgba(var(--wb-brand-rgb), 0.2);
 }
 
 .cy-event-info {
-  background: rgba(59, 141, 224, 0.06);
-  border: 1px solid rgba(59, 141, 224, 0.2);
+  background: rgba(var(--wb-blue-rgb), 0.06);
+  border: 1px solid rgba(var(--wb-blue-rgb), 0.2);
 }
 .cy-event-info::before {
   background: linear-gradient(180deg, var(--wb-brand-light), var(--wb-brand), #3b8de0);
@@ -677,12 +703,12 @@
 
 .cy-event-action.danger {
   background: var(--wb-red);
-  color: #fff;
+  color: var(--wb-on-brand);
 }
 
 .cy-event-action.warn {
   background: var(--wb-amber);
-  color: #fff;
+  color: var(--wb-on-brand);
 }
 
 /* === 本週排程 === */
@@ -719,7 +745,7 @@
 }
 
 .cy-schedule-badge.insp {
-  background: rgba(59, 141, 224, 0.12);
+  background: rgba(var(--wb-blue-rgb), 0.12);
   color: var(--wb-blue);
 }
 
@@ -761,8 +787,8 @@
   white-space: nowrap;
 }
 
-.cy-dl-chip.cy-dl-red { background: rgba(232, 54, 79, 0.12); color: var(--wb-red); }
-.cy-dl-chip.cy-dl-warn { background: rgba(214, 139, 26, 0.14); color: var(--wb-warn); }
+.cy-dl-chip.cy-dl-red { background: rgba(var(--wb-red-rgb), 0.12); color: var(--wb-red); }
+.cy-dl-chip.cy-dl-warn { background: rgba(var(--wb-warn-rgb), 0.14); color: var(--wb-warn); }
 
 .cy-dl-row {
   display: flex;
@@ -819,10 +845,10 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
   flex-shrink: 0;
 }
 
-.cy-task-icon.blue { background: rgba(59, 141, 224, 0.12); color: var(--wb-blue); }
-.cy-task-icon.green { background: rgba(34, 179, 87, 0.12); color: var(--wb-green); }
-.cy-task-icon.amber { background: rgba(118, 159, 205, 0.12); color: var(--wb-amber); }
-.cy-task-icon.red { background: rgba(232, 54, 79, 0.12); color: var(--wb-red); }
+.cy-task-icon.blue { background: rgba(var(--wb-blue-rgb), 0.12); color: var(--wb-blue); }
+.cy-task-icon.green { background: rgba(var(--wb-green-rgb), 0.12); color: var(--wb-green); }
+.cy-task-icon.amber { background: rgba(var(--wb-brand-rgb), 0.12); color: var(--wb-amber); }
+.cy-task-icon.red { background: rgba(var(--wb-red-rgb), 0.12); color: var(--wb-red); }
 
 .cy-task-info {
   flex: 1;
@@ -849,12 +875,12 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 }
 
 .cy-task-badge.done {
-  background: rgba(34, 179, 87, 0.12);
+  background: rgba(var(--wb-green-rgb), 0.12);
   color: var(--wb-green);
 }
 
 .cy-task-badge.pending {
-  background: rgba(118, 159, 205, 0.12);
+  background: rgba(var(--wb-brand-rgb), 0.12);
   color: var(--wb-amber);
 }
 
@@ -901,19 +927,19 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
   border-radius: 12px;
 }
 
-.cy-slip-state.draft { background: rgba(139, 144, 160, 0.12); color: var(--wb-t3); }
-.cy-slip-state.not_started { background: rgba(118, 159, 205, 0.12); color: var(--wb-amber); }
-.cy-slip-state.in_progress { background: rgba(59, 141, 224, 0.12); color: var(--wb-blue); }
-.cy-slip-state.closed { background: rgba(34, 179, 87, 0.12); color: var(--wb-green); }
-.cy-slip-state.suspended { background: rgba(214, 139, 26, 0.14); color: var(--wb-warn); }
-.cy-slip-state.cancelled { background: rgba(139, 144, 160, 0.12); color: var(--wb-t3); border: 1px dashed var(--wb-t3); }
+.cy-slip-state.draft { background: rgba(var(--wb-grey-rgb), 0.12); color: var(--wb-t3); }
+.cy-slip-state.not_started { background: rgba(var(--wb-brand-rgb), 0.12); color: var(--wb-amber); }
+.cy-slip-state.in_progress { background: rgba(var(--wb-blue-rgb), 0.12); color: var(--wb-blue); }
+.cy-slip-state.closed { background: rgba(var(--wb-green-rgb), 0.12); color: var(--wb-green); }
+.cy-slip-state.suspended { background: rgba(var(--wb-warn-rgb), 0.14); color: var(--wb-warn); }
+.cy-slip-state.cancelled { background: rgba(var(--wb-grey-rgb), 0.12); color: var(--wb-t3); border: 1px dashed var(--wb-t3); }
 /* 退單（作廢）：清單卡片淡化；停工／退單的詳情頁橫幅 */
 .cy-slip-card[data-state="cancelled"] { opacity: 0.6; }
 /* 左側色條沿用 .cy-event-card::before，只換顏色（另加 border-left 會變成雙色條） */
-.cy-slip-banner-suspended { background: rgba(214, 139, 26, 0.06); border: 1px solid rgba(214, 139, 26, 0.25); }
+.cy-slip-banner-suspended { background: rgba(var(--wb-warn-rgb), 0.06); border: 1px solid rgba(var(--wb-warn-rgb), 0.25); }
 .cy-slip-banner-suspended::before { background: var(--wb-warn); }
 .cy-slip-banner-suspended .cy-event-icon, .cy-slip-banner-suspended .cy-event-title { color: var(--wb-warn); }
-.cy-slip-banner-cancelled { background: rgba(139, 144, 160, 0.08); border: 1px solid rgba(139, 144, 160, 0.3); }
+.cy-slip-banner-cancelled { background: rgba(var(--wb-grey-rgb), 0.08); border: 1px solid rgba(var(--wb-grey-rgb), 0.3); }
 .cy-slip-banner-cancelled::before { background: var(--wb-t3); }
 .cy-slip-banner-cancelled .cy-event-icon, .cy-slip-banner-cancelled .cy-event-title { color: var(--wb-t3); }
 /* .cy-event-desc 預設單行截斷；停工原因、併入哪一通、退單說明在手機上要看得完整 */
@@ -988,7 +1014,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
   min-width: 20px;
   height: 20px;
   background: var(--wb-red);
-  color: #fff;
+  color: var(--wb-on-brand);
   border-radius: 10px;
   font-size: 0.65rem;
   font-weight: 900;
@@ -1030,7 +1056,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
-  border-right: 1px solid rgba(118, 159, 205, 0.15);
+  border-right: 1px solid rgba(var(--wb-brand-rgb), 0.15);
 }
 
 .cy-breadcrumb-item:last-child {
@@ -1040,7 +1066,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 .cy-breadcrumb-item.active {
   color: var(--wb-amber);
   font-weight: 700;
-  background: rgba(118, 159, 205, 0.08);
+  background: rgba(var(--wb-brand-rgb), 0.08);
 }
 
 .cy-breadcrumb-item:hover:not(.active) {
@@ -1116,30 +1142,30 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
   display: inline-block;
 }
 
-.cy-badge-draft { background: rgba(139, 144, 160, 0.12); color: var(--wb-t3); }
-.cy-badge-construction { background: rgba(59, 141, 224, 0.12); color: var(--wb-blue); }
-.cy-badge-completion { background: rgba(118, 159, 205, 0.12); color: var(--wb-amber); }
-.cy-badge-acceptance { background: rgba(232, 54, 79, 0.12); color: var(--wb-red); }
-.cy-badge-closed { background: rgba(34, 179, 87, 0.12); color: var(--wb-green); }
-.cy-badge-suspended { background: rgba(253, 126, 20, 0.12); color: #fd7e14; }
-.cy-badge-terminated { background: rgba(232, 54, 79, 0.15); color: var(--wb-red); }
+.cy-badge-draft { background: rgba(var(--wb-grey-rgb), 0.12); color: var(--wb-t3); }
+.cy-badge-construction { background: rgba(var(--wb-blue-rgb), 0.12); color: var(--wb-blue); }
+.cy-badge-completion { background: rgba(var(--wb-brand-rgb), 0.12); color: var(--wb-amber); }
+.cy-badge-acceptance { background: rgba(var(--wb-red-rgb), 0.12); color: var(--wb-red); }
+.cy-badge-closed { background: rgba(var(--wb-green-rgb), 0.12); color: var(--wb-green); }
+.cy-badge-suspended { background: rgba(var(--wb-orange-rgb), 0.12); color: var(--wb-orange); }
+.cy-badge-terminated { background: rgba(var(--wb-red-rgb), 0.15); color: var(--wb-red); }
 
 /* 缺失狀態（general/reservation.defect.improvement） */
-.cy-badge-open { background: rgba(232, 54, 79, 0.12); color: var(--wb-red); }
-.cy-badge-investigating { background: rgba(253, 126, 20, 0.12); color: #fd7e14; }
-.cy-badge-action_taken { background: rgba(59, 141, 224, 0.12); color: var(--wb-blue); }
-.cy-badge-verified { background: rgba(34, 179, 87, 0.12); color: var(--wb-green); }
+.cy-badge-open { background: rgba(var(--wb-red-rgb), 0.12); color: var(--wb-red); }
+.cy-badge-investigating { background: rgba(var(--wb-orange-rgb), 0.12); color: var(--wb-orange); }
+.cy-badge-action_taken { background: rgba(var(--wb-blue-rgb), 0.12); color: var(--wb-blue); }
+.cy-badge-verified { background: rgba(var(--wb-green-rgb), 0.12); color: var(--wb-green); }
 
 /* 缺失改善狀態（reservation.defect.improvement） */
-.cy-badge-draft { background: rgba(139, 144, 160, 0.12); color: var(--wb-t3); }
-.cy-badge-notified { background: rgba(232, 54, 79, 0.12); color: var(--wb-red); }
-.cy-badge-improving { background: rgba(253, 126, 20, 0.12); color: #fd7e14; }
-.cy-badge-improved { background: rgba(59, 141, 224, 0.12); color: var(--wb-blue); }
-.cy-badge-closed { background: rgba(34, 179, 87, 0.12); color: var(--wb-green); }
+.cy-badge-draft { background: rgba(var(--wb-grey-rgb), 0.12); color: var(--wb-t3); }
+.cy-badge-notified { background: rgba(var(--wb-red-rgb), 0.12); color: var(--wb-red); }
+.cy-badge-improving { background: rgba(var(--wb-orange-rgb), 0.12); color: var(--wb-orange); }
+.cy-badge-improved { background: rgba(var(--wb-blue-rgb), 0.12); color: var(--wb-blue); }
+.cy-badge-closed { background: rgba(var(--wb-green-rgb), 0.12); color: var(--wb-green); }
 
 /* 檢查狀態 */
-.cy-badge-inspected { background: rgba(59, 141, 224, 0.12); color: var(--wb-blue); }
-.cy-badge-confirmed { background: rgba(34, 179, 87, 0.12); color: var(--wb-green); }
+.cy-badge-inspected { background: rgba(var(--wb-blue-rgb), 0.12); color: var(--wb-blue); }
+.cy-badge-confirmed { background: rgba(var(--wb-green-rgb), 0.12); color: var(--wb-green); }
 
 /* === 卡片 === */
 .cy-card {
@@ -1173,10 +1199,10 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 
 .cy-btn:hover { opacity: 0.85; text-decoration: none; }
 
-.cy-btn-primary { background: var(--wb-blue); color: #fff; }
-.cy-btn-amber { background: var(--wb-amber); color: #fff; }
-.cy-btn-danger { background: var(--wb-red); color: #fff; }
-.cy-btn-success { background: var(--wb-green); color: #fff; }
+.cy-btn-primary { background: var(--wb-blue); color: var(--wb-on-brand); }
+.cy-btn-amber { background: var(--wb-amber); color: var(--wb-on-brand); }
+.cy-btn-danger { background: var(--wb-red); color: var(--wb-on-brand); }
+.cy-btn-success { background: var(--wb-green); color: var(--wb-on-brand); }
 .cy-btn-outline { background: transparent; border: 2px solid var(--wb-bdr); color: var(--wb-t1); }
 
 .cy-btn-block {
@@ -1212,7 +1238,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 
 .cy-filter-pill.active {
   background: var(--wb-blue);
-  color: #fff;
+  color: var(--wb-on-brand);
   border-color: var(--wb-blue);
 }
 
@@ -1231,7 +1257,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 .cy-v10-app .form-control:focus,
 .cy-v10-app .form-select:focus {
   border-color: var(--wb-blue);
-  box-shadow: 0 0 0 3px rgba(59, 141, 224, 0.2);
+  box-shadow: 0 0 0 3px rgba(var(--wb-blue-rgb), 0.2);
 }
 
 /* 停用的欄位（例：開工後鎖住的工程資訊欄位）：灰底。
@@ -1326,7 +1352,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 
 /* 缺失卡片狀態色條（用 data-state，不用 :has()）*/
 .cy-defect-card[data-state="open"] { border-left-color: var(--wb-red); }
-.cy-defect-card[data-state="investigating"] { border-left-color: #fd7e14; }
+.cy-defect-card[data-state="investigating"] { border-left-color: var(--wb-orange); }
 .cy-defect-card[data-state="action_taken"] { border-left-color: var(--wb-blue); }
 .cy-defect-card[data-state="verified"] { border-left-color: var(--wb-green); }
 .cy-defect-card[data-state="closed"] { border-left-color: var(--wb-t3); }
@@ -1349,12 +1375,12 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 
 .cy-btn-gradient-full.amber {
   background: linear-gradient(135deg, var(--wb-brand), var(--wb-brand-dark));
-  color: #fff;
+  color: var(--wb-on-brand);
 }
 
 .cy-btn-gradient-full.red {
-  background: linear-gradient(135deg, var(--wb-red), #c0292b);
-  color: #fff;
+  background: linear-gradient(135deg, var(--wb-red), var(--wb-red-deep));
+  color: var(--wb-on-brand);
 }
 
 /* === 檢查列表卡片（border-left + checked count）=== */
@@ -1464,9 +1490,9 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
   border-radius: 6px;
 }
 
-.cy-log-day-badge.filled { background: rgba(34, 179, 87, 0.1); color: var(--wb-green); }
-.cy-log-day-badge.empty { background: rgba(118, 159, 205, 0.12); color: var(--wb-amber); }
-.cy-log-day-badge.today { background: rgba(118, 159, 205, 0.12); color: var(--wb-amber); }
+.cy-log-day-badge.filled { background: rgba(var(--wb-green-rgb), 0.1); color: var(--wb-green); }
+.cy-log-day-badge.empty { background: rgba(var(--wb-brand-rgb), 0.12); color: var(--wb-amber); }
+.cy-log-day-badge.today { background: rgba(var(--wb-brand-rgb), 0.12); color: var(--wb-amber); }
 .cy-log-day-badge.off { color: var(--wb-t3); }
 
 /* === Alert 卡片（日誌頁用：藍/紅/琥珀）=== */
@@ -1477,18 +1503,18 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 }
 
 .cy-alert-box.blue {
-  background: rgba(59, 141, 224, 0.06);
-  border: 1px solid rgba(59, 141, 224, 0.15);
+  background: rgba(var(--wb-blue-rgb), 0.06);
+  border: 1px solid rgba(var(--wb-blue-rgb), 0.15);
 }
 
 .cy-alert-box.red {
-  background: rgba(232, 54, 79, 0.06);
+  background: rgba(var(--wb-red-rgb), 0.06);
   border: 1px solid rgba(255, 77, 106, 0.2);
 }
 
 .cy-alert-box.amber {
-  background: rgba(118, 159, 205, 0.06);
-  border: 1px solid rgba(118, 159, 205, 0.15);
+  background: rgba(var(--wb-brand-rgb), 0.06);
+  border: 1px solid rgba(var(--wb-brand-rgb), 0.15);
 }
 
 .cy-alert-box-title {
@@ -1529,10 +1555,10 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 }
 
 .cy-photo-fab-btn.filter {
-  background: rgba(59, 141, 224, 0.15);
+  background: rgba(var(--wb-blue-rgb), 0.15);
   border: 1px solid var(--wb-blue);
   color: var(--wb-blue);
-  box-shadow: 0 4px 12px rgba(59, 141, 224, 0.25);
+  box-shadow: 0 4px 12px rgba(var(--wb-blue-rgb), 0.25);
 }
 
 .cy-photo-fab-btn.filter.active {
@@ -1543,7 +1569,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 .cy-photo-fab-btn.upload {
   background: linear-gradient(135deg, var(--wb-brand), var(--wb-brand-dark));
   color: #000;
-  box-shadow: 0 4px 24px rgba(118, 159, 205, 0.25);
+  box-shadow: 0 4px 24px rgba(var(--wb-brand-rgb), 0.25);
 }
 
 /* 照片頁面浮動篩選面板 */
@@ -1584,7 +1610,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 
 .cy-photo-segment-btn.active {
   background: var(--wb-amber);
-  color: #fff;
+  color: var(--wb-on-brand);
 }
 
 /* 照片卡片帶名稱 */
@@ -1757,19 +1783,19 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 }
 
 .insp-check-btn.active[data-result="pass"] {
-  background: rgba(34, 179, 87, 0.12);
+  background: rgba(var(--wb-green-rgb), 0.12);
   border-color: var(--wb-green);
   color: var(--wb-green);
 }
 
 .insp-check-btn.active[data-result="defect"] {
-  background: rgba(232, 54, 79, 0.12);
+  background: rgba(var(--wb-red-rgb), 0.12);
   border-color: var(--wb-red);
   color: var(--wb-red);
 }
 
 .insp-check-btn.active[data-result="na"] {
-  background: rgba(139, 144, 160, 0.12);
+  background: rgba(var(--wb-grey-rgb), 0.12);
   border-color: var(--wb-t3);
   color: var(--wb-t2);
 }
@@ -1800,20 +1826,20 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 }
 
 .cy-yesno-btn.active[data-value="yes"] {
-  background: rgba(34, 179, 87, 0.12);
+  background: rgba(var(--wb-green-rgb), 0.12);
   border-color: var(--wb-green);
   color: var(--wb-green);
 }
 
 .cy-yesno-btn.active[data-value="no"] {
-  background: rgba(232, 54, 79, 0.08);
+  background: rgba(var(--wb-red-rgb), 0.08);
   border-color: var(--wb-red);
   color: var(--wb-red);
 }
 
 /* 「無新進勞工」＝本項不適用，用中性藍與有(綠)/無(紅)區隔 */
 .cy-yesno-btn.active[data-value="no_new_worker"] {
-  background: rgba(59, 141, 224, 0.10);
+  background: rgba(var(--wb-blue-rgb), 0.10);
   border-color: var(--wb-blue);
   color: var(--wb-blue);
 }
@@ -1859,7 +1885,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 .cy-splash-glow {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at center, rgba(118,159,205,0.12) 0%, transparent 55%);
+  background: radial-gradient(ellipse at center, rgba(var(--wb-brand-rgb),0.12) 0%, transparent 55%);
   pointer-events: none;
   z-index: 0;
 }
@@ -2412,7 +2438,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
   -webkit-tap-highlight-color: transparent;
 }
 .cy-drawer-logout:hover {
-  background: rgba(232, 54, 79, 0.06);
+  background: rgba(var(--wb-red-rgb), 0.06);
   color: var(--wb-red);
   text-decoration: none;
 }
@@ -2446,7 +2472,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 }
 .cy-switcher-btn:hover,
 .cy-switcher-btn:focus {
-  background: rgba(118, 159, 205, 0.08);
+  background: rgba(var(--wb-brand-rgb), 0.08);
   border-color: var(--wb-bdr);
   outline: none;
 }
@@ -2492,7 +2518,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
   font-size: 0.85rem;
   font-weight: 700;
   color: var(--wb-t2);
-  background: rgba(118, 159, 205, 0.06);
+  background: rgba(var(--wb-brand-rgb), 0.06);
 }
 .cy-switcher-all {
   display: inline-flex;
@@ -2524,7 +2550,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
   border-bottom: none;
 }
 .cy-switcher-item:hover {
-  background: rgba(118, 159, 205, 0.08);
+  background: rgba(var(--wb-brand-rgb), 0.08);
   text-decoration: none;
   color: var(--wb-t1);
 }
@@ -2563,7 +2589,7 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 }
 .cy-switcher-item-badge {
   background: var(--wb-amber, #f59e0b);
-  color: #fff;
+  color: var(--wb-on-brand);
 }
 .cy-switcher-item-state {
   background: rgba(100, 116, 139, 0.12);

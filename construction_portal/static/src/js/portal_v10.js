@@ -128,7 +128,7 @@
             e.stopPropagation();
             var isOpen = quickMenu.style.display !== 'none';
             quickMenu.style.display = isOpen ? 'none' : '';
-            quickTrigger.style.background = isOpen ? '' : 'rgba(118,159,205,0.15)';
+            quickTrigger.style.background = isOpen ? '' : 'rgba(var(--wb-brand-rgb),0.15)';
             quickTrigger.style.borderColor = isOpen ? '' : 'var(--wb-brand)';
         });
         // 點擊其他地方關閉
@@ -174,7 +174,7 @@
             var pid = parseInt(m[1], 10);
             var file = fabInput.files[0];
 
-            if (fabBtn) { fabBtn.textContent = '⏳'; fabBtn.style.pointerEvents = 'none'; }
+            if (fabBtn) { fabBtn.textContent = '⏳'; fabBtn.dataset.ic = 'clock'; fabBtn.style.pointerEvents = 'none'; }
 
             var fr = new FileReader();
             fr.onload = function () {
@@ -186,14 +186,14 @@
                         size: file.size,
                     }));
                 } catch (e) {
-                    if (fabBtn) { fabBtn.textContent = '📷'; fabBtn.style.pointerEvents = ''; }
+                    if (fabBtn) { fabBtn.textContent = '📷'; fabBtn.dataset.ic = 'camera'; fabBtn.style.pointerEvents = ''; }
                     alert('照片暫存失敗（可能是檔案過大）：' + e);
                     return;
                 }
                 window.location.href = '/construction/' + pid + '/photo/upload?from=fab';
             };
             fr.onerror = function () {
-                if (fabBtn) { fabBtn.textContent = '📷'; fabBtn.style.pointerEvents = ''; }
+                if (fabBtn) { fabBtn.textContent = '📷'; fabBtn.dataset.ic = 'camera'; fabBtn.style.pointerEvents = ''; }
                 alert('讀取照片失敗');
             };
             fr.readAsDataURL(file);
@@ -978,7 +978,7 @@
                     b.style.color = 'var(--wb-t2)';
                 });
                 btn.style.background = 'var(--wb-amber)';
-                btn.style.color = '#fff';
+                btn.style.color = 'var(--wb-on-brand)';
                 var val = btn.getAttribute('data-value');
                 defectTypeHidden.value = val;
                 // 即時反推並顯示對應檢查類型
@@ -1544,6 +1544,81 @@
                 alert(a.getAttribute('data-cy-drawer-todo'));
             });
         });
+    })();
+
+    // === 外觀：換皮膚（2026-12-23）===
+    // 皮膚只是 <html data-skin="代號">（空＝原版），樣式都在 static/src/css/skins/。
+    // 點了先換畫面再存；沒存成功就換回原來那一款並說明。連點時照順序一筆一筆存，最後點的那一款算數。
+    (function setupSkinPicker() {
+        var box = document.getElementById('cySkinPicker');
+        if (!box) return;
+        var root = document.documentElement;
+        var toggle = document.getElementById('cySkinToggle');
+        var aux = document.getElementById('cySkinName');
+        var status = document.getElementById('cySkinStatus');
+        var opts = Array.prototype.slice.call(box.querySelectorAll('[data-skin-code]'));
+        var saved = root.getAttribute('data-skin') || '';
+        var wanted = saved;
+        var queue = Promise.resolve();
+
+        function show(code) {
+            if (code) { root.setAttribute('data-skin', code); } else { root.removeAttribute('data-skin'); }
+            opts.forEach(function (o) {
+                var on = o.getAttribute('data-skin-code') === code;
+                o.setAttribute('aria-checked', on ? 'true' : 'false');
+                o.tabIndex = on ? 0 : -1;
+                if (on && aux) aux.textContent = o.getAttribute('data-skin-name');
+            });
+            // 地圖、圖表照新的尺寸重排
+            window.dispatchEvent(new Event('resize'));
+        }
+
+        function save(code) {
+            return fetch('/construction/skin', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { skin: code } }),
+            }).then(function (res) { return res.json(); }).then(function (data) {
+                if (!data.result || !data.result.ok) throw new Error('not saved');
+                saved = code;
+                if (status && wanted === code) status.textContent = '已換好，下次登入也是這個外觀';
+                // 水位圖的顏色是載入時畫死在畫布上的：存好之後重開這一頁
+                if (wanted === code && document.querySelector('.cy-v10-app canvas')) window.location.reload();
+            }).catch(function () {
+                if (wanted !== code) return;          // 後面又點了別款，看那一款的結果
+                wanted = saved;
+                show(saved);
+                if (status) status.textContent = '沒有存成功，已換回原來的外觀，請再試一次';
+            });
+        }
+
+        function choose(code) {
+            if (code === wanted) return;
+            wanted = code;
+            show(code);
+            if (status) status.textContent = '儲存中…';
+            queue = queue.then(function () { return save(code); });
+        }
+
+        opts.forEach(function (o, i) {
+            o.addEventListener('click', function () { choose(o.getAttribute('data-skin-code')); });
+            o.addEventListener('keydown', function (e) {
+                var step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+                if (!step) return;
+                e.preventDefault();
+                var next = opts[(i + step + opts.length) % opts.length];
+                choose(next.getAttribute('data-skin-code'));
+                next.focus();
+            });
+        });
+        if (toggle) {
+            toggle.addEventListener('click', function () {
+                box.hidden = !box.hidden;
+                toggle.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+                if (!box.hidden) box.scrollIntoView({ block: 'nearest' });
+            });
+        }
+        show(saved);
     })();
 
     // === v11.1 HUD 工程下拉切換器 ===

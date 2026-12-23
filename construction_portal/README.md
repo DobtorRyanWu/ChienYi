@@ -129,6 +129,15 @@ Portal 用戶的存取權限：
 - **寫入**：透過專用方法（`create_from_portal`、`portal_submit_improvement`）進行操作
 - **建立/刪除**：不允許直接建立或刪除記錄
 
+### 皮膚（主選單「外觀」，2.50.0）
+
+- 頁面只有一份。每個帳號選的那一款記在 `construction.portal.skin`，伺服器寫成 `<html data-skin="代號">`；沒選過就沒有這個屬性＝原版。
+- 樣式都在 `static/src/css/skins/`，每一條都要從 `html[data-skin` 開始（測試會查）：
+  `skin_picker.css` 選單與小預覽圖、`skin_icons.css` 線條圖示、`skin_base.css` 各款共用、其餘一款一支（鈦銀藍和卡片藍同一支）。
+- **改前台模板時**：顏色用 `--wb-` 變數，不要寫死；放在主色、藍、紅、綠底上的字用 `--wb-on-brand`；當圖示用的表情符號加 `data-ic="代號"`。
+  新元件要在原版以外的五款、亮色與深色都看一次。
+- 收掉某一款：`models/portal_skin.py` 的 `SKINS` 拿掉那一列，選過它的人自動回到原版。
+
 ## 安全性
 
 - 所有 Portal 操作都經過權限驗證

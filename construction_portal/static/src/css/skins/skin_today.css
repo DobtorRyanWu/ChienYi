@@ -1,0 +1,143 @@
+/* 皮膚「今天清單」（today，設計稿長相四）：白底，沒有卡片、沒有影子，只有字的大小粗細和細線；清單左右貼到螢幕邊。
+   首頁：進度、待改缺失並排兩格細線隔開，快速新增一排膠囊，待處理的事一件一列（前面一個圓圈），期限待辦是時間軸。 */
+html[data-skin="today"] {
+  --wb-bg0: #FFFFFF;
+  --wb-bg3: #EEF3F8;
+  --wb-line: #DCE4EC;
+  --wb-bdr: #D3DDE7;
+  --wb-bdr-soft: #E1E8EF;
+  --wb-t1: #14233A;
+  --wb-t2: #34485F;
+  --wb-t3: #4F6076;
+  --wb-brand: #3A6A9E;
+  --wb-brand-dark: #2E5A8A;
+  --wb-brand-darker: #244A73;
+  --wb-brand-soft: #E4EDF7;
+  --wb-amber: #2E5A8A;
+  --wb-red: #B4213A;
+  --wb-warn: #7D4A00;
+  --wb-radius: 14px;
+  --wb-sk-shadow: none;
+  --wb-sk-hair: #DCE4EC;
+  --wb-sk-r: 0px;
+  --wb-sk-bar: rgba(255, 255, 255, 0.95);
+  --wb-sk-nav: rgba(255, 255, 255, 0.96);
+  --wb-sk-seg: #EAF0F6;
+  --wb-sk-pad: 16px;
+  --wb-sk-ring: #8FA5BE;
+}
+html[data-skin="today"][data-theme="dark"] {
+  --wb-bg0: #0A0F15;
+  --wb-bg2: #161E28;
+  --wb-bg3: #1F2935;
+  --wb-line: #2A3644;
+  --wb-bdr: #2F3C4B;
+  --wb-bdr-soft: #243040;
+  --wb-t1: #F0F4F9;
+  --wb-t2: #BFCAD7;
+  --wb-t3: #9DABBC;
+  --wb-brand: #93BBE4;
+  --wb-brand-dark: #A9CAEC;
+  --wb-brand-darker: #BDD7F2;
+  --wb-brand-soft: #1F3044;
+  --wb-amber: #A3C6EA;
+  --wb-red: #FF97A3;
+  --wb-warn: #F0BA6B;
+  --wb-sk-card: #0A0F15;
+  --wb-sk-hair: #263241;
+  --wb-sk-field: #121A24;
+  --wb-sk-bar: rgba(10, 15, 21, 0.95);
+  --wb-sk-nav: rgba(13, 19, 27, 0.97);
+  --wb-sk-seg: #1E2835;
+  --wb-sk-seg-on: #3A4A5E;
+  --wb-sk-ring: #7089A5;
+}
+html[data-skin="today"] .cy-content { padding-left: var(--wb-sk-pad); padding-right: var(--wb-sk-pad); }
+html[data-skin="today"] .cy-breadcrumb { padding-left: var(--wb-sk-pad); padding-right: var(--wb-sk-pad); }
+html[data-skin="today"] .cy-breadcrumb-item.active { font-size: 30px; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; }
+html[data-skin="today"] .cy-v10-app:not(.cy-home) .cy-hud,
+html[data-skin="today"] .cy-home .cy-hud-top { padding-left: var(--wb-sk-pad) !important; }
+html[data-skin="today"] .cy-section-title,
+html[data-skin="today"] .cy-sec-divider { margin-top: 30px; }
+html[data-skin="today"] :is(.cy-section-title, .cy-sec-divider span) { font-size: 21px; font-weight: 700; letter-spacing: -0.01em; }
+
+/* ── 卡片攤平：貼到左右邊，只留細線 ── */
+html[data-skin="today"] .cy-content :is(.cy-card, .cy-info-section, .cy-week-progress-card, .cy-schedule-card, .cy-task-row, .cy-slip-card, .cy-slip-home-card,
+  .cy-defect-card, .cy-insp-card, .cy-log-day-card, .cy-project-list-card, .cy-home-events, .cy-dl-list) {
+  margin-left: calc(var(--wb-sk-pad) * -1);
+  margin-right: calc(var(--wb-sk-pad) * -1);
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 1px 0 var(--wb-sk-hair), inset 0 -1px 0 var(--wb-sk-hair);
+}
+/* 連著排的卡片只留一條線，不要兩條線夾一道縫 */
+html[data-skin="today"] .cy-content .cy-card:has(+ .cy-card) { margin-bottom: -1px !important; }
+/* 卡片裡的卡片不要再往外貼一次 */
+html[data-skin="today"] .cy-content :is(.cy-card, .cy-info-section, .cy-defect-card) :is(.cy-card, .cy-info-section) { margin-left: 0; margin-right: 0; }
+html[data-skin="today"] :is(.cy-slip-card, .cy-slip-home-card, .cy-defect-card, .cy-insp-card, .cy-log-day-card, .cy-project-list-card, .cy-schedule-card, .cy-task-row) { margin-bottom: -1px; padding: 14px var(--wb-sk-pad); }
+html[data-skin="today"] .cy-info-section { padding: 0 var(--wb-sk-pad); }
+html[data-skin="today"] .cy-card-body { padding-left: var(--wb-sk-pad); padding-right: var(--wb-sk-pad); }
+html[data-skin="today"] .cy-log-day-card[data-status="today"] { background: var(--wb-brand-soft); box-shadow: none; }
+html[data-skin="today"] a:is(.cy-slip-card, .cy-slip-home-card, .cy-defect-card, .cy-insp-card, .cy-project-list-card, .cy-week-progress-card, .cy-task-row):active { transform: none; background: var(--wb-bg3); }
+html[data-skin="today"] :is(.cy-defect-card-title, .cy-insp-card-title, .cy-slip-no, .cy-project-list-name) { font-size: 17px; }
+html[data-skin="today"] .cy-photo-card-with-info { border-radius: 14px; box-shadow: inset 0 0 0 1px var(--wb-sk-hair); }
+html[data-skin="today"] .cy-alert-box { border-radius: 14px; }
+html[data-skin="today"] :is(.cy-btn, .cy-btn-gradient-full) { border-radius: 999px; }
+html[data-skin="today"] .cy-drawer { --wb-sk-r: 16px; --wb-sk-shadow: 0 0 0 1px var(--wb-sk-hair); }
+html[data-skin="today"] :is(.cy-dash, .cy-tl) { --wb-sk-r: 14px; --wb-sk-shadow: 0 0 0 1px var(--wb-sk-hair); }
+html[data-skin="today"] .cy-switcher-menu { border-radius: 16px; }
+
+/* ── 首頁 ── */
+html[data-skin="today"] .cy-hud-resbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "progress defect" "quick quick"; gap: 0; margin-top: 6px; padding: 0; }
+html[data-skin="today"] :is(.cy-res-progress, .cy-res-defect) { display: flex; flex-direction: column-reverse; justify-content: flex-end; align-items: flex-start; padding: 10px var(--wb-sk-pad) 12px; border-radius: 0; box-shadow: inset 0 1px 0 var(--wb-sk-hair), inset 0 -1px 0 var(--wb-sk-hair); text-align: left; }
+html[data-skin="today"] .cy-res-progress { grid-area: progress; }
+html[data-skin="today"] .cy-res-defect { grid-area: defect; border-left: 1px solid var(--wb-sk-hair) !important; }
+html[data-skin="today"] :is(.cy-res-progress, .cy-res-defect) .cy-hud-resbox-val { font-size: 34px; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; }
+html[data-skin="today"] .cy-res-progress .cy-hud-resbox-val { color: var(--wb-t1) !important; }
+html[data-skin="today"] :is(.cy-res-progress, .cy-res-defect) .cy-hud-resbox-label { margin: 0; font-size: 15px; }
+html[data-skin="today"] .cy-res-quick { grid-area: quick; padding-top: 14px; }
+html[data-skin="today"] .cy-res-quick > .cy-hud-resbox-label { margin: 0 0 8px; padding: 0 var(--wb-sk-pad); font-size: 15px; font-weight: 600; color: var(--wb-t2); }
+html[data-skin="today"] .cy-quick-add-menu { gap: 8px; padding: 0 var(--wb-sk-pad) 4px; scroll-padding-left: var(--wb-sk-pad); }
+html[data-skin="today"] .cy-quick-add-item { gap: 5px; min-height: 44px; padding: 0 16px 0 11px; border-radius: 22px; background: var(--wb-brand-soft); color: var(--wb-brand-dark); font-size: 15px; font-weight: 600; white-space: nowrap; }
+html[data-skin="today"] .cy-quick-add-item:hover { background: var(--wb-brand-soft); color: var(--wb-brand-dark); }
+html[data-skin="today"] .cy-quick-add-item > [data-ic] { --wb-ic-size: 19px; }
+html[data-skin="today"] .cy-home .cy-content { padding-top: 14px !important; }
+/* 待處理：一件一列，前面一個圓圈（紅＝逾期） */
+html[data-skin="today"] .cy-home-events .cy-event-card { align-items: flex-start; padding: 13px 16px 13px var(--wb-sk-pad); }
+html[data-skin="today"] .cy-home-events .cy-event-card::before { content: ""; display: block; position: static; flex: none; width: 24px; height: 24px; margin-top: 1px; border-radius: 50%; background: none; box-shadow: inset 0 0 0 2px var(--wb-sk-ring); }
+html[data-skin="today"] .cy-home-events .cy-event-urgent::before { box-shadow: inset 0 0 0 2px var(--wb-red); }
+html[data-skin="today"] .cy-home-events .cy-event-card + .cy-event-card { box-shadow: none; }
+html[data-skin="today"] .cy-home-events .cy-event-card + .cy-event-card::after { content: ""; position: absolute; left: 56px; right: 0; top: 0; height: 1px; background: var(--wb-sk-hair); }
+html[data-skin="today"] .cy-event-text { font-size: 17px !important; }
+html[data-skin="today"] .cy-event-go:is(.cy-event-go, .cy-event-go-red) { align-self: center; padding: 0 4px !important; background: none !important; }
+/* 期限待辦：時間軸（左邊日期、中間一條線、右邊事情） */
+html[data-skin="today"] .cy-home .cy-dl-list { box-shadow: none; }
+html[data-skin="today"] .cy-home .cy-dl-row { align-items: flex-start; gap: 34px; padding: 9px 16px 9px var(--wb-sk-pad); box-shadow: none; }
+html[data-skin="today"] .cy-home .cy-dl-when { flex-basis: 98px; text-align: right; white-space: nowrap; }
+html[data-skin="today"] .cy-home .cy-dl-row::before { content: ""; position: absolute; left: calc(var(--wb-sk-pad) + 114px); top: 0; bottom: 0; width: 2px; background: var(--wb-sk-hair); }
+html[data-skin="today"] .cy-home .cy-dl-row:first-child::before { top: 20px; }
+html[data-skin="today"] .cy-home .cy-dl-row:last-child::before { bottom: auto; height: 20px; }
+html[data-skin="today"] .cy-home .cy-dl-row::after { content: ""; position: absolute; left: calc(var(--wb-sk-pad) + 110px); top: 16px; width: 10px; height: 10px; border-radius: 50%; background: var(--wb-bg0); box-shadow: 0 0 0 2px var(--wb-brand), 0 0 0 5px var(--wb-bg0); }
+html[data-skin="today"] .cy-home .cy-dl-row:is(.cy-dl-overdue, .cy-dl-urgent)::after { background: var(--wb-red); box-shadow: 0 0 0 2px var(--wb-red), 0 0 0 5px var(--wb-bg0); }
+html[data-skin="today"] .cy-week-progress-card { padding: 14px var(--wb-sk-pad); }
+html[data-skin="today"] .cy-home-tasks > div { padding: 4px var(--wb-sk-pad) !important; }
+
+/* ── 底部：原本的五格都在，首頁的相機鈕凸在中間（第三、四格之間） ── */
+html[data-skin="today"] .cy-bottom-nav { padding-left: 6px; padding-right: 6px; }
+html[data-skin="today"] .cy-home:has(.cy-fab-camera):has(.cy-nav-item:nth-child(5)) .cy-nav-item:nth-child(3) { margin-right: 72px; }
+html[data-skin="today"] .cy-home:has(.cy-nav-item:nth-child(5)) .cy-fab-camera {
+  z-index: 1031;
+  right: auto;
+  left: calc(6px + (100vw - 84px) * 0.6 + 36px);
+  bottom: calc(var(--wb-nav-h) - 40px + env(safe-area-inset-bottom, 0px) / 2);
+  transform: translateX(-50%);
+}
+html[data-skin="today"] .cy-fab-camera-btn { width: 64px; height: 64px; box-shadow: var(--wb-sk-metal-edge), 0 0 0 5px var(--wb-bg0), 0 14px 22px -10px rgba(28, 58, 98, 0.7); }
+html[data-skin="today"] .cy-home:has(.cy-fab-camera) { padding-bottom: calc(var(--wb-nav-h) + 40px); }
+@media (max-width: 359px) {
+  html[data-skin="today"] .cy-nav-item { font-size: 12px; }
+  html[data-skin="today"] .cy-bottom-nav { padding-left: 0; padding-right: 0; }
+  html[data-skin="today"] .cy-home:has(.cy-fab-camera):has(.cy-nav-item:nth-child(5)) .cy-nav-item:nth-child(3) { margin-right: 60px; }
+  html[data-skin="today"] .cy-home:has(.cy-nav-item:nth-child(5)) .cy-fab-camera { left: calc((100vw - 60px) * 0.6 + 30px); }
+  html[data-skin="today"] .cy-fab-camera-btn { width: 56px; height: 56px; }
+}

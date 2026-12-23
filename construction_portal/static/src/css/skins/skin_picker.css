@@ -1,0 +1,109 @@
+/* 主選單「外觀」：換皮膚的選單（2026-12-23）。原版和每一款皮膚都用這份。
+   小預覽圖是示意：每一款自己的底色、卡片與底部導覽，所以顏色寫死在這裡（不跟著目前的皮膚變）。 */
+button.cy-drawer-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.cy-skin-toggle .cy-drawer-item-arrow { transition: transform 0.2s ease; }
+.cy-skin-toggle[aria-expanded="true"] .cy-drawer-item-arrow { transform: rotate(90deg); }
+.cy-skin-picker { padding: 4px 16px 14px; }
+.cy-skin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cy-skin-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 6px 8px;
+  border: 2px solid var(--wb-bdr-soft);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--wb-t1);
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+.cy-skin-opt:active { transform: scale(0.97); }
+.cy-skin-opt[aria-checked="true"] { border-color: var(--wb-brand-darker); box-shadow: inset 0 0 0 1px var(--wb-brand-darker); }
+[data-theme="dark"] .cy-skin-opt[aria-checked="true"] { border-color: var(--wb-brand-light); box-shadow: inset 0 0 0 1px var(--wb-brand-light); }
+.cy-skin-opt:focus-visible { outline: 3px solid var(--wb-blue); outline-offset: 2px; }
+.cy-skin-name { margin-top: 4px; font-size: 0.9rem; font-weight: 700; line-height: 1.35; }
+/* 選中的那一款不只靠框線顏色：名稱前面有勾 */
+.cy-skin-opt[aria-checked="true"] .cy-skin-name::before { content: "✓ "; }
+.cy-skin-hint { font-size: 0.75rem; line-height: 1.4; color: var(--wb-t2); }
+.cy-skin-status { min-height: 1.5em; margin-top: 8px; font-size: 0.8rem; color: var(--wb-t2); }
+
+/* 小預覽圖 */
+.cy-skin-mini {
+  position: relative;
+  display: block;
+  height: 124px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #F7FBFC;
+  box-shadow: inset 0 0 0 1px rgba(20, 35, 58, 0.14);
+}
+.cy-skin-mini i { position: absolute; display: block; }
+.cy-skin-mini .m-bar { left: 0; right: 0; top: 0; height: 16px; background: #FFFFFF; border-bottom: 1px solid #B9D7EA; }
+.cy-skin-mini .m-hero { left: 8px; right: 8px; top: 23px; height: 22px; border-radius: 5px; background: linear-gradient(90deg, #FFFFFF 31%, transparent 31% 34.5%, #FFFFFF 34.5% 65.5%, transparent 65.5% 69%, #FFFFFF 69%); }
+.cy-skin-mini .m-a, .cy-skin-mini .m-b, .cy-skin-mini .m-c { left: 8px; right: 8px; height: 13px; border-radius: 4px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #B9D7EA, inset 4px 0 0 #769FCD; }
+.cy-skin-mini .m-a { top: 52px; }
+.cy-skin-mini .m-b { top: 69px; }
+.cy-skin-mini .m-c { top: 86px; }
+.cy-skin-mini .m-nav { left: 0; right: 0; bottom: 0; height: 17px; background: radial-gradient(circle at 50% 50%, #8B90A0 2px, transparent 2.500px) 0 0 / 20% 100% #FFFFFF; border-top: 1px solid #B9D7EA; }
+.cy-skin-mini .m-cam { right: 7px; bottom: 22px; width: 16px; height: 16px; border-radius: 5px; background: #769FCD; }
+
+.cy-skin-mini-card { background: #F3F7FA; }
+.cy-skin-mini-card .m-bar { background: #F6FAFD; border: 0; }
+.cy-skin-mini-card .m-hero { background: linear-gradient(#769FCD, #769FCD) 8px 17px / 60% 3px no-repeat, #FFFFFF; height: 28px; border-radius: 8px; box-shadow: 0 3px 6px -3px rgba(26, 29, 38, 0.3); }
+.cy-skin-mini-card :is(.m-a, .m-b, .m-c) { border-radius: 0; box-shadow: inset 0 -1px 0 #D9E3EC; height: 15px; }
+.cy-skin-mini-card .m-a { top: 57px; border-radius: 7px 7px 0 0; }
+.cy-skin-mini-card .m-b { top: 72px; }
+.cy-skin-mini-card .m-c { top: 87px; border-radius: 0 0 7px 7px; box-shadow: none; }
+.cy-skin-mini-card .m-nav { border: 0; }
+.cy-skin-mini-card .m-cam { border-radius: 50%; background: linear-gradient(#84AAD5, #6C96C6); }
+
+.cy-skin-mini-titan { background: #EEF2F6; }
+.cy-skin-mini-titan .m-bar { background: linear-gradient(#F0F4F8, #DCE5EE); border: 0; }
+.cy-skin-mini-titan .m-hero { background: linear-gradient(#7F9DC0, #7F9DC0) 8px 17px / 60% 3px no-repeat, #FFFFFF; height: 28px; border-radius: 8px; box-shadow: 0 3px 6px -3px rgba(23, 43, 65, 0.3); }
+.cy-skin-mini-titan :is(.m-a, .m-b, .m-c) { border-radius: 0; box-shadow: inset 0 -1px 0 #D3DDE7; height: 15px; }
+.cy-skin-mini-titan .m-a { top: 57px; border-radius: 7px 7px 0 0; }
+.cy-skin-mini-titan .m-b { top: 72px; }
+.cy-skin-mini-titan .m-c { top: 87px; border-radius: 0 0 7px 7px; box-shadow: none; }
+.cy-skin-mini-titan .m-nav { border: 0; background-color: #E6EDF4; }
+.cy-skin-mini-titan .m-cam { border-radius: 50%; background: linear-gradient(#BCCBDB, #90A8C3); }
+
+.cy-skin-mini-glass { background: radial-gradient(80% 50% at 85% 0%, #FFFFFF, transparent), linear-gradient(180deg, #AFCAE7, #C6DAEE 45%, #EEF4FA); }
+.cy-skin-mini-glass .m-bar { display: none; }
+.cy-skin-mini-glass .m-hero { left: 32%; right: 32%; top: 12px; height: 24px; border-radius: 6px; background: linear-gradient(#14233A, #14233A) 50% 0 / 80% 15px no-repeat, linear-gradient(#3F6FA6, #3F6FA6) 50% 100% / 100% 3px no-repeat; opacity: 0.85; }
+.cy-skin-mini-glass :is(.m-a, .m-b, .m-c) { border-radius: 8px; height: 17px; background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85); }
+.cy-skin-mini-glass .m-a { top: 45px; }
+.cy-skin-mini-glass .m-b { top: 66px; }
+.cy-skin-mini-glass .m-c { top: 87px; height: 12px; }
+.cy-skin-mini-glass .m-nav { left: 7px; right: 29px; bottom: 5px; height: 17px; border: 0; border-radius: 9px; background-color: rgba(255, 255, 255, 0.9); }
+.cy-skin-mini-glass .m-cam { right: 7px; bottom: 5px; width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(#84AAD5, #6C96C6); }
+
+.cy-skin-mini-widget { background: #ECF0F5; }
+.cy-skin-mini-widget .m-bar { display: none; }
+.cy-skin-mini-widget .m-hero { top: 9px; height: 40px; border-radius: 11px; background: radial-gradient(circle at 23px 20px, #FFFFFF 8px, #4F7FB3 8.500px 12px, transparent 12.500px), #FFFFFF; }
+.cy-skin-mini-widget :is(.m-a, .m-b) { top: 54px; height: 26px; border-radius: 9px; box-shadow: none; }
+.cy-skin-mini-widget .m-a { right: calc(50% + 2.500px); }
+.cy-skin-mini-widget .m-b { left: calc(50% + 2.500px); }
+.cy-skin-mini-widget .m-c { top: 85px; height: 17px; border-radius: 9px; box-shadow: none; }
+.cy-skin-mini-widget .m-nav { border: 0; }
+.cy-skin-mini-widget .m-cam { background: linear-gradient(#84AAD5, #6C96C6); }
+
+.cy-skin-mini-today { background: #FFFFFF; }
+.cy-skin-mini-today .m-bar { left: 9px; right: 35%; top: 11px; height: 9px; border: 0; border-radius: 3px; background: #14233A; }
+.cy-skin-mini-today .m-hero { left: 0; right: 0; top: 27px; height: 19px; border-radius: 0; background: linear-gradient(#DCE4EC, #DCE4EC) 50% 0 / 1px 100% no-repeat; box-shadow: inset 0 1px 0 #DCE4EC, inset 0 -1px 0 #DCE4EC; }
+.cy-skin-mini-today :is(.m-a, .m-b, .m-c) { left: 0; right: 0; height: 18px; border-radius: 0; box-shadow: inset 0 -1px 0 #DCE4EC; background: radial-gradient(circle at 14px 50%, #FFFFFF 2.500px, #8FA5BE 3px 4px, transparent 4.500px), linear-gradient(#53647A, #53647A) 26px 50% / 50% 3px no-repeat; }
+.cy-skin-mini-today .m-a { top: 49px; }
+.cy-skin-mini-today .m-b { top: 67px; }
+.cy-skin-mini-today .m-c { top: 85px; }
+.cy-skin-mini-today .m-nav { border-color: #DCE4EC; }
+.cy-skin-mini-today .m-cam { right: calc(50% - 9px); bottom: 5px; width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(#84AAD5, #6C96C6); box-shadow: 0 0 0 2px #FFFFFF; }

@@ -1,0 +1,761 @@
+/* 皮膚共用樣式（2026-12-23）。五款新皮膚都吃這份，各款自己的檔再改底色、卡片、按鈕與首頁排法。
+ *
+ * 規則：
+ * - 每一條都掛在 html[data-skin] 底下：沒選皮膚的人（原版）完全不受影響。
+ * - 只換外觀與排法。不可以藏掉任何按鈕、連結、欄位；換圖示要留著原本的字（字級歸零、不用 display:none）。
+ * - 模板裡有很多寫在 style 屬性裡的樣式，要蓋過去只能用 !important；沒有這個必要的地方不要用。
+ * - 顏色先改 --wb- 變數（整個前台都讀它），--wb-sk- 開頭的是皮膚自己的。
+ *   --wb-brand／-amber／-blue／-red／-green 同時當「字」和「放白字的底」用，所以要選兩種用法都看得清楚的深度；
+ *   深色模式反過來：這幾個變淺，放在上面的字（--wb-on-brand）變深。
+ */
+
+/* ───────────── 變數：亮色（卡片藍的顏色，其他款再改） ───────────── */
+html[data-skin] {
+  color-scheme: light;
+  --wb-bg0: #F3F7FA;
+  --wb-bg2: #FFFFFF;
+  --wb-bg3: #E7EEF5;
+  --wb-bg4: #D5E3F1;
+  --wb-card: #FFFFFF;
+  --wb-line: #D9E3EC;
+  --wb-bdr: #D3DEE9;
+  --wb-bdr-soft: #E2EAF1;
+  --wb-t1: #1A1D26;
+  --wb-t2: #4A5161;
+  --wb-t3: #5B6271;
+  --wb-brand: #3F6FA6;
+  --wb-brand-light: #B9D7EA;
+  --wb-brand-dark: #33608F;
+  --wb-brand-darker: #2A5280;
+  --wb-brand-soft: #E3ECF6;
+  --wb-brand-soft2: #D3E2F1;
+  --wb-brand-border: #769FCD;
+  --wb-amber: #33608F;
+  --wb-blue: #265C98;
+  --wb-red: #BF2840;
+  --wb-green: #1A7340;
+  --wb-warn: #8A5200;
+  --wb-orange: #A34A00;
+  --wb-teal: #0F6E67;
+  --wb-notice: #265C98;
+  --wb-green-deep: #145C33;
+  --wb-red-deep: #A01F34;
+  --wb-brand-rgb: 118, 159, 205;
+  --wb-blue-rgb: 59, 125, 196;
+  --wb-red-rgb: 217, 45, 69;
+  --wb-green-rgb: 34, 160, 80;
+  --wb-warn-rgb: 214, 139, 26;
+  --wb-orange-rgb: 230, 115, 20;
+  --wb-grey-rgb: 110, 122, 142;
+  --wb-danger-rgb: 217, 45, 69;
+  --wb-ok-rgb: 34, 160, 80;
+  --wb-ghost-rgb: 90, 110, 135;
+  --wb-shade-rgb: 118, 150, 185;
+  --wb-on-brand: #FFFFFF;
+  --wb-surface: #FFFFFF;
+  --wb-surface-97: rgba(255, 255, 255, 0.97);
+  --wb-surface-hover: #EEF3F8;
+  --wb-nav-h: 74px;
+  --wb-radius: 18px;
+  --wb-radius-sm: 12px;
+
+  --wb-sk-bg: var(--wb-bg0);
+  --wb-sk-card: #FFFFFF;
+  --wb-sk-card-line: rgba(26, 29, 38, 0.07);
+  --wb-sk-shadow: 0 0 0 1px var(--wb-sk-card-line), 0 1px 2px rgba(26, 29, 38, 0.04), 0 8px 20px -14px rgba(26, 29, 38, 0.25);
+  --wb-sk-hair: #DEE6EE;
+  --wb-sk-field: #FFFFFF;
+  --wb-sk-field-line: #B5C5D6;
+  --wb-sk-r: 18px;
+  --wb-sk-rc: 12px;
+  --wb-sk-bar: rgba(246, 250, 253, 0.94);
+  --wb-sk-nav: rgba(250, 252, 254, 0.95);
+  --wb-sk-metal: linear-gradient(180deg, #84AAD5 0%, #769FCD 50%, #6C96C6 100%);
+  --wb-sk-metal-ink: #0F2338;
+  --wb-sk-metal-edge: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 2px rgba(28, 58, 98, 0.25);
+  --wb-sk-btn2: var(--wb-brand-soft);
+  --wb-sk-btn2-ink: var(--wb-brand-dark);
+  --wb-sk-seg: #E1E8F0;
+  --wb-sk-seg-on: #FFFFFF;
+  --wb-sk-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --wb-sk-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+/* ───────────── 變數：深色 ───────────── */
+html[data-skin][data-theme="dark"] {
+  color-scheme: dark;
+  --wb-bg0: #0E1621;
+  --wb-bg2: #17212F;
+  --wb-bg3: #223044;
+  --wb-bg4: #2C3D55;
+  --wb-card: #17212F;
+  --wb-line: #2E3F56;
+  --wb-bdr: #30425A;
+  --wb-bdr-soft: #26354A;
+  --wb-t1: #E9EFF7;
+  --wb-t2: #BAC6D5;
+  --wb-t3: #9BA9BB;
+  --wb-brand: #8FB6DC;
+  --wb-brand-light: #C3DAF0;
+  --wb-brand-dark: #A6C6E6;
+  --wb-brand-darker: #BBD4ED;
+  --wb-brand-soft: #22354C;
+  --wb-brand-soft2: #2B4260;
+  --wb-brand-border: #5E86B2;
+  --wb-amber: #A0C3E6;
+  --wb-blue: #94C0EF;
+  --wb-red: #FF97A3;
+  --wb-green: #7FD9A3;
+  --wb-warn: #F0BA6B;
+  --wb-orange: #F5AC72;
+  --wb-teal: #7AD3CB;
+  --wb-notice: #94C0EF;
+  --wb-green-deep: #69C990;
+  --wb-red-deep: #F4808E;
+  --wb-brand-rgb: 130, 170, 214;
+  --wb-blue-rgb: 110, 165, 225;
+  --wb-red-rgb: 245, 90, 110;
+  --wb-green-rgb: 80, 200, 130;
+  --wb-warn-rgb: 230, 165, 60;
+  --wb-orange-rgb: 240, 140, 60;
+  --wb-grey-rgb: 150, 165, 185;
+  --wb-danger-rgb: 245, 90, 110;
+  --wb-ok-rgb: 80, 200, 130;
+  --wb-ghost-rgb: 160, 180, 205;
+  --wb-shade-rgb: 130, 165, 205;
+  --wb-on-brand: #0F1B2A;
+  --wb-surface: #1C2838;
+  --wb-surface-97: rgba(28, 40, 56, 0.97);
+  --wb-surface-hover: #26354A;
+  --wb-shadow: none;
+  --wb-shadow-lg: 0 12px 30px rgba(0, 0, 0, 0.5);
+
+  --wb-sk-card: #17212F;
+  --wb-sk-card-line: rgba(200, 220, 245, 0.09);
+  --wb-sk-shadow: 0 0 0 1px var(--wb-sk-card-line);
+  --wb-sk-hair: #283850;
+  --wb-sk-field: #111A26;
+  --wb-sk-field-line: #45597A;
+  --wb-sk-bar: rgba(16, 25, 37, 0.94);
+  --wb-sk-nav: rgba(20, 30, 43, 0.96);
+  --wb-sk-metal: linear-gradient(180deg, #A9C9EA 0%, #8FB6DC 50%, #7FA9D3 100%);
+  --wb-sk-metal-ink: #0C1826;
+  --wb-sk-metal-edge: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  --wb-sk-seg: #1E2B3D;
+  --wb-sk-seg-on: #34496A;
+}
+
+/* ───────────── 底、字 ───────────── */
+html[data-skin] body,
+html[data-skin] #wrapwrap { background: var(--wb-sk-bg); color: var(--wb-t1); }
+html[data-skin] .cy-v10-app {
+  background: var(--wb-sk-bg);
+  font-family: var(--wb-sk-font);
+  font-size: 16px;
+  line-height: 1.5;
+  min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-skin] .cy-home:has(.cy-fab-camera) { padding-bottom: calc(var(--wb-nav-h) + 88px); }
+html[data-skin] .cy-content { padding-left: 16px; padding-right: 16px; }
+html[data-skin] :is(.cy-v10-app, .cy-drawer) :is(a, button, label, summary) { touch-action: manipulation; }
+html[data-skin] .cy-v10-app *:focus-visible,
+html[data-skin] .cy-drawer *:focus-visible { outline: 3px solid var(--wb-blue); outline-offset: 2px; }
+
+/* 圖示：data-ic 的地方換成線條圖示（圖在 skin_icons.css），原本的符號字級歸零、還在頁面上 */
+html[data-skin] [data-ic] { font-size: 0 !important; line-height: 1 !important; }
+html[data-skin] [data-ic]::before {
+  content: "";
+  display: inline-block;
+  width: var(--wb-ic-size, 24px);
+  height: var(--wb-ic-size, 24px);
+  flex: none;
+  vertical-align: var(--wb-ic-va, middle);
+  background: currentColor;
+  -webkit-mask: var(--wb-ic) center / contain no-repeat;
+  mask: var(--wb-ic) center / contain no-repeat;
+}
+/* 夾在文字裡的小圖示 */
+html[data-skin] :where(span[data-ic]:not([class]):not([style])) { display: inline; }
+html[data-skin] :where(span[data-ic]:not([class]):not([style])) { --wb-ic-size: 17px; --wb-ic-va: -3px; }
+/* 別的模組加進主選單的項目（那邊的模板沒有代號），用網址對圖示 */
+html[data-skin] .cy-drawer-item[href*="/calendar"] .cy-drawer-item-icon { --wb-ic: var(--wb-ic-calendar); }
+html[data-skin] .cy-drawer-item[href*="/official-docs"] .cy-drawer-item-icon { --wb-ic: var(--wb-ic-mail); }
+html[data-skin] .cy-drawer-item[href^="/construction/official-docs"] .cy-drawer-item-icon { --wb-ic: var(--wb-ic-file); }
+html[data-skin] .cy-drawer-item[href*="/feedback"] .cy-drawer-item-icon { --wb-ic: var(--wb-ic-message); }
+html[data-skin] .cy-drawer-item[href*="/announcements"] .cy-drawer-item-icon { --wb-ic: var(--wb-ic-megaphone); }
+html[data-skin] .cy-drawer-item[href*="/dashboard"] .cy-drawer-item-icon { --wb-ic: var(--wb-ic-chart); }
+html[data-skin] .cy-drawer-item[href="/odoo"] .cy-drawer-item-icon { --wb-ic: var(--wb-ic-monitor); }
+
+/* ───────────── 頂欄 ───────────── */
+html[data-skin] .cy-hud {
+  padding: 8px 10px 8px 16px !important;
+  background: var(--wb-sk-bar);
+  border-bottom: 0;
+  box-shadow: 0 1px 0 var(--wb-sk-hair);
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  html[data-skin] .cy-hud, html[data-skin] .cy-bottom-nav { -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); }
+}
+/* 左：工程名稱（下面一行是開工第幾天）；右：深淺色、通知、主選單 */
+html[data-skin] .cy-hud-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  column-gap: 2px;
+  margin-bottom: 0;
+  min-height: 48px;
+}
+html[data-skin] .cy-hud-top .cy-hud-project {
+  grid-column: 1;
+  grid-row: 1;
+  position: static;
+  transform: none;
+  max-width: none !important;
+  min-width: 0;
+  text-align: left;
+  font-size: 17px;
+  line-height: 1.3;
+  pointer-events: auto;
+  white-space: normal;
+}
+html[data-skin] .cy-hud-left { grid-column: 1; grid-row: 2; }
+html[data-skin] .cy-hud-top:has(.cy-hud-back) { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
+html[data-skin] .cy-hud-top:has(.cy-hud-back) .cy-hud-left { grid-column: 1; grid-row: 1; margin-left: -8px; }
+html[data-skin] .cy-hud-top:has(.cy-hud-back) .cy-hud-project { grid-column: 2; }
+html[data-skin] .cy-hud-top > :is(.cy-theme-toggle, .cy-hud-avatar) { grid-row: 1 / span 2; margin: 0 !important; }
+html[data-skin] .cy-hud-top:has(.cy-hud-back) > :is(.cy-theme-toggle, .cy-hud-avatar) { grid-row: 1; }
+/* 開工第 N 天：數字是原本的，「DAY」換成中文說法 */
+html[data-skin] .cy-hud-day-num { font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--wb-t2); font-variant-numeric: tabular-nums; }
+html[data-skin] .cy-hud-day-num:not(:empty)::before { content: "開工第 "; }
+html[data-skin] .cy-hud-day-num:not(:empty)::after { content: " 天"; }
+html[data-skin] .cy-hud-day-num + div { display: none; }
+/* 不屬於某個工程的頁沒有天數：標題上下置中 */
+html[data-skin] .cy-hud-top:has(.cy-hud-day-num:empty) .cy-hud-left { display: none; }
+html[data-skin] .cy-hud-top:has(.cy-hud-day-num:empty) .cy-hud-project { grid-row: 1 / span 2; }
+html[data-skin] .cy-switcher-btn {
+  width: auto;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--wb-t1);
+  font-size: 17px;
+  line-height: 1.3;
+  text-align: left;
+  position: relative;
+}
+/* 名稱只有一兩行高，可以點的範圍往外撐到 44 */
+html[data-skin] .cy-hud-top .cy-hud-project.cy-switcher { overflow: visible; }
+html[data-skin] .cy-switcher-btn::after { content: ""; position: absolute; inset: -8px -6px -20px -8px; }
+html[data-skin] .cy-switcher-btn:is(:hover, :focus) { background: none; }
+html[data-skin] .cy-switcher-name {
+  max-width: none;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+html[data-skin] .cy-switcher-caret { flex: none; color: var(--wb-t2); font-size: 13px; }
+html[data-skin] .cy-switcher-menu {
+  top: calc(100% + 10px);
+  left: 0;
+  right: 0;
+  width: auto;
+  max-width: 480px;
+  transform: none;
+  border: 0;
+  border-radius: var(--wb-sk-r);
+  background: var(--wb-bg2);
+  box-shadow: 0 0 0 1px var(--wb-sk-card-line), 0 18px 40px -12px rgba(15, 30, 50, 0.45);
+}
+html[data-skin] .cy-switcher-menu-header { background: none; border-bottom: 1px solid var(--wb-sk-hair); font-size: 14px; }
+html[data-skin] .cy-switcher-all { min-height: 44px; font-size: 14px; }
+html[data-skin] .cy-switcher-item { min-height: 52px; padding: 8px 14px; border-bottom-color: var(--wb-sk-hair); font-size: 16px; }
+html[data-skin] .cy-switcher-item:hover { background: var(--wb-bg3); }
+html[data-skin] .cy-switcher-item-current { background: var(--wb-brand-soft); }
+html[data-skin] .cy-switcher-item-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+html[data-skin] :is(.cy-switcher-item-state, .cy-switcher-item-badge) { font-size: 13px; font-weight: 600; }
+html[data-skin][data-theme="dark"] .cy-switcher-item-state { background: var(--wb-bg3); color: var(--wb-t1); }
+
+html[data-skin] .cy-hud-back {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--wb-amber);
+  font-size: 0;
+}
+html[data-skin] .cy-hud-back::before { content: ""; width: 26px; height: 26px; background: currentColor; -webkit-mask: var(--wb-ic-chev-l) center / contain no-repeat; mask: var(--wb-ic-chev-l) center / contain no-repeat; }
+html[data-skin] .cy-theme-toggle--inhud {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  border: 0;
+  background: none;
+  color: var(--wb-t2);
+}
+html[data-skin] .cy-theme-toggle--inhud:hover { background: none; color: var(--wb-amber); }
+html[data-skin] .cy-hud-avatar { width: 44px; height: 44px; background: none; color: var(--wb-t1); }
+/* 主選單鈕：原本是名字第一個字，換成三條線；字還在（讀屏讀的是 aria-label） */
+html[data-skin] .cy-hud-avatar.cy-hud-menu-avatar { border-radius: 50%; background: none; box-shadow: none; color: var(--wb-t1); }
+html[data-skin] .cy-hud-menu-avatar-initial { font-size: 0; }
+html[data-skin] .cy-hud-menu-avatar-initial::before { content: ""; width: 26px; height: 26px; background: currentColor; -webkit-mask: var(--wb-ic-menu) center / contain no-repeat; mask: var(--wb-ic-menu) center / contain no-repeat; }
+html[data-skin] .cy-hud-menu-avatar-chevron { display: none; }
+html[data-skin] .cy-hud :is(.cy-hud-back, .cy-theme-toggle, .cy-hud-avatar):active { background: var(--wb-bg3); transform: scale(0.94); }
+html[data-skin] .cy-nav-badge {
+  top: 0;
+  right: auto;
+  left: calc(50% + 4px);
+  transform: none;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #D32F45;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 19px;
+}
+html[data-skin] .cy-hud-bell .cy-nav-badge { top: 2px; left: calc(50% + 1px); }
+
+/* ───────────── 麵包屑 → 「‹ 上一層」＋這一頁的大標題 ───────────── */
+html[data-skin] .cy-breadcrumb {
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  min-height: 0;
+  padding: 4px 16px 0;
+  background: none;
+  border: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-skin] .cy-breadcrumb-item {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  color: var(--wb-amber);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+}
+html[data-skin] .cy-breadcrumb-item:not(.active):first-child::before { content: "‹"; margin-right: 5px; font-size: 22px; font-weight: 500; line-height: 1; }
+html[data-skin] .cy-breadcrumb-item:not(.active) ~ .cy-breadcrumb-item:not(.active)::before { content: "/"; margin-right: 6px; color: var(--wb-t3); font-weight: 400; }
+html[data-skin] .cy-breadcrumb-item.active {
+  order: 9;
+  flex: 1 0 100%;
+  min-height: 0;
+  padding: 0 0 6px;
+  background: none;
+  color: var(--wb-t1);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html[data-skin] .cy-breadcrumb-item.active:first-child { padding-top: 12px; }
+
+/* ───────────── 標題、分隔 ───────────── */
+html[data-skin] .cy-section-title { margin: 24px 0 10px; font-size: 17px; font-weight: 700; color: var(--wb-t1); }
+html[data-skin] .cy-section-title .cy-more { font-size: 15px; }
+html[data-skin] .cy-sec-divider { margin: 24px 0 10px; }
+html[data-skin] .cy-sec-divider::before,
+html[data-skin] .cy-sec-divider::after { display: none; }
+html[data-skin] .cy-sec-divider span { color: var(--wb-t1); font-size: 17px; font-weight: 700; letter-spacing: 0; }
+html[data-skin] .cy-total-count { margin-top: 16px; font-size: 15px; font-weight: 600; color: var(--wb-t2); }
+html[data-skin] .cy-empty { color: var(--wb-t2); }
+html[data-skin] .cy-empty-text { font-size: 16px; }
+
+/* ───────────── 卡片類：同一種底、圓角、影子 ───────────── */
+html[data-skin] :is(.cy-card, .cy-info-section, .cy-week-progress-card, .cy-schedule-card, .cy-task-row, .cy-slip-card, .cy-slip-home-card,
+  .cy-defect-card, .cy-insp-card, .cy-log-day-card, .cy-project-list-card, .cy-photo-card-with-info, .cy-photo-filter-panel, .batch-photo-item) {
+  background: var(--wb-sk-card);
+  border: 0;
+  border-radius: var(--wb-sk-r);
+  box-shadow: var(--wb-sk-shadow);
+}
+html[data-skin] :is(.cy-slip-card, .cy-slip-home-card, .cy-defect-card, .cy-insp-card, .cy-log-day-card, .cy-project-list-card, .cy-schedule-card, .cy-task-row) {
+  position: relative;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+}
+html[data-skin] a:is(.cy-slip-card, .cy-slip-home-card, .cy-defect-card, .cy-insp-card, .cy-project-list-card, .cy-week-progress-card, .cy-dash-card, .cy-dl-row, .cy-task-row),
+html[data-skin] .cy-log-day-card { transition: transform 0.14s var(--wb-sk-ease), background-color 0.14s ease; }
+html[data-skin] a:is(.cy-slip-card, .cy-slip-home-card, .cy-defect-card, .cy-insp-card, .cy-project-list-card, .cy-week-progress-card, .cy-dash-card, .cy-task-row):active { transform: scale(0.985); }
+@media (hover: hover) and (pointer: fine) {
+  html[data-skin] a:is(.cy-slip-card, .cy-slip-home-card, .cy-defect-card, .cy-insp-card, .cy-project-list-card, .cy-week-progress-card, .cy-dash-card, .cy-task-row):hover { filter: brightness(0.985); }
+}
+/* 狀態色條：原本是整條左框，改成左緣一小段；狀態本來就另外寫成文字標籤 */
+html[data-skin] :is(.cy-slip-card, .cy-slip-home-card, .cy-defect-card, .cy-insp-card, .cy-log-day-card)[data-state]::before,
+html[data-skin] .cy-log-day-card[data-status]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 16px;
+  bottom: 16px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--st, transparent);
+}
+html[data-skin] :is([data-state="open"], [data-state="notified"]) { --st: var(--wb-red); }
+html[data-skin] :is([data-state="investigating"], [data-state="improving"]) { --st: var(--wb-orange); }
+html[data-skin] :is([data-state="action_taken"], [data-state="improved"], [data-state="inspected"], [data-state="in_progress"]) { --st: var(--wb-blue); }
+html[data-skin] :is([data-state="verified"], [data-state="confirmed"]) { --st: var(--wb-green); }
+html[data-skin] :is([data-state="not_started"], .cy-insp-card[data-state="draft"]) { --st: var(--wb-brand-border); }
+html[data-skin] :is([data-state="suspended"]) { --st: var(--wb-warn); }
+html[data-skin] :is(.cy-slip-card, .cy-slip-home-card)[data-state="closed"] { --st: var(--wb-green); }
+html[data-skin] [data-status="filled"] { --st: var(--wb-green); }
+html[data-skin] :is([data-status="empty"], [data-status="today"]) { --st: var(--wb-brand-border); }
+html[data-skin] .cy-log-day-card[data-status="today"] { box-shadow: 0 0 0 2px var(--wb-brand-border); }
+html[data-skin] .cy-log-day-card[data-status="off"] { opacity: 1; }
+html[data-skin] .cy-log-day-card[data-status="off"] :is(strong, span) { color: var(--wb-t3); font-weight: 400; }
+
+html[data-skin] :is(.cy-defect-card-title, .cy-insp-card-title, .cy-slip-no, .cy-project-list-name, .cy-schedule-card-title, .cy-task-name, .cy-dl-title, .cy-taskrow-name, .cy-photo-card-name) { font-size: 16px; font-weight: 600; line-height: 1.4; }
+html[data-skin] :is(.cy-defect-card-desc, .cy-insp-card-sub, .cy-log-day-card-date span) { font-size: 15px; color: var(--wb-t2); }
+html[data-skin] :is(.cy-defect-card-meta, .cy-insp-card-footer, .cy-slip-meta, .cy-project-list-code, .cy-project-list-stat, .cy-schedule-card-meta, .cy-task-sub, .cy-dl-sub, .cy-dl-more, .cy-photo-card-loc, .cy-drawer-item-aux) { font-size: 14px; color: var(--wb-t3); }
+
+/* ───────────── 資訊列 ───────────── */
+html[data-skin] .cy-info-section { padding: 2px 16px; }
+html[data-skin] .cy-info-row { gap: 12px; padding: 13px 0; border-bottom-color: var(--wb-sk-hair); }
+html[data-skin] .cy-info-label { font-size: 15px; font-weight: 400; color: var(--wb-t2); }
+html[data-skin] .cy-info-value { font-size: 16px; font-weight: 600; max-width: 66%; word-break: normal; overflow-wrap: anywhere; }
+
+/* ───────────── 標籤 ───────────── */
+html[data-skin] :is(.cy-badge, .cy-slip-state, .cy-log-day-badge, .cy-task-badge, .cy-dl-chip, .cy-schedule-badge) { padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 1.45; }
+html[data-skin] :is(.cy-badge, .cy-slip-state, .cy-log-day-badge, .cy-task-badge) { flex: none; white-space: nowrap; }
+html[data-skin] .cy-v10-app code { color: var(--wb-red); }
+html[data-skin] .cy-dl-chip { background: var(--wb-bg3); color: var(--wb-t2); }
+html[data-skin] .cy-dl-chip.cy-dl-red { background: rgba(var(--wb-red-rgb), 0.12); color: var(--wb-red); }
+html[data-skin] .cy-dl-chip.cy-dl-warn { background: rgba(var(--wb-warn-rgb), 0.16); color: var(--wb-warn); }
+
+/* ───────────── 按鈕 ───────────── */
+html[data-skin] :is(.cy-btn, .cy-btn-gradient-full, .cy-taskrow-action, .cy-event-go, .cy-event-action, .insp-check-btn, .cy-yesno-btn, .cy-filter-pill) {
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform 0.12s var(--wb-sk-ease), background-color 0.15s ease;
+}
+html[data-skin] :is(.cy-btn, .cy-btn-gradient-full, .cy-taskrow-action, .cy-event-go, .cy-event-action, .insp-check-btn, .cy-yesno-btn, .cy-filter-pill):active { transform: scale(0.97); }
+html[data-skin] .cy-btn { white-space: nowrap; min-width: 44px; min-height: 44px !important; border-radius: var(--wb-sk-rc); font-size: 16px; }
+html[data-skin] .cy-btn:hover { opacity: 1; }
+html[data-skin] :is(.cy-btn-amber, .cy-btn-primary),
+html[data-skin] .cy-btn-gradient-full,
+html[data-skin] .cy-btn-gradient-full.amber { background: var(--wb-sk-metal); color: var(--wb-sk-metal-ink); box-shadow: var(--wb-sk-metal-edge); }
+html[data-skin] .cy-btn-gradient-full { border-radius: 14px; font-size: 17px; }
+html[data-skin] :is(.cy-btn-danger, .cy-btn-gradient-full.red) { background: var(--wb-red); color: var(--wb-on-brand); box-shadow: none; }
+/* 只有一個圖示的小按鈕（刪除工項）：看起來一樣大，可以點的範圍撐到 44 */
+html[data-skin] .cy-v10-app .btn-remove-line { display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -10px -12px -10px 0; padding: 0 !important; }
+/* 樣板庫的按鈕與欄位、改工程編號的筆：尺寸寫在 style 裡，都差一點點不到 44 */
+html[data-skin] .cy-v10-app a[style*="border-radius:10px"][style*="font-weight:700"] { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
+html[data-skin] .cy-v10-app [style*="min-height:42px"] { min-width: 44px; min-height: 44px !important; }
+html[data-skin] .cy-v10-app input:not([class]) { color: var(--wb-t1); }
+html[data-skin] .cy-v10-app input:not([class])::placeholder { color: var(--wb-t3); opacity: 1; }
+html[data-skin] .cy-v10-app .cy-code-edit-btn { position: relative; }
+html[data-skin] .cy-v10-app .cy-code-edit-btn::after { content: ""; position: absolute; inset: -10px; }
+/* 夾在標題旁的小字按鈕：可以點的範圍往上、左右撐大（往下會蓋到欄位） */
+html[data-skin] .cy-v10-app .toggle-input-mode { position: relative; font-size: 14px !important; }
+html[data-skin] .cy-v10-app .toggle-input-mode::after { content: ""; position: absolute; inset: -18px -8px -7px; }
+/* 分頁 */
+html[data-skin] .pagination { flex-wrap: wrap; gap: 6px; }
+html[data-skin] .pagination .page-link { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 0; border-radius: var(--wb-sk-rc) !important; background: var(--wb-sk-seg); color: var(--wb-t1); font-size: 15px; }
+html[data-skin] .pagination .active > .page-link, html[data-skin] .pagination .page-link.active { background: var(--wb-amber); color: var(--wb-on-brand); font-weight: 600; }
+/* 模板裡直接寫紅底、綠底的大按鈕 */
+html[data-skin] .cy-v10-app :is(a, button)[style*="linear-gradient"]:is([style*="--wb-red)"], [style*="--wb-green)"]) { color: var(--wb-on-brand); box-shadow: none !important; }
+/* 深色模式：--wb-red 是給字用的淺紅，整顆按鈕用它會變粉紅色；大按鈕改用深紅、深綠配白字 */
+html[data-skin][data-theme="dark"] :is(.cy-btn-danger, .cy-btn-gradient-full.red),
+html[data-skin][data-theme="dark"] .cy-v10-app :is(a, button)[style*="linear-gradient"][style*="--wb-red)"] { background: #B52E44 !important; color: #FFFFFF; }
+html[data-skin][data-theme="dark"] .cy-btn-success,
+html[data-skin][data-theme="dark"] .cy-v10-app :is(a, button)[style*="linear-gradient"][style*="--wb-green)"] { background: #1E7443 !important; color: #FFFFFF; }
+/* 沒有指定顏色的按鈕（匯出檢查表）：原版是核心連結的紫色 */
+html[data-skin] a.cy-btn:not([class*="cy-btn-"]):not([style*="color:"]) { color: var(--wb-amber); }
+html[data-skin] .cy-btn-success { background: var(--wb-green); color: var(--wb-on-brand); }
+html[data-skin] .cy-btn-outline { border: 0; background: var(--wb-sk-btn2); color: var(--wb-sk-btn2-ink); }
+html[data-skin] .cy-taskrow-action { border-radius: 999px; background: var(--wb-sk-btn2); color: var(--wb-sk-btn2-ink); font-size: 15px; font-weight: 600; }
+
+/* 意見回饋的大按鈕：那個模組把藍色直接寫在 style 裡 */
+html[data-skin] .cy-v10-app [style*="background: #3b82f6"] { background: var(--wb-sk-metal) !important; color: var(--wb-sk-metal-ink) !important; box-shadow: var(--wb-sk-metal-edge); }
+/* 其他模組（意見回饋、更新公告）直接寫在 style 裡的顏色 */
+html[data-skin] .cy-v10-app [style*="background: #fff"] { background: var(--wb-bg2) !important; }
+html[data-skin] .cy-v10-app [style*="color: #64748b"] { color: var(--wb-t2) !important; }
+html[data-skin] .cy-v10-app [style*="background: #22c55e"] { background: var(--wb-green) !important; color: var(--wb-on-brand) !important; }
+html[data-skin] .cy-v10-app [style*="color: #f97316"] { color: var(--wb-orange) !important; border-color: var(--wb-orange) !important; }
+html[data-skin] .modal-content { background: var(--wb-bg2); color: var(--wb-t1); }
+html[data-skin] .modal-content [style*="color: #64748b"] { color: var(--wb-t2) !important; }
+/* 沒有 class 的文字連結：原版是核心的紫色，換成主色 */
+html[data-skin] .cy-v10-app a:not([class]):not([style*="color:"]) { color: var(--wb-amber); }
+html[data-skin] .cy-v10-app a:not([class]):not([style*="padding"]) { position: relative; }
+html[data-skin] .cy-v10-app a:not([class]):not([style*="padding"])::after { content: ""; position: absolute; inset: -13px -6px; }
+html[data-skin] .cy-progress-bar { background: var(--wb-bg3); }
+html[data-skin] .cy-progress-fill { background: linear-gradient(90deg, var(--wb-brand-border), var(--wb-brand)); }
+
+/* ───────────── 篩選膠囊、分段切換 ───────────── */
+html[data-skin] .cy-v10-app .cy-chip:not(.cy-dash *) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--wb-sk-seg); color: var(--wb-t1); font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+html[data-skin] .cy-v10-app :is(.cy-chip-on, .cy-chip.active):not(.cy-dash *) { background: var(--wb-amber); color: var(--wb-on-brand); font-weight: 600; }
+html[data-skin] .cy-filter-pill { min-height: 44px; padding: 8px 16px; border: 0; background: var(--wb-sk-seg); color: var(--wb-t1); font-size: 15px; font-weight: 500; }
+html[data-skin] .cy-filter-pill.active { background: var(--wb-amber); color: var(--wb-on-brand); font-weight: 600; }
+html[data-skin] .cy-photo-segment { border: 0; background: var(--wb-sk-seg); }
+html[data-skin] .cy-photo-segment-btn { color: var(--wb-t2); font-size: 15px; }
+html[data-skin] .cy-photo-segment-btn.active { background: var(--wb-sk-seg-on); color: var(--wb-t1); }
+
+/* ───────────── 表單 ───────────── */
+html[data-skin] .cy-v10-app .form-label,
+html[data-skin] .cy-v10-app .cyf-label { font-size: 15px !important; font-weight: 600; color: var(--wb-t2); }
+html[data-skin] .cy-v10-app :is(.form-control, .form-select, .cyf-input) {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--wb-sk-field-line);
+  border-radius: var(--wb-sk-rc);
+  background-color: var(--wb-sk-field);
+  color: var(--wb-t1);
+  font-size: 16px;
+}
+/* 並排的欄位要縮得下去：日期欄有最小寬度，不寫會把卡片撐破 */
+html[data-skin] .cy-v10-app [style*="display: flex"] > [style*="flex: 1"] { min-width: 0; }
+html[data-skin] .cy-v10-app :is(.form-control, .form-select) { min-width: 0; }
+/* 下拉的箭頭：原版的樣式把核心的箭頭圖蓋掉了，這裡補一個 */
+html[data-skin] .cy-v10-app select:is(.form-select, .cyf-input):not([multiple]) {
+  padding-right: 38px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--wb-sk-field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237488A0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 12px center / 18px no-repeat;
+}
+html[data-skin] .cy-v10-app :is(.form-control, .form-select, .cyf-input):focus { border-color: var(--wb-blue); box-shadow: 0 0 0 3px rgba(var(--wb-blue-rgb), 0.28); }
+html[data-skin] .cy-v10-app :is(.form-control, .form-select):disabled { background-color: var(--wb-bg3); color: var(--wb-t2); }
+html[data-skin] .cy-v10-app :is(.form-control, .cyf-input)::placeholder { color: var(--wb-t3); opacity: 1; }
+html[data-skin] .cy-v10-app .form-control::file-selector-button { background: var(--wb-sk-btn2); color: var(--wb-sk-btn2-ink); }
+html[data-skin] .cy-v10-app input[type="file"]:not(.form-control) { max-width: 100%; font-size: 15px; }
+html[data-skin] .cy-v10-app input[type="file"]:not(.form-control)::file-selector-button { min-height: 44px; margin-right: 10px; padding: 0 16px; border: 0; border-radius: var(--wb-sk-rc); background: var(--wb-sk-btn2); color: var(--wb-sk-btn2-ink); font: inherit; font-weight: 600; }
+html[data-skin] .cy-v10-app input:is([type="checkbox"], [type="radio"]) { accent-color: var(--wb-amber); }
+html[data-skin] :is(.insp-check-btn, .cy-yesno-btn) { min-height: 44px; border: 1px solid var(--wb-sk-field-line); border-radius: var(--wb-sk-rc); background: var(--wb-sk-field); color: var(--wb-t2); font-size: 15px; }
+html[data-skin] :is(.insp-check-btn, .cy-yesno-btn).active { box-shadow: inset 0 0 0 1px currentColor; font-weight: 700; }
+
+/* ───────────── 期限待辦 ───────────── */
+html[data-skin] .cy-dl-list,
+html[data-skin] .cy-home-events { overflow: hidden; border-radius: var(--wb-sk-r); background: var(--wb-sk-card); box-shadow: var(--wb-sk-shadow); }
+html[data-skin] .cy-dl-row { position: relative; min-height: 60px; margin: 0; padding: 10px 14px 10px 16px; border: 0; border-radius: 0; background: none; }
+html[data-skin] .cy-dl-row + .cy-dl-row { box-shadow: inset 0 1px 0 var(--wb-sk-hair); }
+html[data-skin] a.cy-dl-row[href]:hover { background: none; }
+html[data-skin] a.cy-dl-row[href]:active { background: var(--wb-bg3); }
+html[data-skin] .cy-dl-when { flex-basis: 92px; font-size: 15px; font-weight: 600; }
+html[data-skin] .cy-dl-when small { color: var(--wb-t3); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
+html[data-skin] .cy-dl-more { margin: 8px 4px 0; }
+
+/* ───────────── 首頁：缺失逾期、待完成的自主檢查 ───────────── */
+html[data-skin] .cy-home-events .cy-event-card { align-items: center; gap: 12px; min-height: 64px; margin: 0; padding: 10px 12px 10px 16px; border: 0; border-radius: 0; background: none; }
+html[data-skin] .cy-home-events .cy-event-card + .cy-event-card { box-shadow: inset 0 1px 0 var(--wb-sk-hair); }
+html[data-skin] .cy-home-events .cy-event-card::before { display: none; }
+html[data-skin] .cy-event-kicker { margin-bottom: 1px !important; font-size: 14px !important; font-weight: 600 !important; }
+html[data-skin] .cy-event-text { font-size: 16px !important; font-weight: 600 !important; line-height: 1.4; overflow-wrap: anywhere; }
+html[data-skin] .cy-event-go { flex: none; min-height: 44px; padding: 0 14px !important; border-radius: 999px !important; background: var(--wb-sk-btn2) !important; color: var(--wb-sk-btn2-ink) !important; font-size: 15px !important; font-weight: 600 !important; }
+html[data-skin] .cy-event-go.cy-event-go-red { background: rgba(var(--wb-red-rgb), 0.12) !important; color: var(--wb-red) !important; }
+/* 其他頁的提示卡；沒有指定顏色的（意見回饋的清單）給卡片底 */
+html[data-skin] .cy-event-card { border-radius: var(--wb-sk-r); }
+html[data-skin] .cy-content > .cy-event-card:not(:is(.cy-event-urgent, .cy-event-warn, .cy-event-info, .cy-slip-banner-suspended, .cy-slip-banner-cancelled)) { background: var(--wb-sk-card); box-shadow: var(--wb-sk-shadow); }
+html[data-skin] .cy-event-title { font-size: 16px; }
+html[data-skin] .cy-event-desc { font-size: 14px; }
+html[data-skin] .cy-event-action { min-height: 44px; border-radius: 999px; font-size: 14px; }
+html[data-skin] .cy-alert-box { border: 0; border-radius: var(--wb-sk-r); }
+html[data-skin] .cy-alert-box-title { font-size: 15px; }
+
+/* ───────────── 首頁：本週進度、每日任務 ───────────── */
+html[data-skin] .cy-week-progress-card { padding: 16px; margin-bottom: 0; }
+html[data-skin] .cy-week-nums { gap: 8px !important; margin-top: 4px !important; }
+html[data-skin] .cy-week-nums > div > div:first-child { margin-bottom: 0 !important; font-size: 14px !important; color: var(--wb-t2) !important; }
+html[data-skin] .cy-week-nums > div > div:last-child { font-size: 24px !important; line-height: 1.3; letter-spacing: -0.02em; }
+html[data-skin] .cy-week-foot { min-height: 44px; margin: 12px 0 -8px !important; padding-top: 6px !important; border-top-color: var(--wb-sk-hair) !important; }
+html[data-skin] .cy-week-foot > span:first-child { font-size: 15px !important; color: var(--wb-t1) !important; }
+html[data-skin] .cy-home-tasks > div { padding: 6px 16px !important; background: none !important; border-bottom: 0 !important; }
+html[data-skin] .cy-home-tasks > div > div:first-child { padding: 8px 0 2px !important; font-size: 14px !important; font-weight: 600 !important; color: var(--wb-t2) !important; }
+html[data-skin] .cy-taskrow { min-height: 56px; padding: 6px 0; border-bottom-color: var(--wb-sk-hair); }
+html[data-skin] .cy-taskrow-check { width: 26px; height: 26px; border-radius: 50%; border-color: var(--wb-sk-field-line); font-size: 14px; }
+html[data-skin] .cy-taskrow-name.done { color: var(--wb-t3); opacity: 1; }
+
+/* ───────────── 首頁：進度、快速新增、待改缺失（原本頂欄裡的三格） ─────────────
+   頂欄只留工程名稱那一排固定在上面；這三格放到頁面裡，由各款自己排。
+   快速新增不用點開：原本下拉裡的每一項直接排成一列，可以左右滑（項目與權限跟下拉完全一樣）。 */
+html[data-skin] .cy-home .cy-hud { display: contents; }
+html[data-skin] .cy-home .cy-hud-top { position: sticky; top: 0; z-index: 100; padding: 8px 10px 8px 16px; background: var(--wb-sk-bar); box-shadow: 0 1px 0 var(--wb-sk-hair); }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  html[data-skin] .cy-home .cy-hud-top { -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); }
+}
+html[data-skin] .cy-home .cy-switcher-menu { left: 10px; right: 10px; top: calc(100% + 4px); }
+html[data-skin] .cy-hud-resbar { padding: 14px 16px 0; }
+html[data-skin] .cy-hud-resbox { min-width: 0; border: 0 !important; border-radius: var(--wb-sk-r); background: none; }
+html[data-skin] .cy-hud-resbox-val { font-variant-numeric: tabular-nums; white-space: nowrap; }
+html[data-skin] .cy-hud-resbox-label { font-size: 14px; font-weight: 400; color: var(--wb-t2); }
+html[data-skin] .cy-res-quick { padding: 0; background: none !important; cursor: default; text-align: left; }
+html[data-skin] .cy-res-quick > .cy-hud-resbox-val { display: none; }
+html[data-skin] .cy-res-quick > .cy-hud-resbox-label { margin: 0 0 10px; font-size: 17px; font-weight: 700; color: var(--wb-t1); }
+html[data-skin] .cy-quick-add-menu {
+  position: static;
+  display: flex !important;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  gap: 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  transform: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+html[data-skin] .cy-quick-add-menu::-webkit-scrollbar { display: none; }
+html[data-skin] .cy-quick-add-item { flex: none; scroll-snap-align: start; color: var(--wb-t1); font-size: 15px; transition: transform 0.12s var(--wb-sk-ease); }
+html[data-skin] .cy-quick-add-item > [data-ic] { --wb-ic-size: 24px; }
+html[data-skin] .cy-quick-add-item:hover { background: none; }
+html[data-skin] .cy-quick-add-item:active { transform: scale(0.96); }
+
+/* ───────────── 相機鈕、底部導覽 ───────────── */
+html[data-skin] .cy-fab-camera { margin: 0; }
+html[data-skin] .cy-fab-camera-btn { width: 58px; height: 58px; border-radius: 50%; background: var(--wb-sk-metal); color: var(--wb-sk-metal-ink); box-shadow: var(--wb-sk-metal-edge), 0 12px 22px -10px rgba(28, 58, 98, 0.75); transition: transform 0.12s var(--wb-sk-ease); }
+html[data-skin] .cy-fab-camera-btn { --wb-ic-size: 27px; }
+html[data-skin] .cy-fab-camera:active .cy-fab-camera-btn { transform: scale(0.94); }
+html[data-skin] .cy-bottom-nav { padding: 0 2px max(8px, env(safe-area-inset-bottom, 0px)); border-top: 0; background: var(--wb-sk-nav); box-shadow: 0 -1px 0 var(--wb-sk-hair); }
+html[data-skin] .cy-nav-item { min-width: 0; padding: 7px 0 4px; color: var(--wb-t2); font-size: 13px; font-weight: 400; line-height: 1.3; white-space: nowrap; }
+html[data-skin] .cy-nav-item.active { color: var(--wb-amber); font-weight: 600; }
+html[data-skin] .cy-nav-item:active { opacity: 0.7; }
+html[data-skin] .cy-nav-emoji { margin-bottom: 1px; }
+html[data-skin] .cy-nav-item .cy-nav-badge { top: 2px; }
+
+/* 很窄的手機：數字徽章往圖示靠，最右邊那顆才不會超出畫面 */
+@media (max-width: 359px) { html[data-skin] .cy-nav-item .cy-nav-badge { left: calc(50% - 1px); } }
+
+/* ───────────── 主選單（右側抽屜） ───────────── */
+html[data-skin] .cy-drawer { font-family: var(--wb-sk-font); }
+html[data-skin] .cy-drawer.offcanvas-end { width: min(88vw, 360px); border-left: 0; background: var(--wb-bg0); color: var(--wb-t1); }
+html[data-skin] .cy-drawer-header { padding: 14px 16px; border-bottom: 0; background: none; }
+html[data-skin] .cy-drawer-brand-zh { color: var(--wb-t1); font-size: 17px; letter-spacing: 0; }
+html[data-skin] .cy-drawer-brand-sub { font-size: 13px; font-weight: 400; letter-spacing: 0; }
+html[data-skin] .cy-drawer-close { width: 44px; height: 44px; padding: 0; background-size: 15px; opacity: 0.8; }
+html[data-skin][data-theme="dark"] .cy-drawer-close { filter: invert(1); }
+html[data-skin][data-theme="dark"] :is(.cy-drawer-logo, .cy-drawer-user-logo) { filter: brightness(1.5); }
+html[data-skin] .cy-drawer-body { padding: 0 12px 16px; }
+html[data-skin] .cy-drawer-user { min-height: 64px; padding: 10px 14px; border-bottom: 0; border-radius: var(--wb-sk-r); background: var(--wb-bg2); box-shadow: var(--wb-sk-shadow); }
+html[data-skin] .cy-drawer-user-role { font-size: 14px; }
+/* 一段一張卡，段名在卡片外面上方 */
+html[data-skin] .cy-drawer-section { position: relative; margin-top: 40px; padding: 0; border-bottom: 0; border-radius: var(--wb-sk-r); background: var(--wb-bg2); box-shadow: var(--wb-sk-shadow); }
+html[data-skin] .cy-drawer-section-title { position: absolute; left: 4px; bottom: 100%; padding: 0 0 6px; color: var(--wb-t2); font-size: 14px; font-weight: 600; letter-spacing: 0; }
+html[data-skin] .cy-drawer-item { position: relative; min-height: 52px; padding: 8px 12px; border-radius: 0; font-size: 16px; font-weight: 500; }
+html[data-skin] .cy-drawer-item ~ .cy-drawer-item::after,
+html[data-skin] .cy-skin-picker + .cy-drawer-item::after { content: ""; position: absolute; left: 54px; right: 0; top: 0; height: 1px; background: var(--wb-sk-hair); }
+html[data-skin] .cy-drawer-section > :last-child { border-radius: 0 0 var(--wb-sk-r) var(--wb-sk-r); }
+html[data-skin] .cy-drawer-section > .cy-drawer-section-title + * { border-radius: var(--wb-sk-r) var(--wb-sk-r) 0 0; }
+html[data-skin] .cy-drawer-section > .cy-drawer-section-title + *:last-child { border-radius: var(--wb-sk-r); }
+html[data-skin] :is(.cy-drawer-item, .cy-drawer-user):hover { background: none; }
+html[data-skin] .cy-drawer-user:hover { background: var(--wb-bg2); }
+html[data-skin] :is(.cy-drawer-item, .cy-drawer-user):active { background: var(--wb-bg3); }
+html[data-skin] .cy-drawer-item-icon { display: flex; align-items: center; justify-content: center; flex: none; width: 30px; height: 30px; border-radius: 9px; background: var(--wb-brand-soft); color: var(--wb-brand-dark); font-size: 0 !important; }
+html[data-skin] .cy-drawer-item-icon::before { content: ""; width: 19px !important; height: 19px !important; background: currentColor; -webkit-mask: var(--wb-ic) center / contain no-repeat; mask: var(--wb-ic) center / contain no-repeat; }
+html[data-skin] .cy-drawer-item-aux { max-width: 46%; }
+html[data-skin] .cy-drawer-item .cy-nav-badge { position: static !important; }
+html[data-skin] .cy-drawer-footer { padding-left: 12px; padding-right: 12px; border-top: 1px solid var(--wb-sk-hair); }
+html[data-skin] .cy-drawer-logout { border: 0; border-radius: 14px; background: rgba(var(--wb-red-rgb), 0.1); font-size: 16px; font-weight: 600; }
+html[data-skin] .cy-skin-picker { padding: 6px 12px 14px; }
+
+/* ───────────── 照片 ───────────── */
+/* 照片地圖那支樣式檔也有一個 .cy-photo-grid（直排的分組），載入在後面，把一般頁的兩欄方格蓋成一欄；皮膚裡把方格放回來 */
+html[data-skin] .cy-photo-grid:not(:has(> .cy-photo-group)):not(#cySheetGrid) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+/* 那一天只有一張：放滿整排，不要空半邊 */
+html[data-skin] .cy-photo-grid > :only-child { grid-column: 1 / -1; }
+html[data-skin] .cy-photo-grid > :only-child .cy-photo-card-thumb { aspect-ratio: 16 / 9; }
+html[data-skin] .cy-photo-card-with-info { display: block; }
+html[data-skin] .cy-photo-card-thumb { height: auto; aspect-ratio: 4 / 3; }
+html[data-skin] .cy-photo-item { border: 0; border-radius: var(--wb-sk-rc); }
+html[data-skin] .cy-thumb { border: 0; border-radius: var(--wb-sk-rc); }
+html[data-skin] .cy-photo-fab-btn { border-radius: 50%; }
+html[data-skin] .cy-photo-fab-btn.upload { background: var(--wb-sk-metal); color: var(--wb-sk-metal-ink); box-shadow: var(--wb-sk-metal-edge), 0 12px 22px -10px rgba(28, 58, 98, 0.75); }
+html[data-skin] .cy-photo-fab-btn.filter { border: 0; background: var(--wb-bg2); color: var(--wb-amber); }
+html[data-skin] .batch-empty-state { border-color: var(--wb-sk-field-line); border-radius: var(--wb-sk-r); }
+@media (min-width: 576px) { html[data-skin] .cy-photo-grid:not(:has(> .cy-photo-group)):not(#cySheetGrid) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 992px) { html[data-skin] .cy-photo-grid:not(:has(> .cy-photo-group)):not(#cySheetGrid) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* ───────────── 照片地圖 ───────────── */
+html[data-skin] .cy-photos-map-app { --map-topbar-h: 56px; --map-pillbar-h: 56px; }
+html[data-skin] :is(.cy-map-topbar, .cy-map-pillbar) { border-bottom: 0; background: var(--wb-bg2); }
+html[data-skin] .cy-map-pillbar { box-shadow: 0 1px 0 var(--wb-sk-hair); }
+html[data-skin] .cy-map-topbar { box-shadow: none; }
+html[data-skin] :is(.cy-map-back, .cy-map-view-toggle) { width: 44px; height: 44px; border-radius: 50%; color: var(--wb-t1); }
+html[data-skin] .cy-map-search { height: 44px; background: var(--wb-bg3); }
+html[data-skin] .cy-map-search:focus-within { background: var(--wb-sk-field); box-shadow: 0 0 0 2px var(--wb-blue); }
+html[data-skin] .cy-map-search-input { font-size: 16px; }
+html[data-skin] :is(.cy-pill, .cy-radius-btn, .cy-filter-opt) { min-height: 44px; border: 0; background: var(--wb-sk-seg); color: var(--wb-t1); font-size: 14px; }
+html[data-skin] :is(.cy-pill, .cy-radius-btn, .cy-filter-opt).active { background: var(--wb-amber); color: var(--wb-on-brand); }
+html[data-skin] .cy-pill-reset { width: 44px; }
+html[data-skin] .cy-map-fab { color: var(--wb-t1); }
+html[data-skin] .cy-map-fab-primary { background: var(--wb-sk-metal); color: var(--wb-sk-metal-ink); }
+html[data-skin] .cy-legend-toggle { width: 44px; height: 44px; color: var(--wb-t1); }
+html[data-skin] .cy-legend-body { font-size: 13px; }
+html[data-skin] .cy-map-sheet { background: var(--wb-bg2); }
+html[data-skin] .cy-sheet-segment { background: var(--wb-sk-seg); }
+html[data-skin] .cy-seg-btn { min-height: 44px; color: var(--wb-t2); font-size: 14px; }
+html[data-skin] .cy-seg-btn.active { background: var(--wb-sk-seg-on); color: var(--wb-t1); }
+html[data-skin] .cy-sheet-handle-label { opacity: 1; font-size: 13px; color: var(--wb-t2); }
+html[data-skin] .cy-sheet-collapse { border: 0; background: var(--wb-bg3); }
+html[data-skin] :is(.cy-sheet-stat, .cy-filter-chip, .cy-filter-empty, .cy-radius-label, .cy-sheet-hint, .cy-photo-group-title, .cy-map-stat) { font-size: 14px; }
+/* 篩選視窗要蓋過底部導覽（原版的層級比導覽低，「清除」「套用」被導覽蓋住按不到） */
+html[data-skin] .cy-filter-modal { z-index: 1040; }
+html[data-skin] .cy-filter-modal-body { background: var(--wb-bg2); }
+html[data-skin] .cy-filter-modal-close { width: 44px; height: 44px; }
+html[data-skin] .cy-filter-date-row input { min-height: 44px; border-color: var(--wb-sk-field-line); background: var(--wb-sk-field); color: var(--wb-t1); font-size: 16px; }
+html[data-skin] .cy-filter-btn-primary { min-height: 48px; background: var(--wb-sk-metal); color: var(--wb-sk-metal-ink); font-size: 16px; }
+html[data-skin] .cy-filter-btn-secondary { min-height: 48px; border: 0; background: var(--wb-sk-btn2); color: var(--wb-sk-btn2-ink); font-size: 16px; }
+html[data-skin] .cy-map-btn-load-more { min-height: 44px; border: 0; background: var(--wb-sk-btn2); color: var(--wb-sk-btn2-ink); }
+
+/* ───────────── 公司儀表板、工程時程 ───────────── */
+html[data-skin] .cy-dash :is(.cy-dash-kpi, .cy-dash-card) { border: 0; border-radius: var(--wb-sk-r); background: var(--wb-sk-card); box-shadow: var(--wb-sk-shadow); }
+html[data-skin] .cy-dash .cy-dash-kpis { gap: 10px; }
+html[data-skin] .cy-dash .cy-dash-kpi { padding: 12px 14px; }
+html[data-skin] .cy-dash .cy-dash-kpi-off { box-shadow: inset 0 0 0 1.500px var(--wb-sk-field-line); }
+html[data-skin] .cy-dash .cy-dash-kpi-label { font-size: 14px; font-weight: 400; color: var(--wb-t2); }
+html[data-skin] .cy-dash .cy-dash-kpi-value { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+html[data-skin] .cy-dash :is(.cy-dash-kpi-sub, .cy-dash-asof, .cy-dash-note, .cy-dash-card-code, .cy-dash-total) { font-size: 13px; }
+html[data-skin] .cy-dash .cy-dash-filters a { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: var(--wb-sk-seg); color: var(--wb-t1); font-size: 15px; font-weight: 500; }
+html[data-skin] .cy-dash .cy-dash-filters a.cy-chip-on { background: var(--wb-amber); color: var(--wb-on-brand); font-weight: 600; }
+html[data-skin] .cy-dash .cy-dash-card { padding: 14px 16px; }
+html[data-skin] .cy-dash .cy-dash-card-name { font-size: 17px; font-weight: 700; }
+html[data-skin] .cy-dash .cy-dash-line { padding: 7px 0; border-top-color: var(--wb-sk-hair); font-size: 15px; }
+html[data-skin] .cy-dash .cy-dash-line-label { font-size: 14px; font-weight: 400; color: var(--wb-t2); }
+html[data-skin] .cy-dash .cy-dash-progress { border-top-color: var(--wb-sk-hair); }
+/* S 曲線的圖是伺服器畫好的（淺底用的顏色）：深色模式墊一塊淺底 */
+html[data-skin][data-theme="dark"] .cy-dash .cy-dash-scurve { padding: 4px; border-radius: 8px; background: #DFE7F0; }
+html[data-skin] .cy-dash .cy-dash-progress-nums { font-size: 15px; }
+html[data-skin] .cy-dash .cy-dash-pager a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; }
+html[data-skin] .cy-tl-scroll { border: 0; border-radius: var(--wb-sk-r); box-shadow: var(--wb-sk-shadow); }
+html[data-skin] :is(.cy-tl-sub, .cy-tl-lane-note, .cy-tl-badge, .cy-tl-axis, .cy-tl-today-tag, .cy-tl-legend) { font-size: 13px; }
+
+/* ───────────── 水位監測 ───────────── */
+/* 警戒色同時當小字：亮色加深、深色加亮；上面的白字跟著 --wb-on-brand 走 */
+html[data-skin]:not([data-theme="dark"]) { --wb-wl-water: #4F7FB3; --wb-wl-normal: #177A41; --wb-wl-lv3: #8F5600; --wb-wl-lv2: #B04500; --wb-wl-lv1: #BF2840; --wb-wl-offline: #5F6778; --wb-wl-pump-start: #0B6E6A; --wb-wl-pump-stop: #536173; }
+html[data-skin][data-theme="dark"] { --wb-wl-water: #7FA9D3; --wb-wl-normal: #6BD698; --wb-wl-lv3: #F0BA6B; --wb-wl-lv2: #F9A66C; --wb-wl-lv1: #FF97A3; --wb-wl-offline: #A5B0C0; --wb-wl-pump-start: #6FD6D0; --wb-wl-pump-stop: #B4C0CF; }
+html[data-skin] :is(.wl-status, .wl-chip, .wl-ov-tag, .wl-marker, .wl-custom-apply, .wl-replay-exit, .wl-range.is-active, .wl-map-mode.is-active) { color: var(--wb-on-brand); }
+
+/* ───────────── 沒有外殼的頁（工程列表、定位、帳號）：Odoo 自己的頂欄 ───────────── */
+html[data-skin] #wrapwrap > header .navbar { background: var(--wb-sk-bar) !important; }
+html[data-skin][data-theme="dark"] #wrapwrap > header .navbar :is(a, button, span) { color: var(--wb-t1) !important; }
+html[data-skin] #wrapwrap main > #wrap { background: none; }
+html[data-skin] #wrapwrap > footer { background: none !important; }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .btn-primary { border-color: transparent; background: var(--wb-amber); color: var(--wb-on-brand); }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) :is(.form-control, .form-select) { min-height: 44px; border-color: var(--wb-sk-field-line); border-radius: var(--wb-sk-rc); font-size: 16px; }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .btn { min-height: 44px; border-radius: var(--wb-sk-rc); }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-skin] :is(.cy-v10-app, .cy-drawer) * { transition-duration: 0.01ms !important; }
+  html[data-skin] :is(.cy-v10-app, .cy-drawer) *:active { transform: none !important; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html[data-skin] { --wb-sk-bar: var(--wb-bg0); --wb-sk-nav: var(--wb-bg2); }
+  html[data-skin] :is(.cy-hud, .cy-hud-top, .cy-bottom-nav) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}

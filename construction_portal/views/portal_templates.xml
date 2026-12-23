@@ -168,7 +168,7 @@
                             </linearGradient>
                         </defs>
                         <!-- Logo 圖形群組（drop-shadow 只套圖形，不影響英文字） -->
-                        <g class="cy-splash-art" style="filter: drop-shadow(0 2.4px 6px rgba(118,159,205,0.32));">
+                        <g class="cy-splash-art" style="filter: drop-shadow(0 2.4px 6px rgba(var(--wb-brand-rgb),0.32));">
                             <!-- 4 條斜線（依序由外往內） -->
                             <path class="cy-diag-v2" fill="url(#cyMetalGrad)" style="animation-delay: 0s;" d="M 35.992189,0.01212645 L 38.663931,4.6397179 L 5.6310912,61.860002 l -5.3513034,0.0078 z"/>
                             <path class="cy-diag-v2" fill="url(#cyMetalGrad)" style="animation-delay: 0.15s;" d="M 39.453003,5.985086 l 2.667232,4.6197798 l -29.310465,51.262948 l -5.3434866,-1e-6 z"/>
@@ -237,6 +237,7 @@
                 <span t-if="dl_counts['soon']" class="cy-dl-chip cy-dl-warn"><t t-esc="deadline_block['site_days']"/> 天內 <b t-esc="dl_counts['soon']"/></span>
                 <span class="cy-dl-chip">共 <b t-esc="dl_counts['total']"/> 件</span>
             </div>
+            <div class="cy-dl-list">
             <t t-foreach="deadline_block['items']" t-as="dl">
                 <a t-att-href="dl['url'] or None" t-attf-class="cy-dl-row cy-dl-#{dl['level']}" t-att-data-model="dl['model']">
                     <span class="cy-dl-when">
@@ -254,6 +255,7 @@
                     <i t-if="dl['url']" class="fa fa-chevron-right cy-dl-go" aria-hidden="true"/>
                 </a>
             </t>
+            </div>
             <div t-if="dl_counts['total'] &gt; len(deadline_block['items'])" class="cy-dl-more">
                 列出 <t t-esc="len(deadline_block['items'])"/> 件（快到期的優先，逾期的從最近的列起），另有 <t t-esc="dl_counts['total'] - len(deadline_block['items'])"/> 件沒列。
             </div>
@@ -299,7 +301,8 @@
             <t t-set="no_header" t-value="True"/>
             <t t-set="no_footer" t-value="True"/>
 
-            <div class="cy-v10-app">
+            <!-- cy-home、cy-res-*、cy-home-*、cy-event-* 這些 class 與兩個進度變數是給皮膚排版用的（static/src/css/skins/），原版沒有對應的樣式 -->
+            <div class="cy-v10-app cy-home" t-attf-style="--wb-act: #{'%.1f' % min(max(progress_pct or 0, 0), 100)}; --wb-plan: #{'%.1f' % min(max(planned_progress or 0, 0), 100)};">
                 <!-- Splash 載入動畫（v11 設計：viewBox 0 0 72 69.44，logo 圖形 + SVG 內英文 + SVG 外中文） -->
                 <div class="cy-splash">
                     <div class="cy-splash-glow"/>
@@ -312,7 +315,7 @@
                                     <stop offset="1" stop-color="#6b6b73"/>
                                 </linearGradient>
                             </defs>
-                            <g class="cy-splash-art" style="filter: drop-shadow(0 2.4px 6px rgba(118,159,205,0.32));">
+                            <g class="cy-splash-art" style="filter: drop-shadow(0 2.4px 6px rgba(var(--wb-brand-rgb),0.32));">
                                 <path class="cy-diag-v2" fill="url(#cyMetalGrad)" style="animation-delay: 0s;" d="M 35.992189,0.01212645 L 38.663931,4.6397179 L 5.6310912,61.860002 l -5.3513034,0.0078 z"/>
                                 <path class="cy-diag-v2" fill="url(#cyMetalGrad)" style="animation-delay: 0.15s;" d="M 39.453003,5.985086 l 2.667232,4.6197798 l -29.310465,51.262948 l -5.3434866,-1e-6 z"/>
                                 <path class="cy-diag-v2" fill="url(#cyMetalGrad)" style="animation-delay: 0.30s;" d="M 42.72357,11.649873 l 2.84125,4.969308 l -26.209414,45.240821 l -5.02906,10e-7 z"/>
@@ -352,9 +355,9 @@
                         </t>
                         <!-- 通知鈴鐺（未讀數 badge） -->
                         <a t-if="project" t-attf-href="/construction/#{project.id}/notifications"
-                           class="cy-hud-avatar" style="position: relative; text-decoration: none; margin-right: 8px;"
+                           class="cy-hud-avatar cy-hud-bell" style="position: relative; text-decoration: none; margin-right: 8px;"
                            aria-label="通知">
-                            <span style="font-size: 1.05rem;">🔔</span>
+                            <span style="font-size: 1.05rem;" data-ic="bell">🔔</span>
                             <t t-if="nav_badges and nav_badges.get('notif')">
                                 <span class="cy-nav-badge"><t t-esc="nav_badges['notif']"/></span>
                             </t>
@@ -371,15 +374,15 @@
                     <!-- 資源列（3 等寬方塊）：進度% / ＋快速新增 / 待改缺失 -->
                     <div class="cy-hud-resbar">
                         <!-- 工程進度 -->
-                        <a t-attf-href="/construction/#{project.id}/info" class="cy-hud-resbox"
+                        <a t-attf-href="/construction/#{project.id}/info" class="cy-hud-resbox cy-res-progress"
                            style="cursor: pointer; text-decoration: none; color: inherit;">
-                            <div class="cy-hud-resbox-val" style="color: #1a9e94;">
+                            <div class="cy-hud-resbox-val" style="color: var(--wb-teal);">
                                 <t t-esc="'%.0f' % progress_pct"/>%
                             </div>
                             <div class="cy-hud-resbox-label">工程進度</div>
                         </a>
                         <!-- ＋ 快速新增（下拉） -->
-                        <div class="cy-hud-resbox cy-quick-add-trigger" id="quickAddTrigger">
+                        <div class="cy-hud-resbox cy-quick-add-trigger cy-res-quick" id="quickAddTrigger">
                             <div class="cy-hud-resbox-val" style="color: var(--wb-brand-dark);">＋</div>
                             <div class="cy-hud-resbox-label">快速新增</div>
                             <!-- 下拉選單 -->
@@ -387,37 +390,37 @@
                                 <!-- 與 /construction/project/new 路由同一把尺（審核類：res.users._portal_review_visible，S2） -->
                                 <t t-if="request.env.user._phone_can('p.project', 'create')">
                                     <a t-attf-href="/construction/project/new?from_project=#{project.id}" class="cy-quick-add-item">
-                                        <span>➕</span><span>新增專案</span>
+                                        <span data-ic="plus">➕</span><span>新增專案</span>
                                     </a>
                                 </t>
                                 <t t-if="project.project_type == 'reservation' and request.env.user._phone_can('p.slip', 'read')">
                                     <a t-attf-href="/construction/#{project.id}/slips" class="cy-quick-add-item">
-                                        <span>📄</span><span>通報單</span>
+                                        <span data-ic="send">📄</span><span>通報單</span>
                                     </a>
                                 </t>
                                 <a t-if="request.env.user._phone_can('p.daily_log', 'create')" t-attf-href="/construction/#{project.id}/daily-log/new" class="cy-quick-add-item">
-                                    <span>📋</span><span>施工日誌</span>
+                                    <span data-ic="log">📋</span><span>施工日誌</span>
                                 </a>
                                 <a t-if="request.env.user._phone_can('p.inspection', 'create')" t-attf-href="/construction/#{project.id}/inspection/new" class="cy-quick-add-item">
-                                    <span>🔍</span><span>自主檢查</span>
+                                    <span data-ic="check">🔍</span><span>自主檢查</span>
                                 </a>
                                 <a t-if="request.env.user._phone_can('p.defect', 'create')" t-attf-href="/construction/#{project.id}/defect/new" class="cy-quick-add-item">
-                                    <span>⚠</span><span>缺失改善</span>
+                                    <span data-ic="alert">⚠</span><span>缺失改善</span>
                                 </a>
                                 <a t-if="request.env.user._phone_can('p.document', 'read')" t-attf-href="/construction/#{project.id}/documents" class="cy-quick-add-item">
-                                    <span>📂</span><span>檔案管理</span>
+                                    <span data-ic="folder">📂</span><span>檔案管理</span>
                                 </a>
                                 <!-- 與工期展延路由同一把尺（審核類：_portal_review_visible，S2） -->
                                 <t t-if="request.env.user._phone_can('p.schedule', 'approve')">
                                     <a t-attf-href="/construction/#{project.id}/schedule/extend" class="cy-quick-add-item">
-                                        <span>📅</span><span>工期展延</span>
+                                        <span data-ic="clock">📅</span><span>工期展延</span>
                                     </a>
                                 </t>
                             </div>
                         </div>
                         <!-- 待改缺失 -->
-                        <a t-attf-href="/construction/#{project.id}/defects?filterby=open" class="cy-hud-resbox"
-                           t-attf-style="border: 1px solid #{open_defect_count and 'rgba(232,54,79,0.25)' or 'var(--wb-bdr)'};">
+                        <a t-attf-href="/construction/#{project.id}/defects?filterby=open" class="cy-hud-resbox cy-res-defect"
+                           t-attf-style="border: 1px solid #{open_defect_count and 'rgba(var(--wb-red-rgb),0.25)' or 'var(--wb-bdr)'};">
                             <div class="cy-hud-resbox-val" style="color: var(--wb-red);">
                                 <t t-esc="open_defect_count"/>件
                             </div>
@@ -430,17 +433,19 @@
                 <div class="cy-content" style="padding-top: 8px;">
 
                     <!-- 事件通知卡片（可 dismiss）-->
+                    <div class="cy-home-events" t-if="overdue_defects or draft_inspections">
                     <t t-if="overdue_defects">
                         <t t-foreach="overdue_defects" t-as="od">
                             <div class="cy-event-card cy-event-urgent">
                                 <div style="flex: 1;">
-                                    <div style="font-size: 0.8rem; font-weight: 700; color: var(--wb-red); margin-bottom: 4px;">缺失逾期</div>
-                                    <div style="font-size: 1.125rem; font-weight: 700;">
+                                    <div class="cy-event-kicker" style="font-size: 0.8rem; font-weight: 700; color: var(--wb-red); margin-bottom: 4px;">缺失逾期</div>
+                                    <div class="cy-event-text" style="font-size: 1.125rem; font-weight: 700;">
                                         <t t-esc="od.name if 'name' in od._fields else od.display_name"/> <t t-esc="od.defect_description or ''"/> 逾期 <t t-esc="od.overdue_days"/> 天
                                     </div>
                                 </div>
                                 <a t-attf-href="/construction/defect/#{od.id}#{'?model=reservation' if od._name == 'reservation.defect.improvement' else ''}"
-                                   style="padding: 10px 16px; border-radius: 10px; border: none; background: var(--wb-red); color: #fff; font-size: 0.9rem; font-weight: 700; text-decoration: none; min-height: 44px; white-space: nowrap; display: flex; align-items: center;">
+                                   class="cy-event-go cy-event-go-red"
+                                   style="padding: 10px 16px; border-radius: 10px; border: none; background: var(--wb-red); color: var(--wb-on-brand); font-size: 0.9rem; font-weight: 700; text-decoration: none; min-height: 44px; white-space: nowrap; display: flex; align-items: center;">
                                     立即處理 →
                                 </a>
                             </div>
@@ -452,18 +457,20 @@
                         <t t-foreach="draft_inspections" t-as="di">
                             <div class="cy-event-card cy-event-warn">
                                 <div style="flex: 1;">
-                                    <div style="font-size: 0.8rem; font-weight: 700; color: var(--wb-amber); margin-bottom: 4px;">待完成的自主檢查</div>
-                                    <div style="font-size: 1rem; font-weight: 700;">
+                                    <div class="cy-event-kicker" style="font-size: 0.8rem; font-weight: 700; color: var(--wb-amber); margin-bottom: 4px;">待完成的自主檢查</div>
+                                    <div class="cy-event-text" style="font-size: 1rem; font-weight: 700;">
                                         <t t-esc="di.inspection_type_id.sudo().name or di.name"/> 尚未完成
                                     </div>
                                 </div>
                                 <a t-attf-href="/construction/inspection/#{di.id}"
-                                   style="padding: 10px 16px; border-radius: 10px; border: none; background: var(--wb-amber); color: #fff; font-size: 0.9rem; font-weight: 700; text-decoration: none; min-height: 44px; white-space: nowrap; display: flex; align-items: center;">
+                                   class="cy-event-go"
+                                   style="padding: 10px 16px; border-radius: 10px; border: none; background: var(--wb-amber); color: var(--wb-on-brand); font-size: 0.9rem; font-weight: 700; text-decoration: none; min-height: 44px; white-space: nowrap; display: flex; align-items: center;">
                                     前往檢查 →
                                 </a>
                             </div>
                         </t>
                     </t>
+                    </div>
 
                     <!-- 期限待辦（淞源 C8）：有期限、還沒辦完的事，期限近的在前 -->
                     <t t-call="construction_portal.portal_deadline_block"/>
@@ -480,7 +487,7 @@
                                 目標：<t t-esc="week_target"/>
                             </div>
                         </t>
-                        <div style="display: flex; gap: 16px; margin-top: 12px;">
+                        <div class="cy-week-nums" style="display: flex; gap: 16px; margin-top: 12px;">
                             <div style="flex: 1;">
                                 <div style="font-size: 0.85rem; color: var(--wb-t3); margin-bottom: 4px;">預定進度</div>
                                 <div style="font-size: 1.75rem; font-weight: 700; color: var(--wb-blue); font-variant-numeric: tabular-nums;">
@@ -500,7 +507,7 @@
                                 </div>
                             </div>
                         </div>
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--wb-bdr);">
+                        <div class="cy-week-foot" style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--wb-bdr);">
                             <span style="font-size: 0.85rem; color: var(--wb-t2);">點擊填寫今日施工日誌</span>
                             <span style="font-size: 0.9rem; font-weight: 700; color: var(--wb-amber);">前往 →</span>
                         </div>
@@ -508,8 +515,8 @@
 
                     <!-- 每日任務 -->
                     <div class="cy-sec-divider"><span>每日任務</span></div>
-                    <div class="cy-card" style="overflow: hidden;">
-                        <div style="padding: 16px; background: linear-gradient(135deg, rgba(118,159,205,0.08), transparent); border-bottom: 1px solid var(--wb-bdr);">
+                    <div class="cy-card cy-home-tasks" style="overflow: hidden;">
+                        <div style="padding: 16px; background: linear-gradient(135deg, rgba(var(--wb-brand-rgb),0.08), transparent); border-bottom: 1px solid var(--wb-bdr);">
                             <div style="padding: 10px 10px 4px; font-size: 0.85rem; font-weight: 700; color: var(--wb-t3);">例行任務</div>
 
                             <!-- 登入系統 -->
@@ -577,7 +584,7 @@
                                     <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px;">
                                         <div>
                                             <div style="font-size: 1rem; font-weight: 700;"><t t-esc="slip.name or ('第' + str(slip.slip_no) + '次通報單')"/></div>
-                                            <div style="font-size: 0.9rem; color: var(--wb-t2); margin-top: 4px;">📍 <t t-esc="slip.location or ''"/></div>
+                                            <div style="font-size: 0.9rem; color: var(--wb-t2); margin-top: 4px;"><span data-ic="pin">📍</span> <t t-esc="slip.location or ''"/></div>
                                         </div>
                                         <span t-attf-class="cy-slip-state #{slip.state}">
                                             <t t-esc="dict(slip._fields['state'].selection).get(slip.state, slip.state)"/>
@@ -593,8 +600,8 @@
                                         <span><t t-esc="len(slip.detail_line_ids)"/> 工項</span>
                                     </div>
                                     <div style="display: flex; gap: 12px; margin-top: 8px; font-size: 0.85rem; color: var(--wb-t3);">
-                                        <span>🔍 <t t-esc="slip.self_inspection_count"/> 檢查</span>
-                                        <span>⚠ <t t-esc="slip.defect_improvement_count"/> 缺失</span>
+                                        <span><span data-ic="check">🔍</span> <t t-esc="slip.self_inspection_count"/> 檢查</span>
+                                        <span><span data-ic="alert">⚠</span> <t t-esc="slip.defect_improvement_count"/> 缺失</span>
                                         <t t-if="slip.estimated_amount">
                                             <span>· NT$ <t t-esc="'{:,.0f}'.format(slip.estimated_amount)"/></span>
                                         </t>
@@ -656,7 +663,7 @@
 
                     <!-- 成功 / 錯誤提示 -->
                     <t t-if="request.params.get('message') == 'updated'">
-                        <div style="margin-bottom: 14px; padding: 10px 14px; background: rgba(34,197,94,0.12); color: var(--wb-green); border-radius: 8px; font-size: 0.9rem; font-weight: 600;">
+                        <div style="margin-bottom: 14px; padding: 10px 14px; background: rgba(var(--wb-ok-rgb),0.12); color: var(--wb-green); border-radius: 8px; font-size: 0.9rem; font-weight: 600;">
                             <i class="fa fa-check-circle"/> 工程資訊已儲存
                         </div>
                     </t>
@@ -684,7 +691,7 @@
                                            t-att-value="project.code or ''"
                                            style="width:100px; padding:4px 8px; border:1px solid var(--wb-bdr); border-radius:6px; font-size:0.9rem;"/>
                                     <button type="button" class="cy-code-save-btn"
-                                            style="background:var(--wb-blue); color:#fff; border:none; border-radius:6px; padding:4px 10px; font-size:0.85rem; cursor:pointer;">
+                                            style="background:var(--wb-blue); color:var(--wb-on-brand); border:none; border-radius:6px; padding:4px 10px; font-size:0.85rem; cursor:pointer;">
                                         儲存
                                     </button>
                                     <button type="button" class="cy-code-cancel-btn"
@@ -865,9 +872,9 @@
                 </t>
                 <!-- 通知鈴鐺（未讀數 badge） -->
                 <a t-if="project" t-attf-href="/construction/#{project.id}/notifications"
-                   class="cy-hud-avatar" style="position: relative; text-decoration: none; margin-right: 8px;"
+                   class="cy-hud-avatar cy-hud-bell" style="position: relative; text-decoration: none; margin-right: 8px;"
                    aria-label="通知">
-                    <span style="font-size: 1.05rem;">🔔</span>
+                    <span style="font-size: 1.05rem;" data-ic="bell">🔔</span>
                     <t t-if="nav_badges and nav_badges.get('notif')">
                         <span class="cy-nav-badge"><t t-esc="nav_badges['notif']"/></span>
                     </t>
@@ -974,14 +981,14 @@
                     <div class="cy-drawer-section-title">工程</div>
                     <!-- (1) GPS 自動跳轉:點即跑定位,找到立刻 redirect -->
                     <a class="cy-drawer-item" href="/construction">
-                        <span class="cy-drawer-item-icon">🛰</span>
+                        <span class="cy-drawer-item-icon" data-ic="pin">🛰</span>
                         <span class="cy-drawer-item-label">定位最近工程</span>
                         <span class="cy-drawer-item-aux">GPS</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
                     <!-- (2) 手動列表:跳過 splash 直接看列表 -->
                     <a class="cy-drawer-item" href="/construction?view=list">
-                        <span class="cy-drawer-item-icon">📋</span>
+                        <span class="cy-drawer-item-icon" data-ic="grid">📋</span>
                         <span class="cy-drawer-item-label">工程列表</span>
                         <span class="cy-drawer-item-aux" t-if="project"><t t-esc="project.name"/></span>
                         <span class="cy-drawer-item-arrow">›</span>
@@ -989,20 +996,20 @@
                     <a class="cy-drawer-item"
                        t-if="request.env.user._phone_can('p.project', 'create')"
                        t-attf-href="/construction/project/new#{project and ('?from_project=' + str(project.id)) or ''}">
-                        <span class="cy-drawer-item-icon">➕</span>
+                        <span class="cy-drawer-item-icon" data-ic="plus">➕</span>
                         <span class="cy-drawer-item-label">新增專案</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
                     <a class="cy-drawer-item" t-if="project and request.env.user._phone_can('p.document', 'read')"
                        t-attf-href="/construction/#{project.id}/documents">
-                        <span class="cy-drawer-item-icon">📂</span>
+                        <span class="cy-drawer-item-icon" data-ic="folder">📂</span>
                         <span class="cy-drawer-item-label">檔案管理</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
                     <!-- 工程時程（唯讀；2026-12-01 甘特圖第四段）：看得到這個工程就有；每條泳道讀不讀得到由頁面自己標 -->
                     <a class="cy-drawer-item" t-if="project and request.env.user._phone_can('p.schedule', 'read')"
                        t-attf-href="/construction/#{project.id}/timeline">
-                        <span class="cy-drawer-item-icon">📅</span>
+                        <span class="cy-drawer-item-icon" data-ic="timeline">📅</span>
                         <span class="cy-drawer-item-label">工程時程</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
@@ -1010,7 +1017,7 @@
                          用 request.env 判斷（project 可能是 sudo 過的紀錄，用它的 env 會變成一律讀得到） -->
                     <a class="cy-drawer-item" t-if="project and request.env.user._phone_can('p.document', 'read') and request.env['project.project']._cy_review_page_sections()"
                        t-attf-href="/construction/#{project.id}/reviews">
-                        <span class="cy-drawer-item-icon">📝</span>
+                        <span class="cy-drawer-item-icon" data-ic="send">📝</span>
                         <span class="cy-drawer-item-label">送審</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
@@ -1020,7 +1027,7 @@
                 <div class="cy-drawer-section">
                     <div class="cy-drawer-section-title">品質</div>
                     <a class="cy-drawer-item" t-if="request.env.user._phone_can('p.inspection_type', 'read')" href="/construction/inspection-types">
-                        <span class="cy-drawer-item-icon">📑</span>
+                        <span class="cy-drawer-item-icon" data-ic="book">📑</span>
                         <span class="cy-drawer-item-label">自主檢查樣板庫</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
@@ -1028,12 +1035,12 @@
                          與後端 portal_water_level.py 三條路由同一個判斷：res.users._portal_other_data_visible()（r5 N1：入口與路由不分岔） -->
                     <a class="cy-drawer-item" t-if="project and request.env.user._phone_can('p.water', 'read')"
                        t-attf-href="/construction/#{project.id}/water-level">
-                        <span class="cy-drawer-item-icon">〰</span>
+                        <span class="cy-drawer-item-icon" data-ic="droplet">〰</span>
                         <span class="cy-drawer-item-label">水位監測</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
                     <a class="cy-drawer-item" t-if="project and 'supervision.test.record' in request.env and request.env.user._phone_can('p.test', 'read')" t-attf-href="/construction/#{project.id}/tests">
-                        <span class="cy-drawer-item-icon">🧪</span>
+                        <span class="cy-drawer-item-icon" data-ic="flask">🧪</span>
                         <span class="cy-drawer-item-label">檢試驗管制</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
@@ -1043,15 +1050,17 @@
                 <div class="cy-drawer-section">
                     <div class="cy-drawer-section-title">系統</div>
                     <a t-if="project" class="cy-drawer-item" t-attf-href="/construction/#{project.id}/notifications">
-                        <span class="cy-drawer-item-icon">🔔</span>
+                        <span class="cy-drawer-item-icon" data-ic="bell">🔔</span>
                         <span class="cy-drawer-item-label">通知</span>
                         <t t-if="nav_badges and nav_badges.get('notif')">
                             <span class="cy-nav-badge" style="position: static; margin-left: auto;"><t t-esc="nav_badges['notif']"/></span>
                         </t>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
+                    <!-- 外觀（2026-12-23）：換皮膚，每個人自己選；清單在 views/portal_skin_templates.xml -->
+                    <t t-call="construction_portal.portal_skin_picker"/>
                     <a class="cy-drawer-item" href="javascript:void(0)" data-cy-drawer-todo="使用說明即將推出">
-                        <span class="cy-drawer-item-icon">📖</span>
+                        <span class="cy-drawer-item-icon" data-ic="book">📖</span>
                         <span class="cy-drawer-item-label">使用說明</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
@@ -1061,13 +1070,13 @@
                          外層 t-if 包住佔位連結：construction_helpdesk 以 xpath 換掉裡面的 <a>，條件仍留在外層。 -->
                     <t t-if="request.env.user._phone_can('p.feedback', 'read')">
                     <a class="cy-drawer-item" href="javascript:void(0)" data-cy-drawer-todo="意見回饋即將推出">
-                        <span class="cy-drawer-item-icon">💬</span>
+                        <span class="cy-drawer-item-icon" data-ic="message">💬</span>
                         <span class="cy-drawer-item-label">意見回饋</span>
                         <span class="cy-drawer-item-arrow">›</span>
                     </a>
                     </t>
                     <a class="cy-drawer-item" href="javascript:void(0)" data-cy-drawer-todo="ChienYi Portal v11.0">
-                        <span class="cy-drawer-item-icon">ℹ</span>
+                        <span class="cy-drawer-item-icon" data-ic="info">ℹ</span>
                         <span class="cy-drawer-item-label">關於</span>
                         <span class="cy-drawer-item-aux">v11.0</span>
                         <span class="cy-drawer-item-arrow">›</span>
@@ -1086,7 +1095,7 @@
         <label class="cy-fab-camera" t-if="project and request.env.user._phone_can('p.photo', 'create')">
             <input type="file" accept="image/*" capture="environment" style="display: none;"
                    id="fab_camera_input"/>
-            <div class="cy-fab-camera-btn">📷</div>
+            <div class="cy-fab-camera-btn" data-ic="camera">📷</div>
         </label>
     </template>
 
@@ -1095,13 +1104,13 @@
             <!-- 工程資訊 -->
             <a t-attf-href="/construction/#{project.id}/info"
                t-attf-class="cy-nav-item #{page_name == 'construction_info' and 'active' or ''}">
-                <span class="cy-nav-emoji">🏗</span>
+                <span class="cy-nav-emoji" data-ic="info">🏗</span>
                 <span>工程資訊</span>
             </a>
             <!-- 施工日誌 -->
             <a t-if="request.env.user._phone_can('p.daily_log', 'read')" t-attf-href="/construction/#{project.id}/daily-logs"
                t-attf-class="cy-nav-item #{page_name in ('construction_daily_logs', 'construction_daily_log_detail', 'construction_daily_log_new') and 'active' or ''}">
-                <span class="cy-nav-emoji">📋</span>
+                <span class="cy-nav-emoji" data-ic="log">📋</span>
                 <span>施工日誌</span>
                 <t t-if="nav_badges and nav_badges.get('log')">
                     <span class="cy-nav-badge"><t t-esc="nav_badges['log']"/></span>
@@ -1110,13 +1119,13 @@
             <!-- 照片中心 -->
             <a t-if="request.env.user._phone_can('p.photo', 'read')" t-attf-href="/construction/#{project.id}/photos"
                t-attf-class="cy-nav-item #{page_name in ('construction_photos', 'construction_photo_upload', 'construction_photo_detail') and 'active' or ''}">
-                <span class="cy-nav-emoji">📷</span>
+                <span class="cy-nav-emoji" data-ic="image">📷</span>
                 <span>照片中心</span>
             </a>
             <!-- 自主檢查 -->
             <a t-if="request.env.user._phone_can('p.inspection', 'read')" t-attf-href="/construction/#{project.id}/inspections"
                t-attf-class="cy-nav-item #{page_name in ('construction_inspections', 'construction_inspection_new', 'construction_inspection_detail', 'construction_reservation_inspections', 'construction_reservation_inspection_new', 'construction_reservation_inspection_detail') and 'active' or ''}">
-                <span class="cy-nav-emoji">🔍</span>
+                <span class="cy-nav-emoji" data-ic="check">🔍</span>
                 <span>自主檢查</span>
                 <t t-if="nav_badges and nav_badges.get('insp')">
                     <span class="cy-nav-badge"><t t-esc="nav_badges['insp']"/></span>
@@ -1125,7 +1134,7 @@
             <!-- 缺失改善 -->
             <a t-if="request.env.user._phone_can('p.defect', 'read')" t-attf-href="/construction/#{project.id}/defects"
                t-attf-class="cy-nav-item #{page_name in ('construction_defects', 'construction_defect_detail') and 'active' or ''}">
-                <span class="cy-nav-emoji">⚠</span>
+                <span class="cy-nav-emoji" data-ic="alert">⚠</span>
                 <span>缺失改善</span>
                 <t t-if="nav_badges and nav_badges.get('def')">
                     <span class="cy-nav-badge"><t t-esc="nav_badges['def']"/></span>
@@ -1174,7 +1183,7 @@
                                 <label class="form-label" style="font-weight: 600;">工程地點</label>
                                 <input type="text" name="location" id="project_location" class="form-control" placeholder="輸入工程地點"/>
                             </div>
-                            <button type="button" onclick="getProjectGPS()" class="cy-btn" style="width: 100%; background: rgba(59,141,224,0.06); color: var(--wb-blue); border: 1px solid var(--wb-blue); margin-bottom: 14px; font-weight: 700;">
+                            <button type="button" onclick="getProjectGPS()" class="cy-btn" style="width: 100%; background: rgba(var(--wb-blue-rgb),0.06); color: var(--wb-blue); border: 1px solid var(--wb-blue); margin-bottom: 14px; font-weight: 700;">
                                 <i class="fa fa-map-marker"/> 取得目前 GPS 位置
                             </button>
                             <input type="hidden" name="latitude" id="project_lat"/>
@@ -1285,17 +1294,17 @@
                 <div class="cy-content">
                     <!-- 錯誤提示 -->
                     <t t-if="error == 'date_invalid'">
-                        <div style="margin-bottom: 14px; padding: 10px 14px; background: rgba(239,68,68,0.12); color: var(--wb-red); border-radius: 8px; font-size: 0.9rem; font-weight: 600;">
+                        <div style="margin-bottom: 14px; padding: 10px 14px; background: rgba(var(--wb-danger-rgb),0.12); color: var(--wb-red); border-radius: 8px; font-size: 0.9rem; font-weight: 600;">
                             <i class="fa fa-exclamation-triangle"/> 契約完工日不得早於開工日
                         </div>
                     </t>
                     <t t-if="error == 'save_failed'">
-                        <div style="margin-bottom: 14px; padding: 10px 14px; background: rgba(239,68,68,0.12); color: var(--wb-red); border-radius: 8px; font-size: 0.9rem; font-weight: 600;">
+                        <div style="margin-bottom: 14px; padding: 10px 14px; background: rgba(var(--wb-danger-rgb),0.12); color: var(--wb-red); border-radius: 8px; font-size: 0.9rem; font-weight: 600;">
                             <i class="fa fa-exclamation-triangle"/> 儲存失敗，請檢查欄位內容
                         </div>
                     </t>
                     <t t-if="error == 'contract_amount_locked'">
-                        <div style="margin-bottom: 14px; padding: 10px 14px; background: rgba(239,68,68,0.12); color: var(--wb-red); border-radius: 8px; font-size: 0.9rem; font-weight: 600;">
+                        <div style="margin-bottom: 14px; padding: 10px 14px; background: rgba(var(--wb-danger-rgb),0.12); color: var(--wb-red); border-radius: 8px; font-size: 0.9rem; font-weight: 600;">
                             <i class="fa fa-exclamation-triangle"/> 這個工程已經有套用過的契約變更單，契約金額不能直接修改（這次沒有存檔）。要改契約金額，請建立契約變更單。
                         </div>
                     </t>
@@ -1370,7 +1379,7 @@
                             </div>
 
                             <button type="button" onclick="getProjectGPS()" class="cy-btn"
-                                    style="width: 100%; background: rgba(59,141,224,0.06); color: var(--wb-blue); border: 1px solid var(--wb-blue); margin-bottom: 8px; font-weight: 700;">
+                                    style="width: 100%; background: rgba(var(--wb-blue-rgb),0.06); color: var(--wb-blue); border: 1px solid var(--wb-blue); margin-bottom: 8px; font-weight: 700;">
                                 <i class="fa fa-map-marker"/> 取得目前 GPS 位置
                             </button>
                             <input type="hidden" name="latitude" id="project_lat"
@@ -1516,7 +1525,7 @@
                             <div style="margin-bottom: 14px;">
                                 <label class="form-label" style="font-weight: 600;">承包廠商帳號（可複選）</label>
                                 <div style="color: var(--wb-t3); font-size: 0.85rem; margin-bottom: 6px;">勾選的公司，它的營造廠帳號才看得到這個工程；跟上面的營造廠商名稱分開。</div>
-                                <div style="max-height: 220px; overflow-y: auto; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 8px; background: rgba(0,0,0,0.12);">
+                                <div style="max-height: 220px; overflow-y: auto; border: 1px solid rgba(var(--wb-ghost-rgb),0.12); border-radius: 8px; padding: 8px; background: rgba(var(--wb-shade-rgb),0.12);">
                                     <t t-if="contractor_companies">
                                         <t t-foreach="contractor_companies" t-as="c">
                                             <label style="display: flex; align-items: center; gap: 8px; padding: 6px 4px; cursor: pointer;">
@@ -1613,7 +1622,7 @@
                         <div style="display: flex; gap: 10px; margin-top: 18px; margin-bottom: 16px;">
                             <a t-attf-href="/construction/#{project.id}/info"
                                class="cy-btn"
-                               style="flex: 1; padding: 16px; text-align: center; border: 1px solid rgba(255,255,255,0.18); color: var(--wb-t2); font-weight: 700; border-radius: 10px; text-decoration: none;">
+                               style="flex: 1; padding: 16px; text-align: center; border: 1px solid rgba(var(--wb-ghost-rgb),0.18); color: var(--wb-t2); font-weight: 700; border-radius: 10px; text-decoration: none;">
                                 取消
                             </a>
                             <button type="submit" class="cy-btn-gradient-full"

@@ -31,7 +31,7 @@
                             <div class="cy-alert-box-title blue"
                                  style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;"
                                  data-collapse-toggle="alert_weekly_goal">
-                                <span>📋 本週施工目標</span>
+                                <span><span data-ic="log">📋</span> 本週施工目標</span>
                                 <i class="fa fa-chevron-down" style="font-size: 0.8rem;"/>
                             </div>
                             <div id="alert_weekly_goal" style="display: none;">
@@ -48,7 +48,7 @@
                             <div class="cy-alert-box-title red"
                                  style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;"
                                  data-collapse-toggle="alert_open_defects">
-                                <span>⚠ 待處理缺失 <t t-esc="len(open_defects)"/> 件</span>
+                                <span><span data-ic="alert">⚠</span> 待處理缺失 <t t-esc="len(open_defects)"/> 件</span>
                                 <i class="fa fa-chevron-down" style="font-size: 0.8rem;"/>
                             </div>
                             <div id="alert_open_defects" style="display: none;">
@@ -69,7 +69,7 @@
                             <div class="cy-alert-box-title amber"
                                  style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;"
                                  data-collapse-toggle="alert_draft_inspections">
-                                <span>🔍 待完成檢查 <t t-esc="len(draft_inspections)"/> 件</span>
+                                <span><span data-ic="check">🔍</span> 待完成檢查 <t t-esc="len(draft_inspections)"/> 件</span>
                                 <i class="fa fa-chevron-down" style="font-size: 0.8rem;"/>
                             </div>
                             <div id="alert_draft_inspections" style="display: none;">
@@ -282,7 +282,7 @@
                             <div class="cy-card">
                                 <div class="cy-card-body">
                                     <div style="font-weight: 700; margin-bottom: 6px;">
-                                        <t t-if="line.entry_type == 'extra'"><span style="background: var(--wb-t3); color:#fff; font-size:0.7rem; padding:1px 6px; border-radius:8px; margin-right:4px;">自填</span></t>
+                                        <t t-if="line.entry_type == 'extra'"><span style="background: var(--wb-t3); color:var(--wb-on-brand); font-size:0.7rem; padding:1px 6px; border-radius:8px; margin-right:4px;">自填</span></t>
                                         <t t-if="line.item_no"><span style="color: var(--wb-t3); font-size: 0.8rem;">[<t t-esc="line.item_no"/>] </span></t>
                                         <t t-esc="line.item_name"/>
                                     </div>
@@ -301,20 +301,20 @@
                                             </span>
                                         </div>
                                         <t t-if="line.is_over_contract">
-                                            <div style="background: rgba(232,54,79,0.08); border-radius: 6px; padding: 6px 10px; font-size: 0.8rem; color: var(--wb-red); font-weight: 600;">
-                                                ⚠️ 超出契約數量
+                                            <div style="background: rgba(var(--wb-red-rgb),0.08); border-radius: 6px; padding: 6px 10px; font-size: 0.8rem; color: var(--wb-red); font-weight: 600;">
+                                                <span data-ic="alert">⚠️</span> 超出契約數量
                                             </div>
                                         </t>
                                     </t>
                                     <t t-if="line.location">
-                                        <div style="font-size: 0.85rem; color: var(--wb-t2); margin-top: 4px;">📍 <t t-esc="line.location"/></div>
+                                        <div style="font-size: 0.85rem; color: var(--wb-t2); margin-top: 4px;"><span data-ic="pin">📍</span> <t t-esc="line.location"/></div>
                                     </t>
                                     <t t-if="line.work_description">
                                         <div style="font-size: 0.85rem; color: var(--wb-t2); margin-top: 4px;"><t t-esc="line.work_description"/></div>
                                     </t>
                                     <t t-if="line.has_issue">
-                                        <div style="background: rgba(232,54,79,0.08); border-radius: 6px; padding: 8px 10px; margin-top: 6px;">
-                                            <div style="font-size: 0.8rem; font-weight: 700; color: var(--wb-red); margin-bottom: 2px;">🚨 問題回報</div>
+                                        <div style="background: rgba(var(--wb-red-rgb),0.08); border-radius: 6px; padding: 8px 10px; margin-top: 6px;">
+                                            <div style="font-size: 0.8rem; font-weight: 700; color: var(--wb-red); margin-bottom: 2px;"><span data-ic="alert">🚨</span> 問題回報</div>
                                             <div style="font-size: 0.85rem; color: var(--wb-t1);"><t t-esc="line.issue_description or '無說明'"/></div>
                                         </div>
                                     </t>
@@ -828,7 +828,7 @@
 
                         <!-- 提交 -->
                         <div style="margin-top: 20px; margin-bottom: 20px;">
-                            <button type="submit" class="cy-btn cy-btn-amber cy-btn-block" style="font-size: 1.2rem; min-height: 64px; font-weight: 900; border-radius: 14px; box-shadow: 0 4px 20px rgba(118,159,205,0.22);">
+                            <button type="submit" class="cy-btn cy-btn-amber cy-btn-block" style="font-size: 1.2rem; min-height: 64px; font-weight: 900; border-radius: 14px; box-shadow: 0 4px 20px rgba(var(--wb-brand-rgb),0.22);">
                                 <t t-if="is_edit">更新日誌</t>
                                 <t t-else="">儲存日誌</t>
                             </button>
@@ -867,7 +867,7 @@
 
                     <!-- 結果 banner -->
                     <t t-if="imported or replaced or skipped or failed">
-                        <div style="margin-bottom: 14px; padding: 12px 14px; background: rgba(59,141,224,0.10); border-radius: 8px; font-size: 0.95rem; line-height: 1.7;">
+                        <div style="margin-bottom: 14px; padding: 12px 14px; background: rgba(var(--wb-blue-rgb),0.10); border-radius: 8px; font-size: 0.95rem; line-height: 1.7;">
                             <div style="font-weight: 700; margin-bottom: 6px;">
                                 <i class="fa fa-info-circle"/> 匯入結果
                             </div>
@@ -897,7 +897,7 @@
                                 <div class="cy-section-title">處理明細</div>
                                 <div class="cy-info-section" style="padding: 12px 14px; font-size: 0.85rem; line-height: 1.6; max-height: 280px; overflow-y: auto;">
                                     <t t-foreach="failed_details" t-as="d">
-                                        <div style="padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.08);">
+                                        <div style="padding: 6px 0; border-bottom: 1px solid rgba(var(--wb-ghost-rgb),0.08);">
                                             <div style="color: var(--wb-t2); word-break: break-all;">
                                                 <t t-esc="d.get('filename', '')"/>
                                             </div>
@@ -945,7 +945,7 @@
                                 </small>
                             </div>
 
-                            <div style="font-size: 0.85rem; color: var(--wb-t2); line-height: 1.6; margin-top: 12px; padding: 10px; background: rgba(0,0,0,0.12); border-radius: 6px;">
+                            <div style="font-size: 0.85rem; color: var(--wb-t2); line-height: 1.6; margin-top: 12px; padding: 10px; background: rgba(var(--wb-shade-rgb),0.12); border-radius: 6px;">
                                 <div style="font-weight: 700; margin-bottom: 4px;">解析規則</div>
                                 <ul style="margin: 0; padding-left: 20px;">
                                     <li>sheet 必須叫「施工日誌」</li>
@@ -961,7 +961,7 @@
                         <div style="display: flex; gap: 10px; margin-top: 18px; margin-bottom: 16px;">
                             <a t-attf-href="/construction/#{project.id}/daily-logs"
                                class="cy-btn"
-                               style="flex: 1; padding: 16px; text-align: center; border: 1px solid rgba(255,255,255,0.18); color: var(--wb-t2); font-weight: 700; border-radius: 10px; text-decoration: none;">
+                               style="flex: 1; padding: 16px; text-align: center; border: 1px solid rgba(var(--wb-ghost-rgb),0.18); color: var(--wb-t2); font-weight: 700; border-radius: 10px; text-decoration: none;">
                                 取消
                             </a>
                             <button type="submit" class="cy-btn-gradient-full"
