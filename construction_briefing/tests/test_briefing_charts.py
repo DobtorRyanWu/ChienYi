@@ -287,6 +287,18 @@ class TestBriefingCharts(DashIndicatorCase):
         with self.assertRaisesRegex(UserError, '別的工程'):
             wizard.action_export()
 
+    def test_wizard_action_opens_from_the_charts_page(self):
+        """統計圖表頁的「產出查核簡報」用 orm.call 拿動作再 doAction：要自己帶 views（修前瀏覽器跳「哎唷！」）。"""
+        action = self._as(self.staff, self.pa).action_open_briefing_wizard()
+        self.assertEqual(action['views'], [(False, 'form')])
+        self.assertEqual(action['context']['default_project_id'], self.pa.id)
+
+    def test_chart_type_shows_its_name(self):
+        """畫面上「圖型」要有字（修前選項寫成 tuple，中文介面讀到的選項是空的，那一欄空白）。"""
+        chart = self.env[CHART].with_context(lang='zh_TW')
+        self.assertEqual(dict(chart.fields_get(['chart_type'])['chart_type']['selection']), {'bar': '柱狀圖', 'pie': '圓餅圖', 'radar': '雷達圖'})
+        self.assertIn('defect_state', dict(chart.fields_get(['dataset'])['dataset']['selection']))
+
     def test_rejects_unknown_or_unsuitable(self):
         with self.assertRaises(UserError):
             self._add(self.manager, 'no_such', 'bar', False, False)

@@ -13,7 +13,8 @@ from odoo.exceptions import UserError, ValidationError
 
 from odoo.addons.construction_company_dashboard.models.dashboard_charts import CATALOG_BY_KEY, CHART_CATALOG
 
-CHART_TYPE_LABELS = (('bar', '柱狀圖'), ('pie', '圓餅圖'), ('radar', '雷達圖'))
+# 一定要是 list：寫成 tuple 時 Odoo 不會登記選項，畫面上那一欄是空白（12-24 實看抓到）
+CHART_TYPE_LABELS = [('bar', '柱狀圖'), ('pie', '圓餅圖'), ('radar', '雷達圖')]
 # 一份簡報最多加放幾張：每一張都要重算一次資料、多一張投影片
 MAX_CHARTS_PER_PROJECT = 12
 ALL_PERIOD_LABEL = '全部期間'

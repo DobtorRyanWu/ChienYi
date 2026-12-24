@@ -9,6 +9,7 @@ import { CompanyDashboardCharts } from "@construction_company_dashboard/dashboar
 
 const CHART_MODEL = "construction.briefing.chart";
 const PROJECT_MODEL = "project.project";
+const NOTICE_DELAY = 10000;     // 通知停多久（毫秒）：預設 4 秒，上面那顆「產出查核簡報」來不及按
 const ADD_FAILED_MESSAGE = "沒有放進去，請稍後再試；一直失敗請洽系統管理者。";
 
 patch(CompanyDashboardCharts.prototype, {
@@ -45,6 +46,7 @@ patch(CompanyDashboardCharts.prototype, {
             this.notification.add(`${result.name}\n${result.project}：共加放 ${result.count} 張`, {
                 title: result.added ? "已放進查核簡報" : "這張圖已經在查核簡報裡了",
                 type: result.added ? "success" : "info",
+                autocloseDelay: NOTICE_DELAY,
                 buttons: [{ name: "產出查核簡報", primary: true, onClick: () => this.openBriefing(projectId) }],
             });
         } catch (error) {

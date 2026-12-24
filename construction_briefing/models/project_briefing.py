@@ -361,6 +361,7 @@ class ProjectProjectBriefing(models.Model):
             'name': _('產出查核簡報'),
             'res_model': 'construction.briefing.export.wizard',
             'view_mode': 'form',
+            'views': [(False, 'form')],         # 統計圖表頁用 orm.call 拿這個動作，前端不會自己補 views（少了會跳錯）
             'target': 'new',
             'context': {'default_project_id': self.id},
         }
