@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
-"""逾期罰款「照契約金額算」（1.3.0；1209 會議老闆交辦）。修改前沒有這個依據，每一支都會失敗。"""
+"""逾期違約金「依契約價金比率」（1.3.0；1209 會議老闆交辦）。1.4.0 起比率、上限、條款照每本契約填。"""
 from datetime import date, timedelta
 
 from freezegun import freeze_time
 
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import new_test_user, tagged
 from odoo.tests.common import TransactionCase
 
-from ..models.mail_activity import PENALTY_CAP_RATIO, PENALTY_CONTRACT
+from ..models.mail_activity import PENALTY_CONTRACT
+from ..models.project_project import DEFAULT_PENALTY_CAP_PERCENT
 
 TAIPEI = 'Asia/Taipei'
 TODAY = date(2026, 11, 18)
@@ -19,6 +20,7 @@ CONTRACT_SMALL = 1000000.0
 DAILY_BIG = 15000.0
 DAILY_SMALL = 1000.0
 DOUBLE_PERMILLE = 2.0
+BALI_CAP_PERCENT = 10.0        # 八里契約第 17 條第 4 款：以契約價金總額 10% 為上限
 
 
 @tagged('post_install', '-at_install', 'qy_todo')
@@ -73,11 +75,36 @@ class TestQyTodoContractPenalty(TransactionCase):
         self.assertEqual(todo.qy_penalty_daily, DOUBLE_PERMILLE * DAILY_BIG)
 
     @freeze_time(NOW_UTC)
-    def test_total_is_capped_at_twenty_percent_of_contract(self):
-        """逾期 300 天 × 千分之一＝三成，超過上限：只算到契約金額的兩成"""
+    def test_total_is_capped_at_default_when_not_filled(self):
+        """沒照契約填上限的：逾期 300 天 × 千分之一＝三成，只算到契約金額的兩成（跟 1.3.0 一樣）"""
         todo = self._todo(self.small, TODAY - timedelta(days=300))
         self.assertEqual(todo.qy_overdue_days, 300)
-        self.assertEqual(todo.qy_penalty_total, CONTRACT_SMALL * PENALTY_CAP_RATIO)
+        self.assertEqual(todo.qy_penalty_total, CONTRACT_SMALL * DEFAULT_PENALTY_CAP_PERCENT / 100)
+
+    @freeze_time(NOW_UTC)
+    def test_cap_follows_each_contract(self):
+        """上限照每本契約：八里 10%、別的工程維持 20%；改上限，已經算好的跟著變；填 0＝契約沒有上限"""
+        bali = self._todo(self.small, TODAY - timedelta(days=300))
+        other = self._todo(self.big, TODAY - timedelta(days=300))
+        self.small.write({'qy_penalty_cap_percent': BALI_CAP_PERCENT})
+        self.assertEqual(bali.qy_penalty_total, CONTRACT_SMALL * BALI_CAP_PERCENT / 100)
+        self.assertEqual(other.qy_penalty_total, CONTRACT_BIG * DEFAULT_PENALTY_CAP_PERCENT / 100)
+        self.small.write({'qy_penalty_cap_percent': 0})
+        self.assertEqual(bali.qy_penalty_total, 300 * DAILY_SMALL)
+
+    def test_terms_out_of_range_are_rejected(self):
+        for vals in ({'qy_penalty_cap_percent': -1}, {'qy_penalty_cap_percent': 101}, {'qy_penalty_daily_permille': -1}):
+            with self.assertRaises(ValidationError, msg=str(vals)):
+                self.small.write(vals)
+
+    @freeze_time(NOW_UTC)
+    def test_clause_shows_on_todo(self):
+        """工程上填的契約條款，待辦上看得到（待辦自己的「依據條款」另外填，不互相蓋掉）"""
+        self.small.write({'qy_penalty_clause': '契約第 17 條第 1 款、第 4 款'})
+        todo = self._todo(self.small, TODAY, qy_penalty_note='補充條款')
+        self.assertEqual((todo.qy_penalty_clause, todo.qy_penalty_note), ('契約第 17 條第 1 款、第 4 款', '補充條款'))
+        labels = dict(self.Activity._fields['qy_penalty_basis']._description_selection(self.env))
+        self.assertEqual(labels[PENALTY_CONTRACT], '依契約價金比率（自動計算）')
 
     @freeze_time(NOW_UTC)
     def test_fixed_amount_has_no_cap_and_stays_manual(self):
@@ -96,7 +123,7 @@ class TestQyTodoContractPenalty(TransactionCase):
 
     @freeze_time(NOW_UTC)
     def test_cannot_point_contract_penalty_at_unreadable_project(self):
-        """別家公司的工程：自己的待辦改掛過去會被擋（不然從每日罰款看得出對方的契約金額）"""
+        """別家公司的工程：自己的待辦改掛過去會被擋（不然從每日違約金看得出對方的契約金額）"""
         other_company = self.env['res.company'].create({'name': 'QY 罰款測試別家公司'})
         hidden = self._project('QYPEN-HIDDEN', CONTRACT_BIG, company=other_company)
         mine = self.Activity.with_user(self.user)._qy_todo_create_standalone({

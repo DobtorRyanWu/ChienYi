@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""到期狀況（即將逾期／已逾期／之後）與逾期罰款（1.10.0；1209 會議老闆交辦）。
+"""到期狀況（即將逾期／已逾期／之後）與逾期違約金（1.10.0；1209 會議老闆交辦）。
 
 修改前這些欄位都不存在、清單只照截止日排：每一支在 1.9.0 上都會失敗。
 """
@@ -97,11 +97,11 @@ class TestQyTodoDuePenalty(TransactionCase):
         self.assertEqual((soon.qy_due_bucket, soon.qy_penalty_total), (DUE_SOON, 0.0))
 
     # ------------------------------------------------------------------
-    # 逾期就罰（1.10.2；使用者 12-21：還有救的要看得到「一過期就罰多少」）
+    # 逾期每日計罰（1.10.2；使用者 12-21：還有救的要看得到一過期就罰多少）
     # ------------------------------------------------------------------
     @freeze_time(NOW_UTC)
     def test_at_stake_only_for_soon_items(self):
-        """逾期就罰：只有即將逾期的有值（＝一天罰多少）；已逾期的看已經被罰；之後的、不會罰的都是 0"""
+        """逾期每日計罰：只有即將逾期的有值（＝每日違約金）；已逾期的看累計違約金；之後的、不計違約金的都是 0"""
         soon = self._fixed(TODAY + timedelta(days=2), DAILY_BIG)
         due_today = self._fixed(TODAY, DAILY_SMALL)
         overdue = self._fixed(TODAY - timedelta(days=3), DAILY_BIG)
@@ -112,14 +112,14 @@ class TestQyTodoDuePenalty(TransactionCase):
         self.assertEqual((overdue.qy_penalty_at_stake, overdue.qy_penalty_total), (0.0, 3 * DAILY_BIG))
         self.assertEqual(later.qy_penalty_at_stake, 0.0)
         self.assertEqual(no_penalty.qy_penalty_at_stake, 0.0)
-        # 改金額、改成不會罰：跟著變
+        # 改金額、改成不計違約金：跟著變
         soon.write({'qy_penalty_daily': DAILY_SMALL})
         self.assertEqual(soon.qy_penalty_at_stake, DAILY_SMALL)
         soon.write({'qy_penalty_basis': 'none'})
         self.assertEqual(soon.qy_penalty_at_stake, 0.0)
 
     def test_refresh_moves_at_stake_with_bucket(self):
-        """日期過了：進到 7 天內的開始有「逾期就罰」，過了截止日的歸零、改算已經被罰"""
+        """日期過了：進到 7 天內的開始有「逾期每日計罰」，過了截止日的歸零、改算累計違約金"""
         with freeze_time(NOW_UTC):
             soon = self._fixed(TODAY + timedelta(days=1), DAILY_SMALL)
             far = self._fixed(TODAY + timedelta(days=DUE_SOON_DAYS + 2), DAILY_BIG)
@@ -131,8 +131,8 @@ class TestQyTodoDuePenalty(TransactionCase):
             self.assertEqual((far.qy_due_bucket, far.qy_penalty_at_stake), (DUE_SOON, DAILY_BIG))
 
     def test_list_marks_soon_rows_red_and_shows_at_stake(self):
-        """清單：即將逾期（含今天到期）整列標紅；「逾期就罰」在「已經被罰」左邊、有合計；
-        即將逾期那一列不重複顯示「一天罰多少」"""
+        """清單：即將逾期（含今天到期）整列標紅；「逾期每日計罰」在「累計違約金」左邊、有合計；
+        即將逾期那一列不重複顯示「每日違約金」"""
         arch = self._list_arch()
         self.assertEqual(arch.get('js_class'), 'qy_todo_due_list', '區標題列的合計要交給不顯示 0 的清單')
         danger, warning = arch.get('decoration-danger'), arch.get('decoration-warning')
@@ -150,12 +150,32 @@ class TestQyTodoDuePenalty(TransactionCase):
         names = [node.get('name') for node in arch.iter('field')]
         self.assertLess(names.index('qy_penalty_at_stake'), names.index('qy_penalty_total'))
         at_stake = arch.find(".//field[@name='qy_penalty_at_stake']")
-        self.assertEqual(at_stake.get('string'), '逾期就罰')
+        self.assertEqual(at_stake.get('string'), '逾期每日計罰')
         self.assertTrue(self.Activity._fields['qy_penalty_at_stake'].aggregator, '區標題列要有合計')
         daily = arch.find(".//field[@name='qy_penalty_daily']")
         for bucket, want_hidden in ((DUE_SOON, True), (DUE_OVERDUE, False)):
             hidden = safe_eval(daily.get('invisible'), {'qy_penalty_daily': DAILY_BIG, 'qy_due_bucket': bucket})
             self.assertEqual(bool(hidden), want_hidden, bucket)
+
+    def test_wording_follows_contract_terms(self):
+        """用詞（1.10.3）：欄位、選項、清單、表單、篩選都用契約的說法，不留口語的「罰」字說法"""
+        fields_ = self.Activity._fields
+        self.assertEqual({name: fields_[name].string for name in (
+            'qy_penalty_basis', 'qy_penalty_daily', 'qy_penalty_total', 'qy_penalty_at_stake', 'qy_penalty_note')}, {
+                'qy_penalty_basis': '違約金計算方式', 'qy_penalty_daily': '每日違約金', 'qy_penalty_total': '累計違約金',
+                'qy_penalty_at_stake': '逾期每日計罰', 'qy_penalty_note': '依據條款'})
+        labels = dict(fields_['qy_penalty_basis']._description_selection(self.env))
+        self.assertEqual((labels['none'], labels['fixed']), ('不計違約金', '每日定額'))
+        wizard = self.env['qy.todo.create.wizard']._fields
+        self.assertEqual([wizard[name].string for name in ('penalty_basis', 'penalty_daily', 'penalty_note')],
+                         ['違約金計算方式', '每日違約金', '依據條款'])
+        spoken = ('怎麼罰', '一天罰', '已經被罰', '逾期就罰', '會被罰', '不會罰', '依據哪一條')
+        for xmlid in (LIST_VIEW_XMLID, 'qy_todo.view_qy_todo_activity_form', 'qy_todo.view_qy_todo_activity_search',
+                      'qy_todo.view_qy_todo_create_wizard_form'):
+            view = self.env.ref(xmlid)
+            arch = self.env[view.model].get_view(view.id, view.type)['arch']
+            for word in spoken:
+                self.assertNotIn(word, arch, '%s 還有口語的「%s」' % (xmlid, word))
 
     # ------------------------------------------------------------------
     # 日期過了：排程重算

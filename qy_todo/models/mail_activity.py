@@ -74,12 +74,13 @@ DUE_LATER = '3_later'
 DUE_BUCKETS = [(DUE_SOON, '即將逾期'), (DUE_OVERDUE, '已逾期'), (DUE_LATER, '之後')]
 # 今天起幾天內到期算「即將逾期」（今天到期也算；使用者 12-20 選 7 天）
 DUE_SOON_DAYS = 7
-# 怎麼罰：不會罰／一天罰固定金額（法規或契約寫死一天罰多少，手填）。
-# 有公式可以自動算的由別的模組用 selection_add 加（照契約金額的千分之幾罰見 qy_todo_office）
-# 畫面上的字照口語寫（使用者 12-21：「像會議記錄中我與老闆口述的感覺」——「一天罰一萬五」「已經被罰了三十萬」）
+# 違約金計算方式：不計違約金／每日定額（法規或契約寫死一天多少，手填）。
+# 有公式可以自動算的由別的模組用 selection_add 加（依契約價金比率見 qy_todo_office）
+# 畫面上的字用契約的說法（1.10.3；1223 會議老闆：字眼「弄的專業一點」，使用者 12-24：「改專業」）；
+# 1.10.1 改成口語（怎麼罰、一天罰多少、已經被罰）的那一版作廢
 PENALTY_NONE = 'none'
 PENALTY_FIXED = 'fixed'
-PENALTY_BASIS = [(PENALTY_NONE, '不會罰'), (PENALTY_FIXED, '一天罰固定金額')]
+PENALTY_BASIS = [(PENALTY_NONE, '不計違約金'), (PENALTY_FIXED, '每日定額')]
 # 罰款金額算到元（不留小數）：存進資料庫與拿來比對都用同一個位數，排程才不會每次都覺得「有變」
 PENALTY_DIGITS = 0
 PENALTY_FIELD_DIGITS = (16, PENALTY_DIGITS)
@@ -156,22 +157,22 @@ class MailActivity(models.Model):
     qy_overdue_days = fields.Integer(
         string='逾期天數', compute='_compute_qy_due_state', store=True, aggregator=None)
     qy_penalty_basis = fields.Selection(
-        PENALTY_BASIS, string='怎麼罰', default=PENALTY_NONE, required=True,
-        help='這件事逾期會不會被罰、一天罰多少。\n'
-             '一天罰固定金額：法規或契約寫死一天罰多少，自己填金額。')
+        PENALTY_BASIS, string='違約金計算方式', default=PENALTY_NONE, required=True,
+        help='這件事逾期時，違約金怎麼計算。\n'
+             '每日定額：法規或契約明定每日金額，自行填入。')
     qy_penalty_daily = fields.Float(
-        string='一天罰多少', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_penalty_daily', store=True,
+        string='每日違約金', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_penalty_daily', store=True,
         readonly=False,
-        help='逾期一天罰多少（元）。清單在同一區裡把罰得多的排前面。')
-    qy_penalty_note = fields.Char(string='依據哪一條', help='法規或契約的哪一條（可不填）。')
+        help='逾期每日計罰的違約金（元）。清單在同一區裡把金額高的排前面。')
+    qy_penalty_note = fields.Char(string='依據條款', help='法規或契約的條款，例如：契約第 17 條第 1 款（可不填）。')
     qy_penalty_total = fields.Float(
-        string='已經被罰', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_due_state', store=True,
-        help='已經逾期的：逾期幾天 × 一天罰多少，到今天為止已經被罰了多少（元）。')
+        string='累計違約金', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_due_state', store=True,
+        help='已逾期的：逾期天數 × 每日違約金，累計到今天（元）；契約訂有上限的，算到上限為止。')
     # 1.10.2（使用者 12-21：「還可以挽救的…也要列出即將被罰多少」「即將逾期的要『逾期就罰』」）：
-    # 還有救的那一區要直接看到「一過期就罰多少」；已逾期與之後的是 0
+    # 還有救的那一區要直接看到「一過期每日計罰多少」；已逾期與之後的是 0
     qy_penalty_at_stake = fields.Float(
-        string='逾期就罰', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_due_state', store=True,
-        help='即將逾期的（今天起 7 天內到期）：一過截止日就一天罰多少（元）。已逾期與之後的是 0。')
+        string='逾期每日計罰', digits=PENALTY_FIELD_DIGITS, compute='_compute_qy_due_state', store=True,
+        help='即將逾期的（今天起 7 天內到期）：過了截止日，每日計罰的違約金（元）。已逾期與之後的是 0。')
 
     # ------------------------------------------------------------------
     # 計算欄位
@@ -273,7 +274,7 @@ class MailActivity(models.Model):
 
     @api.depends('qy_penalty_basis')
     def _compute_qy_penalty_daily(self):
-        """沒有罰款 → 0；定額 → 留著使用者填的金額。有公式的依據由加它的模組覆寫這裡算"""
+        """不計違約金 → 0；每日定額 → 留著使用者填的金額。有公式的由加它的模組覆寫這裡算"""
         for activity in self:
             if activity.qy_penalty_basis == PENALTY_NONE:
                 activity.qy_penalty_daily = 0.0
@@ -290,12 +291,12 @@ class MailActivity(models.Model):
         return datetime.now(self._qy_todo_user_timezone()).date()
 
     def _qy_penalty_cap(self):
-        """累計罰款的上限（元）；0＝沒有上限。照契約金額算的上限見 qy_todo_office"""
+        """累計違約金的上限（元）；0＝沒有上限。依契約價金比率的上限見 qy_todo_office"""
         self.ensure_one()
         return 0.0
 
     def _qy_due_state_vals(self):
-        """這筆待辦現在的到期狀況、逾期天數、累計罰款、逾期就罰"""
+        """這筆待辦現在的到期狀況、逾期天數、累計違約金、逾期每日計罰"""
         self.ensure_one()
         bucket, overdue_days = due_state(self.date_deadline, self._qy_todo_today())
         total = overdue_days * self.qy_penalty_daily
@@ -317,7 +318,7 @@ class MailActivity(models.Model):
 
     @api.model
     def _qy_todo_refresh_due_state(self):
-        """日期過了之後重算到期狀況、逾期天數、累計罰款、逾期就罰（排程每小時叫一次）。回傳改了幾筆。
+        """日期過了之後重算到期狀況、逾期天數、累計違約金、逾期每日計罰（排程每小時叫一次）。回傳改了幾筆。
 
         名稱用底線開頭：只給排程叫。只看有可能變的（快到期的、已經不在「之後」那一區的），
         而且只寫真的有變的：大多數待辦一天最多變一次，其他時候這裡什麼都不寫。

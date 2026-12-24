@@ -171,12 +171,12 @@
          後台字是 20px（8069／正式站），欄位少一點標題才不會被擠掉。
          清單不能直接新增（要走精靈），所以抬頭放一顆「新增待辦」（display="always"：沒勾選也看得到）
          1.10.0（1209 會議老闆交辦）：預設照「到期狀況」分三區，由上到下是即將逾期、已逾期、之後
-         （順序＝qy_due_bucket 的值）；同一區裡罰得多的排前面——已逾期看累計罰款，其餘看每日罰款，
+         （順序＝qy_due_bucket 的值）；同一區裡違約金高的排前面——已逾期看累計違約金，其餘看每日違約金，
          一樣多再看截止日。分區寫在清單上而不是動作的 context：寫在動作上會連看板一起改分組。
          default_order 第一項一定要是 qy_due_bucket：畫面分組時會拿「有加總的欄位」去排各區，
-         少了它「已逾期」會因為累計罰款合計最大而跑到最上面（12-20 實看抓到）
-         1.10.2（使用者 12-21）：即將逾期那一區整列標紅，金額放在「逾期就罰」（一過期就一天罰多少），
-         那一列的「一天罰多少」不再重複顯示；區標題列的合計交給 js_class="qy_todo_due_list"（不顯示 0） -->
+         少了它「已逾期」會因為累計違約金合計最大而跑到最上面（12-20 實看抓到）
+         1.10.2（使用者 12-21）：即將逾期那一區整列標紅，金額放在「逾期每日計罰」（一過期每日計罰多少），
+         那一列的「每日違約金」不再重複顯示；區標題列的合計交給 js_class="qy_todo_due_list"（不顯示 0） -->
     <record id="view_qy_todo_activity_list_mine" model="ir.ui.view">
         <field name="name">qy.todo.mail.activity.list.mine</field>
         <field name="model">mail.activity</field>
@@ -204,14 +204,14 @@
                 <field name="qy_due_bucket" column_invisible="1"/>
                 <field name="qy_overdue_days" string="逾期天數" optional="hide"
                        invisible="not qy_overdue_days"/>
-                <!-- width：欄名五個字，後台 20px 大字下預設欄寬會被截成「一天罰…」（12-21 實看抓到） -->
-                <field name="qy_penalty_daily" string="一天罰多少" optional="show" width="136px"
+                <!-- width：欄名五、六個字，後台 20px 大字下預設欄寬會被截掉（12-21 實看抓到） -->
+                <field name="qy_penalty_daily" string="每日違約金" optional="show" width="136px"
                        invisible="not qy_penalty_daily or qy_due_bucket == '1_soon'"/>
                 <!-- digits：清單最下面那列合計不看欄位的位數，沒寫會顯示「96,137.00」（12-21 實看抓到）；
                      跟欄位的 PENALTY_FIELD_DIGITS 一樣算到元 -->
-                <field name="qy_penalty_at_stake" string="逾期就罰" optional="show" sum="逾期就罰合計"
+                <field name="qy_penalty_at_stake" string="逾期每日計罰" optional="show" width="156px" sum="逾期每日計罰合計"
                        invisible="not qy_penalty_at_stake" decoration-bf="1" digits="[16, 0]"/>
-                <field name="qy_penalty_total" string="已經被罰" optional="show" sum="已經被罰合計"
+                <field name="qy_penalty_total" string="累計違約金" optional="show" width="136px" sum="累計違約金合計"
                        invisible="not qy_penalty_total" decoration-danger="qy_penalty_total &gt; 0" digits="[16, 0]"/>
                 <field name="qy_urgency" widget="badge" decoration-danger="qy_urgency == 'urgent'"
                        decoration-info="qy_urgency == 'standard'" optional="show"/>
@@ -277,9 +277,9 @@
                             <field name="qy_task_id" options="{'no_create': true}" readonly="not active"
                                    domain="[('project_id', '=', qy_project_id)]" invisible="not qy_project_id"/>
                         </group>
-                        <!-- 1.10.0：這件事逾期一天罰多少、到今天累計罰了多少。
-                             每日罰款只有「定額」能手填；其他依據是算出來的（照契約金額算見 qy_todo_office） -->
-                        <group string="逾期會被罰多少" name="qy_penalty">
+                        <!-- 1.10.0：這件事逾期每日計罰多少、到今天累計多少。
+                             每日違約金只有「每日定額」能手填；其他是算出來的（依契約價金比率見 qy_todo_office） -->
+                        <group string="逾期違約金" name="qy_penalty">
                             <field name="qy_due_bucket" widget="badge" invisible="not active"
                                    decoration-warning="qy_due_bucket == '1_soon'"
                                    decoration-danger="qy_due_bucket == '2_overdue'"/>
@@ -287,7 +287,7 @@
                             <field name="qy_penalty_daily" invisible="qy_penalty_basis == 'none'"
                                    readonly="not active or qy_penalty_basis != 'fixed'"/>
                             <field name="qy_penalty_note" invisible="qy_penalty_basis == 'none'"
-                                   readonly="not active" placeholder="例如：契約第 17 條"/>
+                                   readonly="not active" placeholder="例如：契約第 17 條第 1 款"/>
                             <field name="qy_overdue_days" invisible="not qy_overdue_days"/>
                             <field name="qy_penalty_total" invisible="not qy_penalty_total"/>
                         </group>
@@ -362,7 +362,7 @@
                 <filter name="due_today" string="今天到期" domain="[('date_deadline', '=', context_today().strftime('%Y-%m-%d'))]"/>
                 <filter name="unscheduled" string="還沒排日期" domain="[('qy_plan_date', '=', False)]"/>
                 <filter name="postponed" string="延期過" domain="[('qy_postpone_count', '&gt;', 0)]"/>
-                <filter name="has_penalty" string="會被罰的" domain="[('qy_penalty_daily', '&gt;', 0)]"/>
+                <filter name="has_penalty" string="有違約金" domain="[('qy_penalty_daily', '&gt;', 0)]"/>
                 <separator/>
                 <filter name="done" string="已完成（有保留的）" domain="[('active', '=', False)]"/>
                 <group expand="0" string="分組">

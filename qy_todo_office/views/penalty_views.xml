@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- 工程表單「契約資訊」：逾期違約金每日比率（照契約金額算罰款的待辦用它） -->
+    <!-- 工程表單「契約資訊」：逾期違約金的比率、上限、條款（依契約價金比率的待辦用它；照每本契約填） -->
     <record id="view_supervision_project_form_qy_penalty" model="ir.ui.view">
         <field name="name">supervision.project.form.qy_penalty</field>
         <field name="model">project.project</field>
@@ -8,26 +8,29 @@
         <field name="arch" type="xml">
             <xpath expr="//group[@name='contract_info']/field[@name='contract_amount_manual']" position="after">
                 <field name="qy_penalty_daily_permille"/>
+                <field name="qy_penalty_cap_percent"/>
+                <field name="qy_penalty_clause" placeholder="例如：契約第 17 條第 1 款"/>
             </xpath>
         </field>
     </record>
 
-    <!-- 待辦表單：選了「照契約金額算」卻算不出金額時，講清楚缺什麼 -->
+    <!-- 待辦表單：依契約價金比率的，列出工程上填的契約條款；算不出金額時講清楚缺什麼 -->
     <record id="view_qy_todo_activity_form_contract_penalty" model="ir.ui.view">
         <field name="name">qy.todo.mail.activity.form.contract_penalty</field>
         <field name="model">mail.activity</field>
         <field name="inherit_id" ref="qy_todo.view_qy_todo_activity_form"/>
         <field name="arch" type="xml">
             <xpath expr="//group[@name='qy_penalty']/field[@name='qy_penalty_note']" position="after">
+                <field name="qy_penalty_clause" invisible="qy_penalty_basis != 'contract' or not qy_penalty_clause"/>
                 <div colspan="2" class="text-muted"
                      invisible="qy_penalty_basis != 'contract' or qy_penalty_daily">
-                    要先在「來源」選工程，而且那個工程要有契約金額，才算得出一天罰多少。
+                    要先在「來源」選工程，而且那個工程要有契約金額，才算得出每日違約金。
                 </div>
             </xpath>
         </field>
     </record>
 
-    <!-- 新增待辦：照契約金額算一定要選專案（工程） -->
+    <!-- 新增待辦：依契約價金比率一定要選專案（工程） -->
     <record id="view_qy_todo_create_wizard_form_contract_penalty" model="ir.ui.view">
         <field name="name">qy.todo.create.wizard.form.contract_penalty</field>
         <field name="model">qy.todo.create.wizard</field>

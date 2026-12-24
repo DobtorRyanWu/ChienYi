@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 行事曆圖層的畫面在 static/src，資料檔 data/ 只把「活動」檢視加到工程行事曆的動作上；
-# models/ 是 1.3.0 加的：待辦的逾期罰款「照契約金額算」（工程的契約金額 × 每日比率）
+# models/ 是 1.3.0 加的：待辦的逾期違約金「依契約價金比率」（工程的契約金額 × 每日比率）
 from . import models
 
 # 工程行事曆的動作（construction_office）
