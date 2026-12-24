@@ -6,6 +6,7 @@
 from datetime import date
 
 from odoo.exceptions import AccessError, UserError
+from odoo.tests import Form
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 
 from odoo.addons.construction_daily_log.models.daily_log_sheet import DAILY_LOG_IMPORT_ALLOW_SAME_DAY
@@ -24,9 +25,11 @@ class TestPhotoAttachByDate(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.project = cls._project('照片掛日誌', 'PH-LOG')
+        # 填表人乙掛在別家公司：匯入的舊日誌就是這樣，代操帳號讀不到這個員工
+        cls.other_company = cls.env['res.company'].create({'name': '照片掛日誌－別家公司'})
         cls.emp_a, cls.emp_b = cls.env['hr.employee'].create([
             {'name': '填表人甲', 'company_id': cls.env.company.id},
-            {'name': '填表人乙', 'company_id': cls.env.company.id}])
+            {'name': '填表人乙', 'company_id': cls.other_company.id}])
         cls.log_one = cls._log(DAY_ONE)
         cls.log_written = cls._log(DAY_SUMMARY, work_summary='綁紮鋼筋')
         cls._log(DAY_SUMMARY, employee_id=cls.emp_b.id, work_summary='  ')
@@ -57,8 +60,7 @@ class TestPhotoAttachByDate(TransactionCase):
         return photo
 
     def _wizard(self, project=None):
-        return self.env['daily.log.photo.attach.wizard'].with_context(
-            active_model='project.project', active_id=(project or self.project).id).create({})
+        return self.env['daily.log.photo.attach.wizard'].create({'project_id': (project or self.project).id})
 
     # ------------------------------------------------------------------ 掛上
     def test_one_log_that_day(self):
@@ -94,8 +96,8 @@ class TestPhotoAttachByDate(TransactionCase):
         unclear, both = self._photo(DAY_UNCLEAR), self._photo(DAY_BOTH)
         summary, no_log = self._photo(DAY_SUMMARY), self._photo(DAY_NO_LOG)
         wizard = self._wizard()
-        self.assertEqual(wizard.unclear_employee_ids, self.emp_a | self.emp_b)
-        wizard.fallback_employee_id = self.emp_b
+        self.assertEqual(sorted(wizard.filler_ids.mapped('name')), ['填表人乙', '填表人甲'])
+        wizard.fallback_filler_id = wizard.filler_ids.filtered(lambda f: f.name == '填表人乙')
         self.assertEqual((wizard.attach_photo_count, wizard.skipped_photo_count), (3, 1))
         wizard.action_attach()
         for photo in (unclear, both):
@@ -178,8 +180,7 @@ class TestPhotoAttachByDate(TransactionCase):
         self._photo(DAY_ONE)
         user = new_test_user(self.env, login='photo_attach_plain', groups='base.group_user')
         with self.assertRaises(AccessError):
-            self.env['daily.log.photo.attach.wizard'].with_user(user).with_context(
-                active_model='project.project', active_id=self.project.id).create({})
+            self.project.with_user(user).action_open_photo_attach_wizard()
 
     def _operator(self):
         return new_test_user(self.env, login='photo_attach_operator',
@@ -187,23 +188,32 @@ class TestPhotoAttachByDate(TransactionCase):
 
     def test_operator_can_attach_and_detach(self):
         """用代操帳號真的按一次（不是系統帳號），權限要夠。"""
-        photo = self._photo(DAY_ONE)
-        wizard = self._wizard().with_user(self._operator())
-        wizard = wizard.with_context(active_model='project.project', active_id=self.project.id).create({})
-        self.assertEqual(wizard.attach_photo_count, 1)
+        photo, unclear = self._photo(DAY_ONE), self._photo(DAY_UNCLEAR)
+        operator = self._operator()
+        self.env.flush_all()
+        self.env.invalidate_all()
+        with self.assertRaises(AccessError):
+            self.env['hr.employee.public'].with_user(operator).browse(self.emp_b.id).read(['name'])
+        action = self.project.with_user(operator).action_open_photo_attach_wizard()
+        wizard = self.env[action['res_model']].with_user(operator).browse(action['res_id'])
+        self.env.invalidate_all()
+        with Form(wizard) as form:      # 照畫面的讀法打開、選填表人、存檔
+            self.assertEqual(form.attach_photo_count, 1)
+            form.fallback_filler_id = wizard.filler_ids.filtered(lambda f: f.name == '填表人乙')
+            self.assertEqual(form.attach_photo_count, 2)
         wizard.action_attach()
         self.assertEqual(photo.daily_log_id, self.log_one)
+        self.assertEqual(unclear.sudo().daily_log_id.employee_id, self.emp_b)
         wizard.action_detach()
-        self.assertFalse(photo.daily_log_id)
+        self.assertFalse((photo | unclear).daily_log_id)
 
     def test_button_on_the_project_form_only_for_staff(self):
-        action = self.env.ref('construction_daily_log.action_daily_log_photo_attach_wizard')
         view = self.env.ref('construction_supervision_base.view_supervision_project_form')
         plain = new_test_user(self.env, login='photo_attach_plain_view', groups='base.group_user')
 
         def has_button(user):
             arch = self.env['project.project'].with_user(user).get_view(view.id, 'form')['arch']
-            return 'name="%d"' % action.id in arch
+            return 'name="action_open_photo_attach_wizard"' in arch
 
         self.assertTrue(has_button(self._operator()))
         self.assertFalse(has_button(plain))

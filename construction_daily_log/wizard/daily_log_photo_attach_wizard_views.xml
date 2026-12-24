@@ -7,9 +7,9 @@
         <field name="arch" type="xml">
             <form string="照片掛到施工日誌">
                 <group>
-                    <field name="project_id" force_save="1" options="{'no_open': True}"/>
-                    <field name="unclear_employee_ids" invisible="1"/>
-                    <field name="fallback_employee_id" invisible="not unclear_employee_ids"
+                    <field name="project_id" options="{'no_open': True}"/>
+                    <field name="filler_ids" invisible="1"/>
+                    <field name="fallback_filler_id" invisible="not filler_ids"
                            placeholder="留空就不掛，只列在下面" options="{'no_open': True, 'no_create': True}"/>
                 </group>
                 <div class="alert alert-info" role="status" invisible="not attach_photo_count">
@@ -44,12 +44,6 @@
         </field>
     </record>
 
-    <record id="action_daily_log_photo_attach_wizard" model="ir.actions.act_window">
-        <field name="name">照片掛到施工日誌</field>
-        <field name="res_model">daily.log.photo.attach.wizard</field>
-        <field name="view_mode">form</field>
-        <field name="target">new</field>
-    </record>
 
     <!-- 工程表單「工程照片」頁籤上的按鈕 -->
     <record id="view_supervision_project_form_photo_attach" model="ir.ui.view">
@@ -58,8 +52,8 @@
         <field name="inherit_id" ref="construction_photo.view_supervision_project_form_signboard"/>
         <field name="arch" type="xml">
             <xpath expr="//page[@name='project_photos']/field[@name='photo_ids']" position="before">
-                <button name="%(construction_daily_log.action_daily_log_photo_attach_wizard)d"
-                        type="action" string="掛到施工日誌" class="btn-primary" icon="fa-link"
+                <button name="action_open_photo_attach_wizard"
+                        type="object" string="掛到施工日誌" class="btn-primary" icon="fa-link"
                         groups="construction_supervision_base.group_supervisor_admin,construction_supervision_base.group_operator"/>
             </xpath>
         </field>

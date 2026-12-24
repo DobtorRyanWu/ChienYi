@@ -20,25 +20,35 @@ class DailyLogPhotoAttachWizard(models.TransientModel):
     _name = 'daily.log.photo.attach.wizard'
     _description = '照片依日期掛到施工日誌'
 
-    project_id = fields.Many2one(
-        'project.project', string='工程案件', required=True, readonly=True,
-        default=lambda self: self._default_project_id())
-    fallback_employee_id = fields.Many2one(
-        'hr.employee', string='分不出來時，掛到誰填的那張', domain="[('id', 'in', unclear_employee_ids)]",
+    project_id = fields.Many2one('project.project', string='工程案件', required=True, readonly=True)
+    filler_ids = fields.One2many(
+        'daily.log.photo.attach.filler', 'wizard_id', string='分不出來的日誌的填表人')
+    fallback_filler_id = fields.Many2one(
+        'daily.log.photo.attach.filler', string='分不出來時，掛到誰填的那張',
+        domain="[('wizard_id', '=', id)]",
         help='同一天有好幾張日誌、又看不出該掛哪張時，掛到這個人填的那一張。留空就不掛，只列出來。')
-    unclear_employee_ids = fields.Many2many(
-        'hr.employee', string='分不出來的日誌的填表人', compute='_compute_unclear_employees')
     attach_photo_count = fields.Integer(string='可以掛上的照片', compute='_compute_preview')
     attach_log_count = fields.Integer(string='掛到幾張日誌', compute='_compute_preview')
     skipped_photo_count = fields.Integer(string='掛不上的照片', compute='_compute_preview')
     attached_photo_count = fields.Integer(string='之前依日期掛上的照片', compute='_compute_preview')
     skipped_html = fields.Html(string='掛不上的日期', compute='_compute_preview', sanitize=False)
 
-    @api.model
-    def _default_project_id(self):
-        if self.env.context.get('active_model') == 'project.project':
-            return self.env.context.get('active_id')
-        return False
+    @api.model_create_multi
+    def create(self, vals_list):
+        """開視窗時就把填表人列成選項。
+
+        不能直接用員工欄位：匯入的舊日誌，填表人可能掛在別家公司，代操帳號讀不到員工資料，
+        整個視窗會跳「存取錯誤」。這裡只留姓名。
+        """
+        wizards = super().create(vals_list)
+        for wizard in wizards:
+            _targets, skipped = wizard._plan()
+            fillers = {log.employee_id.id: log.employee_id.name
+                       for _day, _photos, logs in skipped for log in logs if log.employee_id}
+            self.env['daily.log.photo.attach.filler'].create([
+                {'wizard_id': wizard.id, 'name': name or '沒有填', 'employee_ref': employee_id}
+                for employee_id, name in sorted(fillers.items(), key=lambda f: f[1] or '')])
+        return wizards
 
     # ------------------------------------------------------------------ 找照片、找日誌
     def _free_photo_domain(self):
@@ -59,19 +69,19 @@ class DailyLogPhotoAttachWizard(models.TransientModel):
             ('daily_log_id', '!=', False), ('daily_log_by_date', '=', True)])
 
     @api.model
-    def _pick_log(self, logs, employee=None):
+    def _pick_log(self, logs, employee_id=None):
         """同一天的日誌挑一張；挑不出唯一一張就回空的（不猜）。
 
-        employee：人選的填表人，只在看不出來的時候用。
+        employee_id：人選的填表人，只在看不出來的時候用。
         """
         if len(logs) <= 1:
             return logs
         picked = logs.filtered(lambda s: (s.work_summary or '').strip())
-        if len(picked) != 1 and employee:
-            picked = logs.filtered(lambda s: s.employee_id.id == employee.id)
+        if len(picked) != 1 and employee_id:
+            picked = logs.filtered(lambda s: s.employee_id.id == employee_id)
         return picked if len(picked) == 1 else logs.browse()
 
-    def _plan(self, employee=None):
+    def _plan(self, employee_id=None):
         """回傳（要掛的, 掛不上的）：[(日誌, 照片)]、[(日期, 照片, 當天的日誌)]。"""
         self.ensure_one()
         if not self.project_id:
@@ -85,7 +95,7 @@ class DailyLogPhotoAttachWizard(models.TransientModel):
         targets, skipped = [], []
         for day, photos in photos_by_day.items():
             logs = logs_by_day.get(day, self.env['daily.log.sheet'])
-            log = self._pick_log(logs, employee)
+            log = self._pick_log(logs, employee_id)
             if log:
                 targets.append((log, photos))
             else:
@@ -94,17 +104,10 @@ class DailyLogPhotoAttachWizard(models.TransientModel):
         skipped.sort(key=lambda s: (not s[2], str(s[0] or '')))
         return targets, skipped
 
-    @api.depends('project_id')
-    def _compute_unclear_employees(self):
-        for wizard in self:
-            _targets, skipped = wizard._plan()
-            wizard.unclear_employee_ids = [(6, 0, sorted({
-                log.employee_id.id for _day, _photos, logs in skipped for log in logs if log.employee_id}))]
-
-    @api.depends('project_id', 'fallback_employee_id')
+    @api.depends('project_id', 'fallback_filler_id')
     def _compute_preview(self):
         for wizard in self:
-            targets, skipped = wizard._plan(wizard.fallback_employee_id._origin)
+            targets, skipped = wizard._plan(wizard.fallback_filler_id.employee_ref)
             wizard.attach_photo_count = sum(len(photos) for _log, photos in targets)
             wizard.attach_log_count = len(targets)
             wizard.skipped_photo_count = sum(len(photos) for _day, photos, _logs in skipped)
@@ -133,7 +136,7 @@ class DailyLogPhotoAttachWizard(models.TransientModel):
     # ------------------------------------------------------------------ 按鈕
     def action_attach(self):
         self.ensure_one()
-        targets, _skipped = self._plan(self.fallback_employee_id)
+        targets, _skipped = self._plan(self.fallback_filler_id.employee_ref)
         if not targets:
             raise UserError('沒有可以掛上的照片。')
         for log, photos in targets:
@@ -156,4 +159,27 @@ class DailyLogPhotoAttachWizard(models.TransientModel):
             'tag': 'display_notification',
             'params': {'type': 'success', 'message': message,
                        'next': {'type': 'ir.actions.act_window_close'}},
+        }
+
+
+class DailyLogPhotoAttachFiller(models.TransientModel):
+    _name = 'daily.log.photo.attach.filler'
+    _description = '照片掛日誌：可以選的填表人'
+    _order = 'name, id'
+
+    wizard_id = fields.Many2one('daily.log.photo.attach.wizard', required=True, ondelete='cascade')
+    name = fields.Char(string='填表人', required=True)
+    employee_ref = fields.Integer(string='員工編號', help='只拿來比對日誌的填表人，不拿來讀員工資料')
+
+
+class ProjectProject(models.Model):
+    _inherit = 'project.project'
+
+    def action_open_photo_attach_wizard(self):
+        """工程表單「掛到施工日誌」：先建好精靈（含填表人選項）再打開。"""
+        self.ensure_one()
+        wizard = self.env['daily.log.photo.attach.wizard'].create({'project_id': self.id})
+        return {
+            'type': 'ir.actions.act_window', 'name': '照片掛到施工日誌',
+            'res_model': wizard._name, 'res_id': wizard.id, 'view_mode': 'form', 'target': 'new',
         }
