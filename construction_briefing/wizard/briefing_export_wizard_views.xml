@@ -12,6 +12,23 @@
                            placeholder="這家公司還沒有底版時，請系統管理員先到 系統設定 → 樣板設定 → 查核簡報底版 上傳"/>
                     <field name="date_to"/>
                 </group>
+                <div class="alert alert-info" role="alert" invisible="not template_mismatch">
+                    <field name="template_mismatch" nolabel="1" readonly="1"/>
+                </div>
+                <group string="加放的統計圖" name="extra_charts">
+                    <field name="chart_ids" nolabel="1" colspan="2" invisible="not chart_ids">
+                        <list create="0" delete="0" no_open="1">
+                            <field name="dataset"/>
+                            <field name="chart_type"/>
+                            <field name="period_label"/>
+                            <button name="action_remove" type="object" string="拿掉" icon="fa-trash"
+                                    title="從這個工程的查核簡報拿掉這張圖"/>
+                        </list>
+                    </field>
+                    <div class="text-muted" colspan="2">
+                        要多放圖：到公司儀表板的「統計圖表」選這個工程，看到要用的圖按「放進查核簡報」。
+                    </div>
+                </group>
                 <div class="alert alert-warning" role="alert" invisible="not template_problem">
                     <strong>這份底版有系統不認得的東西，產出時會報錯不出檔：</strong>
                     <field name="template_problem" nolabel="1" readonly="1"/>

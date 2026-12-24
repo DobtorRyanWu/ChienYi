@@ -21,7 +21,13 @@
     #        加的那一頁會跟還在的某一張同檔名。存檔前照播放順序重新編號，並檢查沒有重複的檔名（有就報錯、不出壞檔）。
     # 0.5.3（2026-12-23，正式站中正橋、八里的「工作項目與契約金額」合計是契約金額的兩倍）：標單表尾的「總價(總計)」
     #        （匯入時已標「不計入契約金額」）不再列進工作項目表，合計與占比跟著對。
-    'version': '18.0.0.5.3',
+    # 0.6.0（2026-12-24，1223 會議老闆交辦兩項）：
+    #        ① 統計圖表可以直接放進簡報（「可以直接拖進查核簡報的話，那其實就會很棒」）：公司儀表板「統計圖表」頁選一個工程、
+    #        按「放進查核簡報」，產出時多一張——PowerPoint 的原生圖表（圓餅旁邊是沒有框線的表），改得了；數字在產出那一刻重算，
+    #        算到資料截止日為止。底版可以自己畫 extra:chart 那一張，沒有就照底版現有的圖表頁做一張（已經上傳的底版不用重做）。
+    #        ② 底版分業主（「新北的表達跟台北不一樣，到時候也是要換一個轉換而已」）：底版多一欄「適用業主」，
+    #        產出時自動帶業主對得上的那一份；選了別的業主的會提醒。沒填的跟以前一樣，哪個業主都能用。
+    'version': '18.0.0.6.0',
     'category': 'Construction',
     'summary': '拿公司自己的簡報當底版，一鍵把工程資料填進去（產出後每個元件都還能在 PowerPoint 裡改）',
     'author': 'Engineering Supervision System',
@@ -45,6 +51,13 @@
         'views/briefing_template_views.xml',
         'views/project_views.xml',
     ],
+    'assets': {
+        'web.assets_backend': [
+            # 統計圖表頁多一顆「放進查核簡報」（patch construction_company_dashboard 的 charts.js，它的資源先載入）
+            'construction_briefing/static/src/charts_briefing/charts_briefing.js',
+            'construction_briefing/static/src/charts_briefing/charts_briefing.xml',
+        ],
+    },
     'installable': True,
     'application': False,
 }

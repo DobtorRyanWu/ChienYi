@@ -19,6 +19,8 @@
   照片比一張放得下的多，那一張會自動加頁（跟表格一樣）；最後一張用不到的方框與圖說會拿掉。
 * 單張圖片（封面照片這一類）：畫一個方框、命名成 ``image:名稱``。圖片照比例放大到填滿方框、多出來的裁掉（在 PowerPoint 裡
   可以調整裁剪範圍）；這次沒有圖片時方框留著、裡面的說明字清掉。
+* 加放的統計圖：畫一個方框、命名成 ``extra:chart``，標題寫 ``{{extra.title}}``、說明寫 ``{{extra.subtitle}}``。有幾張圖就出幾張投影片，
+  沒有加放就整張不出。底版沒有這一張時，照底版裡最寬的那張圖表頁做一張（同樣的標題、版面配置），放在結尾頁前面。
 * 加頁時的頁次：``{{page.label}}``——只有一張時是空白，兩張以上是「（1／3）」這種。
 
 沒有資料的那一張不出：一張投影片上的表格、圖表、照片組（單張圖片不算）全部都沒有資料時，整張拿掉——
@@ -39,6 +41,8 @@ import zipfile
 from lxml import etree
 from PIL import Image, ImageOps
 
+from .pptx_charts import draw_statistics_chart
+
 # python-pptx 是外部套件，Odoo 只在「安裝」這個模組時檢查有沒有它，平常載入不查。這裡直接 import 的話，
 # 伺服器容器重建後少了它，模組一載入就 ImportError、整個站（共用容器的每個站）都起不來（2026-12-22 換版前審查）。
 # 所以沒有它也讓這個檔載入完，只在真的要讀寫 pptx（scan_template、fill_presentation）時報錯。
@@ -50,9 +54,10 @@ try:
     from pptx.oxml import parse_xml
     from pptx.oxml.ns import qn
     from pptx.shapes.group import GroupShape
+    from pptx.util import Pt
 except ImportError as error:
     PPTX_IMPORT_ERROR = error
-    Presentation = CategoryChartData = CT = RT = PackURI = parse_xml = qn = GroupShape = None
+    Presentation = CategoryChartData = CT = RT = PackURI = parse_xml = qn = GroupShape = Pt = None
 else:
     PPTX_IMPORT_ERROR = None
 
@@ -67,6 +72,15 @@ PHOTO_TOKEN_PREFIX = 'photo.'
 PAGE_NO = 'page.no'
 PAGE_TOTAL = 'page.total'
 PAGE_LABEL = 'page.label'
+# 加放的統計圖（0.6.0）
+EXTRA_CHART_SLOT = 'extra:chart'
+EXTRA_TITLE = 'extra.title'
+EXTRA_SUBTITLE = 'extra.subtitle'
+EXTRA_NAME = '加放 %d'
+EXTRA_BOX_RATIO = (0.05, 0.2, 0.9, 0.7)     # 底版連一張圖表頁都沒有時，圖放在版面的哪裡（左、上、寬、高）
+EXTRA_TITLE_BOX_RATIO = (0.05, 0.04, 0.9, 0.08)
+EXTRA_SUBTITLE_BOX_RATIO = (0.05, 0.12, 0.9, 0.06)
+EXTRA_TITLE_SIZE, EXTRA_SUBTITLE_SIZE = 28, 18
 PAGE_LABEL_FORMAT = '（%d／%d）'         # 一樣東西分好幾張時標在標題後面；只有一張時是空白
 NO_DATA_TEXT = '（無資料）'
 NO_PHOTO_TEXT = '（無照片）'
@@ -274,15 +288,18 @@ def _fill_table(shape, pattern_index, page_rows, lookup):
 
 
 # ── 複製投影片（表格一張放不下時加頁）──────────────────────────────────
-def clone_slide(presentation, source, position):
-    """複製一張投影片，放到第 position 張（0 起）。圖片與連結跟著複製；有圖表的不能複製。"""
+def clone_slide(presentation, source, position, leave_out=()):
+    """複製一張投影片，放到第 position 張（0 起）。圖片與連結跟著複製；有圖表的不能複製。
+
+    leave_out：不要複製的圖形元素（加放統計圖時借用現成的圖表頁，只要它的標題與裝飾，不要它的圖和表）。
+    """
     new = presentation.slides.add_slide(source.slide_layout)
     tree = new.shapes._spTree
     for element in list(tree)[SHAPE_TREE_FIXED_CHILDREN:]:
         tree.remove(element)
     rel_map = {}
     for rel in source.part.rels.values():
-        if rel.reltype in SKIP_REL_TYPES:
+        if rel.reltype in SKIP_REL_TYPES or (leave_out and rel.reltype in UNSHARABLE_REL_TYPES):
             continue
         if rel.reltype in UNSHARABLE_REL_TYPES:
             raise BriefingFillError('底版裡要自動加頁的那一張（有資料很多的表格）上面還放了圖表；請把圖表移到別張。')
@@ -291,6 +308,8 @@ def clone_slide(presentation, source, position):
         else:
             rel_map[rel.rId] = new.part.relate_to(rel.target_part, rel.reltype)
     for element in list(source.shapes._spTree)[SHAPE_TREE_FIXED_CHILDREN:]:
+        if any(element is skipped for skipped in leave_out):
+            continue
         copied = copy.deepcopy(element)
         for node in copied.iter():
             for attribute in REL_ATTRIBUTES:
@@ -529,6 +548,103 @@ def _replace_chart_data(shape, chart_data):
                 element.tag = original
 
 
+# ── 加放的統計圖 ────────────────────────────────────────────────────────
+def _extra_slot(slide):
+    """這一張上命名成 extra:chart 的方框；沒有回 None。"""
+    return next((shape for shape in iter_shapes(slide.shapes) if (shape.name or '').strip() == EXTRA_CHART_SLOT), None)
+
+
+def _has_data_shapes(slide):
+    return any(_named(slide, prefix) for prefix in (TABLE_PREFIX, CHART_PREFIX, PHOTO_PREFIX))
+
+
+def _write_text(shape, text):
+    """把圖形裡的字整個換成 text，沿用原本第一段字的字型。"""
+    paragraphs = shape.text_frame.paragraphs
+    for paragraph in paragraphs[1:]:
+        paragraph._p.getparent().remove(paragraph._p)
+    runs = paragraphs[0].runs
+    if not runs:
+        paragraphs[0].text = text
+        return
+    runs[0].text = text
+    for run in runs[1:]:
+        run._r.getparent().remove(run._r)
+
+
+def _box_of(presentation, ratios):
+    width, height = presentation.slide_width, presentation.slide_height
+    return int(width * ratios[0]), int(height * ratios[1]), int(width * ratios[2]), int(height * ratios[3])
+
+
+def _add_extra_pattern(presentation):
+    """底版沒有 extra:chart 那一張：借底版裡圖最寬的那張圖表頁做一張（留標題、裝飾與版面配置，拿掉它的圖、表和其他說明）。
+
+    放在結尾頁前面（最後一張沒有表、圖、照片就當它是結尾頁），底版的其他張都不動。
+    """
+    slides = list(presentation.slides)
+    position = len(slides)
+    if len(slides) > 1 and not _has_data_shapes(slides[-1]) and _extra_slot(slides[-1]) is None:
+        position -= 1
+    # 一樣寬的取後面那一張：前面的圖表頁常常屬於某一章（頁首會標出章名），後面的統計頁才是通用的版面
+    donors = [(shape.width or 0, index, slide, shape) for index, slide in enumerate(slides)
+              for _key, shape in _named(slide, CHART_PREFIX)
+              if getattr(shape, 'has_chart', False) and shape.has_chart and shape.width and shape.height]
+    if donors:
+        _width, _index, donor, chart = max(donors, key=lambda item: item[:2])
+        box = (chart.left, chart.top, chart.width, chart.height)
+        texts = [shape for shape in donor.shapes if shape.has_text_frame and shape.text_frame.text.strip()]
+        title = donor.shapes.title if donor.shapes.title is not None else (texts[0] if texts else None)
+        # 標題以外、在圖上方的第一段字拿來寫期間與合計；其餘的說明（圖下方的註記、別的小標）不要
+        above = [shape for shape in texts if title is None or shape.shape_id != title.shape_id]
+        above = [shape for shape in _reading_order(above) if shape.top is None or shape.top < chart.top]
+        subtitle = above[0] if above else None
+        keep = {shape.shape_id for shape in (title, subtitle) if shape is not None}
+        leave_out = [shape._element for shape in donor.shapes
+                     if shape.shape_id not in keep and (
+                         shape in texts or (getattr(shape, 'has_table', False) and shape.has_table)
+                         or (getattr(shape, 'has_chart', False) and shape.has_chart)
+                         or (shape.name or '').startswith((PHOTO_PREFIX, CAPTION_PREFIX, IMAGE_PREFIX)))]
+        ids = tuple(shape.shape_id if shape is not None else None for shape in (title, subtitle))
+        pattern = clone_slide(presentation, donor, position, leave_out=leave_out or (None,))
+        by_id = {shape.shape_id: shape for shape in pattern.shapes}
+        title, subtitle = (by_id.get(number) for number in ids)
+    else:
+        layout = slides[-1].slide_layout if slides else presentation.slide_layouts[0]
+        pattern = presentation.slides.add_slide(layout)
+        for shape in list(pattern.placeholders):
+            _remove_shape(shape)
+        slide_ids = presentation.slides._sldIdLst
+        moved = slide_ids[-1]
+        slide_ids.remove(moved)
+        slide_ids.insert(position, moved)
+        box, title, subtitle = _box_of(presentation, EXTRA_BOX_RATIO), None, None
+    for shape, token, ratios, size in ((title, EXTRA_TITLE, EXTRA_TITLE_BOX_RATIO, EXTRA_TITLE_SIZE),
+                                       (subtitle, EXTRA_SUBTITLE, EXTRA_SUBTITLE_BOX_RATIO, EXTRA_SUBTITLE_SIZE)):
+        if shape is None:
+            shape = pattern.shapes.add_textbox(*_box_of(presentation, ratios))
+            shape.text_frame.paragraphs[0].add_run().font.size = Pt(size)
+        _write_text(shape, '{{%s}}' % token)
+    slot = pattern.shapes.add_textbox(*box)
+    slot.name = EXTRA_CHART_SLOT
+    return pattern
+
+
+def _fill_extra(slide, extra, number, lookup):
+    """把 extra:chart 的方框換成統計圖，並換掉標題與說明的代號。回 (換掉的代號, 不認得的代號)。"""
+    values = {EXTRA_TITLE: extra['title'], EXTRA_SUBTITLE: extra['subtitle']}
+    slot = _extra_slot(slide)
+    box = (slot.left, slot.top, slot.width, slot.height)
+    _remove_shape(slot)
+    used, unknown = [], []
+    for shape in list(iter_shapes(slide.shapes)):
+        done, missing = _substitute_shape(shape, lambda name: values[name] if name in values else lookup(name))
+        used.extend(done)
+        unknown.extend(missing)
+    draw_statistics_chart(slide, box, extra['type'], extra['data'], EXTRA_NAME % number)
+    return used, unknown
+
+
 # ── 對外 ────────────────────────────────────────────────────────────────
 def _plain_errors(function):
     """底版是外面來的檔：python-pptx 走到壞掉的部件會丟各種例外，一律換成看得懂的錯誤（原始錯誤留在 log）。"""
@@ -588,14 +704,15 @@ def _open(content):
 
 
 @_plain_errors
-def fill_presentation(content, values, tables=None, charts=None, photos=None, images=None):
+def fill_presentation(content, values, tables=None, charts=None, photos=None, images=None, extras=None):
     """把資料填進底版。
 
     content：底版 pptx 的位元組。values：{代號: 字}。tables：{名稱: [每筆一個 {欄位: 字}]}。
     charts：{名稱: {'categories': [...], 'series': [(數列名稱, [數值…]), …]}}（數值可以是 None＝那一點不畫）。
     photos：{名稱: [{'image': prepare_image 縮好的 JPEG, 'width', 'height', 其餘欄位給圖說的 {{photo.欄位}}}]}。
     images：{名稱: {'image': prepare_image 縮好的 JPEG, 'width', 'height'}，或 None＝這次沒有圖}。
-    回 (產出的 pptx 位元組, 報告)；報告＝{'slides': 張數, 'tables': {名稱: 寫了幾筆}, 'charts': {名稱: 幾個類別},
+    extras：加放的統計圖 [{'title', 'subtitle', 'type'（bar／pie／radar）, 'data'（儀表板 get_dash_chart_data 的回傳）}]，一張圖一張投影片。
+    回 (產出的 pptx 位元組, 報告)；報告＝{'slides': 張數, 'extras': 加放了幾張圖, 'tables': {名稱: 寫了幾筆}, 'charts': {名稱: 幾個類別},
     'photos': {名稱: 放了幾張}, 'images': {名稱: 放了幾張}, 'tokens': [換掉的代號…],
     'dropped': [因為沒有資料而沒出的那幾張，各是哪些東西沒資料：['table:plan'], …]}。
     呼叫的人用報告核對「上游有幾筆、這裡就寫幾筆」。
@@ -604,8 +721,11 @@ def fill_presentation(content, values, tables=None, charts=None, photos=None, im
     charts = charts or {}
     photos = photos or {}
     images = images or {}
+    extras = list(extras or ())
     presentation = _open(content)
-    report = {'tables': {}, 'charts': {}, 'photos': {}, 'images': {}, 'tokens': [], 'dropped': []}
+    if extras and not any(_extra_slot(slide) is not None for slide in presentation.slides):
+        _add_extra_pattern(presentation)
+    report = {'tables': {}, 'charts': {}, 'photos': {}, 'images': {}, 'tokens': [], 'dropped': [], 'extras': 0}
     unknown = []                    # [(投影片 id, 代號)]：底版寫了、但系統不認得的
 
     def value_lookup(name):
@@ -614,6 +734,19 @@ def fill_presentation(content, values, tables=None, charts=None, photos=None, im
     originals = list(presentation.slides)
     position = 0
     for slide in originals:
+        if _extra_slot(slide) is not None:
+            if not extras or report['extras']:          # 沒有加放；或底版放了兩張 extra:chart，只用第一張
+                _drop_slide(presentation, slide)
+                report['dropped'].append([EXTRA_CHART_SLOT])
+                continue
+            pages = [slide] + [clone_slide(presentation, slide, position + number) for number in range(1, len(extras))]
+            for number, (page, extra) in enumerate(zip(pages, extras), 1):
+                done, missing = _fill_extra(page, extra, number, value_lookup)
+                report['tokens'].extend(done)
+                unknown.extend((page.slide_id, name) for name in missing)
+                report['extras'] += 1
+            position += len(pages)
+            continue
         named_tables = _named(slide, TABLE_PREFIX)
         named_charts = _named(slide, CHART_PREFIX)
         for key, _shape in named_tables:

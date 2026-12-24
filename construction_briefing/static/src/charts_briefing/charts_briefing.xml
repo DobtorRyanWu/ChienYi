@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <!-- 統計圖表頁的工具列：「下載圖片」後面多一顆「放進查核簡報」（能產出查核簡報的帳號才看得到） -->
+    <t t-inherit="construction_company_dashboard.ChartsPage" t-inherit-mode="extension">
+        <xpath expr="//button[hasclass('o_dash_chart_download')]" position="after">
+            <button t-if="briefing.allowed" type="button" class="btn btn-sm btn-outline-secondary o_dash_chart_to_briefing ms-2"
+                    t-att-disabled="briefing.busy or state.project === allProjects" t-att-title="briefingHint" t-on-click="onAddToBriefing">
+                <i class="fa fa-file-powerpoint-o me-1"/>放進查核簡報
+            </button>
+        </xpath>
+    </t>
+</templates>

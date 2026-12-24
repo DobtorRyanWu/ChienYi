@@ -458,10 +458,14 @@ class TestPptxFillImage(BaseCase):
         template = make_template()
         blocked = {name: None for name in sys.modules if name == 'pptx' or name.startswith('pptx.')}
         blocked['pptx'] = None
-        probe_name = 'construction_briefing_pptx_fill_without_pptx'
+        package = pptx_fill.__name__.rpartition('.')[0]
+        probe_name = package + '.pptx_fill_without_pptx'
         spec = importlib.util.spec_from_file_location(probe_name, pptx_fill.__file__)
         probe = importlib.util.module_from_spec(spec)
-        with patch.dict(sys.modules, blocked), self.assertLogs(probe_name, 'WARNING'):
+        # 畫統計圖的 pptx_charts 也要在沒有 python-pptx 的情況下重新載一次；測完把原本載好的放回去
+        with patch.dict(sys.modules, blocked), patch.object(sys.modules[package], 'pptx_charts', None), \
+                self.assertLogs(probe_name, 'WARNING'):
+            sys.modules.pop(package + '.pptx_charts')
             spec.loader.exec_module(probe)
         self.assertIsInstance(probe.PPTX_IMPORT_ERROR, ImportError)
         for name, call in (('scan_template', lambda: probe.scan_template(template)),

@@ -37,13 +37,13 @@ import logging
 from datetime import date
 
 from odoo import _, api, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 
 from odoo.addons.construction_company_dashboard.models.dashboard_charts import (
-    EMPTY_KEY, INSPECTION_MODELS, INSPECTION_STATS_RESULT_KEYS,
+    CATALOG_BY_KEY, EMPTY_KEY, INSPECTION_MODELS, INSPECTION_STATS_RESULT_KEYS,
 )
 from odoo.addons.construction_company_dashboard.models.project_dashboard import (
-    DEFECT_MODELS, ESTIMATE_AMOUNT_FIELD, ESTIMATE_EXCLUDED_STATES, WORKDAY_ERROR, WORKDAY_NO_CALENDAR, WORKDAY_NO_DATES,
+    DEFECT_MODELS, ESTIMATE_AMOUNT_FIELD, ESTIMATE_EXCLUDED_STATES, STATUS_OK, WORKDAY_ERROR, WORKDAY_NO_CALENDAR, WORKDAY_NO_DATES,
 )
 from odoo.addons.construction_supervision_base.models import access_features as af
 from odoo.addons.construction_template.mappings import plan_control, review_control
@@ -70,6 +70,7 @@ BRIEFING_SOURCE_MODELS = (
     'supervision.test.record', 'supervision.photo', 'payment.estimate', 'project.task',
 ) + tuple(DEFECT_MODELS) + tuple(INSPECTION_MODELS)
 SWITCH_MODEL = 'construction.access.switch'
+EXTRA_OPEN_START = '最早'                 # 加放的統計圖沒選開始日
 ROC_YEAR_OFFSET = 1911
 PERCENT_DIGITS = 1                       # 與儀表板畫面相同：一位小數
 WORKDAY_BAD_STATES = (WORKDAY_NO_CALENDAR, WORKDAY_NO_DATES, WORKDAY_ERROR)
@@ -231,6 +232,8 @@ BRIEFING_TOKENS = (
     ('cover.name2', '封面單位橫排三欄：第 2 欄的名稱'),
     ('cover.role3', '封面單位橫排三欄：第 3 欄的角色'),
     ('cover.name3', '封面單位橫排三欄：第 3 欄的名稱'),
+    ('extra.title', '加放的統計圖：圖的名稱（只有 extra:chart 那一張用得到）'),
+    ('extra.subtitle', '加放的統計圖：期間與合計'),
     ('page.no', '第幾張（表格放不下自動加頁時）'),
     ('page.total', '共幾張'),
     ('page.label', '頁次（只有一張時空白；兩張以上是「（1／3）」）'),
@@ -411,6 +414,36 @@ class ProjectProjectBriefing(models.Model):
             images[IMAGE_COVER] = self._briefing_cover_image(
                 picked if picked is not None else self._briefing_photos(photo_records))
         return {'values': values, 'tables': tables, 'charts': charts, 'photos': photos, 'images': images}
+
+    def _briefing_extra_charts(self, charts, cutoff):
+        """加放的統計圖（construction.briefing.chart）→ pptx_fill 要的資料，順序照清單。
+
+        數字用儀表板同一支 get_dash_chart_data 重算（按的人自己的權限）；期間超過資料截止日的只算到截止日——
+        同一份簡報裡的數字要算到同一天。讀不到、或這段期間沒有資料的，講清楚是哪一張，不出一張空白的圖。
+        """
+        self.ensure_one()
+        extras = []
+        for chart in charts:
+            uses_period = bool(CATALOG_BY_KEY[chart.dataset]['date_label'])
+            start = chart.date_from if uses_period else False
+            end = min(chart.date_to or cutoff, cutoff) if uses_period else False
+            if start and end and start > end:
+                raise UserError(_('加放的統計圖「%s」的期間在資料截止日之後，請把它拿掉或改資料截止日。') % chart.display_name)
+            data = self.env['project.project'].get_dash_chart_data(
+                chart.dataset, [self.id], start and str(start), end and str(end))
+            if data['status'] != STATUS_OK:
+                raise UserError(_('加放的統計圖「%(name)s」讀不到資料：%(reason)s') % {
+                    'name': chart.display_name, 'reason': data['message']})
+            if not data['categories'] or not any(value for item in data['series'] for value in item['values']):
+                raise UserError(_('加放的統計圖「%s」這段期間沒有資料，請把它拿掉再產出。') % chart.display_name)
+            if uses_period:
+                period = '%s　%s ～ %s' % (data['date_label'], roc_date_dot(start) or EXTRA_OPEN_START, roc_date_dot(end))
+            else:
+                period = _('今日的數字')
+            total = _('　合計 %(total)s %(unit)s') % {
+                'total': '{:,.0f}'.format(data['total']), 'unit': data['unit']} if data['total'] is not None else ''
+            extras.append({'title': data['label'], 'subtitle': period + total, 'type': chart.chart_type, 'data': data})
+        return extras
 
     def _briefing_cover_values(self):
         """封面下方的單位：有填的才列，依序放進 cover.party1～4（用不到的是空白，不會留一個只有「監造單位」四個字的空格）；

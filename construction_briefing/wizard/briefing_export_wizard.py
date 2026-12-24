@@ -32,6 +32,12 @@ class ConstructionBriefingExportWizard(models.TransientModel):
         string='資料截止日', required=True, default=fields.Date.context_today,
         help='工期、進度、估驗、缺失、送審、自主檢查、檢試驗、降雨天數、照片都算到這一天（含）為止。'
              '只有工作項目表的契約金額與已施工金額是現在的數字。沒有資料的章節（例如還沒有計畫書送審紀錄）那一張不會出。')
+    template_mismatch = fields.Char(string='底版與業主', compute='_compute_template_mismatch')
+    chart_ids = fields.Many2many(
+        'construction.briefing.chart', 'briefing_export_chart_rel', 'wizard_id', 'chart_id',    # 自動取的關聯表名稱超過 63 字
+        string='加放的統計圖', domain="[('project_id', '=', project_id)]",
+        default=lambda self: self._default_chart_ids(),
+        help='公司儀表板「統計圖表」頁按「放進查核簡報」的圖，一張圖出一張投影片。')
     template_problem = fields.Text(string='底版要處理的地方', related='template_id.scan_problem')
     output_file = fields.Binary(string='產出的簡報', readonly=True, attachment=True)
     output_filename = fields.Char(string='產出的檔名', readonly=True)
@@ -43,11 +49,23 @@ class ConstructionBriefingExportWizard(models.TransientModel):
 
     @api.model
     def _default_template_id(self):
-        """工程所屬公司只有一份底版時直接帶出來。"""
+        """自動帶底版：業主對得上的那一份；沒有的話，工程所屬公司只有一份通用底版時帶它。"""
         project = self.env['project.project'].browse(self.env.context.get('default_project_id'))
-        company = project.company_id or self.env.company
-        templates = self.env['construction.briefing.template'].search([('company_id', '=', company.id)], limit=2)
-        return templates if len(templates) == 1 else False
+        return self.env['construction.briefing.template']._pick_for_project(project) or False
+
+    @api.model
+    def _default_chart_ids(self):
+        return self.env['construction.briefing.chart'].search(
+            [('project_id', '=', self.env.context.get('default_project_id') or 0)])
+
+    @api.depends('template_id', 'project_id')
+    def _compute_template_mismatch(self):
+        """選了別的業主的底版：提醒，不擋（有時候就是要借用）。"""
+        for wizard in self:
+            template, authority = wizard.template_id, wizard.project_id.authority_name
+            wizard.template_mismatch = _('這份底版是給「%(keywords)s」用的，這個工程的業主是「%(authority)s」。') % {
+                'keywords': template.authority_keywords, 'authority': authority or _('（沒填）'),
+            } if template and template._matches_authority(authority) is False else False
 
     def action_export(self):
         self.ensure_one()
@@ -56,16 +74,20 @@ class ConstructionBriefingExportWizard(models.TransientModel):
         template = self.template_id
         if template.company_id != self.company_id:
             raise UserError(_('這份底版不是工程所屬公司的，請換一份。'))
+        charts = self.chart_ids.sorted(lambda chart: (chart.sequence, chart.id))
+        if charts.project_id - project:
+            raise UserError(_('加放的統計圖裡有別的工程的，請拿掉再產出。'))
         # 底版用到哪些圖表、照片（上傳時讀好存著的）：沒用到的不算，進度曲線與照片比較花時間
         scan, scan_error = template._scan()
         if scan_error:
             raise UserError(scan_error)
         # 舊版上傳的底版，存著的讀取結果沒有照片（0.3.0 以前）或單張圖片（0.4.0 以前）那一項：這種就全部算
         data = project._briefing_data(self.date_to, wanted=scan if scan and 'images' in scan else None)
+        extras = project._briefing_extra_charts(charts, self.date_to)
         content = base64.b64decode(template.with_context(bin_size=False).pptx_file or b'')
         try:
             output, report = fill_presentation(
-                content, data['values'], data['tables'], data['charts'], data['photos'], data['images'])
+                content, data['values'], data['tables'], data['charts'], data['photos'], data['images'], extras)
         except BriefingFillError as error:
             raise UserError(str(error))
         # 上游有幾筆，簡報裡就要有幾筆：對不上寧可不出檔
@@ -79,6 +101,9 @@ class ConstructionBriefingExportWizard(models.TransientModel):
             if written != expected:
                 raise UserError(_('照片 %(key)s 應該有 %(expected)s 張，簡報裡只放了 %(written)s 張，沒有出檔。') % {
                     'key': key, 'expected': expected, 'written': written})
+        if report['extras'] != len(extras):
+            raise UserError(_('加放的統計圖應該有 %(expected)s 張，簡報裡只放了 %(written)s 張，沒有出檔。') % {
+                'expected': len(extras), 'written': report['extras']})
         self.write({'output_file': base64.b64encode(output), 'output_filename': self._filename(project)})
         return {
             'type': 'ir.actions.act_url',

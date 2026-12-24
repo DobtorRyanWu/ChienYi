@@ -5,17 +5,20 @@
 （留到產出時才發現，使用者只會看到「沒有出檔」）。
 """
 import base64
+import re
 
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
 from ..utils.pptx_fill import (
-    BriefingFillError, CAPTION_PREFIX, CHART_PREFIX, IMAGE_PREFIX, PHOTO_PREFIX, PHOTO_TOKEN_PREFIX, ROW_PREFIX, TABLE_PREFIX,
-    scan_template,
+    BriefingFillError, CAPTION_PREFIX, CHART_PREFIX, EXTRA_CHART_SLOT, EXTRA_SUBTITLE, EXTRA_TITLE, IMAGE_PREFIX,
+    PHOTO_PREFIX, PHOTO_TOKEN_PREFIX, ROW_PREFIX, TABLE_PREFIX, scan_template,
 )
 from .project_briefing import BRIEFING_CHARTS, BRIEFING_IMAGES, BRIEFING_PHOTOS, BRIEFING_TABLES, BRIEFING_TOKENS
 
 PPTX_EXTENSION = '.pptx'
+KEYWORD_SEPARATORS = re.compile(r'[、,，;；\n]')
+TAI_VARIANT = ('臺', '台')
 
 
 class ConstructionBriefingTemplate(models.Model):
@@ -28,6 +31,11 @@ class ConstructionBriefingTemplate(models.Model):
         'res.company', string='公司', required=True, index=True, default=lambda self: self.env.company,
         help='這份底版是哪一家公司的；產出簡報時只能選工程所屬公司的底版。')
     active = fields.Boolean(string='啟用', default=True)
+    # 1223 會議老闆：「新北的表達跟台北不一樣，所以到時候也是要換一個轉換而已」——一個業主做一份底版，產出時自動帶對的那一份
+    authority_keywords = fields.Char(
+        string='適用業主', help='這份底版是給哪個業主（主辦機關）看的，填機關名稱裡認得出來的字，例如：新北市。'
+                                '好幾個用頓號隔開（新北市、高灘地）。空白＝哪個業主都能用。'
+                                '產出簡報時，會自動帶出業主對得上的那一份。')
     pptx_file = fields.Binary(string='底版檔案（pptx）', required=True, attachment=True)
     pptx_filename = fields.Char(string='檔名')
     note = fields.Text(string='備註')
@@ -44,6 +52,28 @@ class ConstructionBriefingTemplate(models.Model):
         string='要處理的地方', compute='_compute_scan',
         help='系統不認得的代號、表格、圖表或照片位置。不處理的話，產出時會報錯不出檔。')
     token_help = fields.Text(string='可以寫的代號', compute='_compute_token_help')
+
+    def _matches_authority(self, authority_name):
+        """這份底版的「適用業主」對不對得上這個機關名稱。沒填適用業主的回 None（哪個業主都能用，但不算對上）。"""
+        self.ensure_one()
+        keywords = [word.strip() for word in KEYWORD_SEPARATORS.split(self.authority_keywords or '') if word.strip()]
+        if not keywords:
+            return None
+        # 臺／台兩種寫法當成同一個字（契約、公文、系統裡都混著用）
+        name = (authority_name or '').replace(*TAI_VARIANT)
+        return any(word.replace(*TAI_VARIANT) in name for word in keywords)
+
+    @api.model
+    def _pick_for_project(self, project):
+        """產出簡報時自動帶哪一份底版（工程所屬公司的）：業主對得上的只有一份就帶它；沒有對得上的，
+        「沒填適用業主」的只有一份就帶它。其他情況不猜，留空讓人選。"""
+        company = project.company_id or self.env.company
+        templates = self.search([('company_id', '=', company.id)])
+        matched = templates.filtered(lambda template: template._matches_authority(project.authority_name))
+        if matched:
+            return matched if len(matched) == 1 else self.browse()
+        general = templates.filtered(lambda template: template._matches_authority(project.authority_name) is None)
+        return general if len(general) == 1 else self.browse()
 
     @api.depends('pptx_file')
     def _compute_scan_data(self):
@@ -128,6 +158,10 @@ class ConstructionBriefingTemplate(models.Model):
         lines.append('')
         lines.append(_('單張圖片：畫一個方框、命名成（圖片會放大到填滿方框，多的裁掉；沒有圖時方框留著）'))
         lines += ['　%s%s　%s' % (IMAGE_PREFIX, key, label) for key, label in BRIEFING_IMAGES.items()]
+        lines.append('')
+        lines.append(_('加放的統計圖（公司儀表板「統計圖表」頁按「放進查核簡報」的那些）：畫一個方框、命名成 %s，'
+                       '一張圖出一張投影片；標題寫 {{%s}}、說明寫 {{%s}}。底版沒有這一張時，系統會照底版裡現有的圖表頁做一張。')
+                     % (EXTRA_CHART_SLOT, EXTRA_TITLE, EXTRA_SUBTITLE))
         lines.append('')
         lines.append(_('沒有資料的那一張不會出：一張投影片上的表格、圖表、照片全部都沒有資料時，整張拿掉。'))
         text = '\n'.join(lines)
