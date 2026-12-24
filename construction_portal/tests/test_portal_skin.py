@@ -1001,3 +1001,51 @@ class TestPortalSkinStatic(TransactionCase):
         views = (MODULE_DIR / 'views' / 'portal_water_level_templates.xml').read_text(encoding='utf-8')
         for word in words:
             self.assertIn('class="%s"' % word[1:], views)
+
+    def test_dashboard_ratio_view_follows_the_skin(self):
+        """儀表板「施工進度表」的百分比看法是別的模組（construction_company_dashboard，2026-12-24）加的：每個工程一張卡、兩條尺。
+        它自己的樣式是原版的（實色白卡、0.72rem 的小字、工程名稱連結只有一行字高）；選了皮膚要跟著這一款走。"""
+        css = self._css('skin_base.css')
+
+        def body(selector):
+            found = re.search(r'(?m)^html\[data-skin\] \.cy-dash %s \{([^}]*)\}' % re.escape(selector), css)
+            self.assertTrue(found, '皮膚少了這一條：%s' % selector)
+            return found.group(1)
+
+        def px(text, prop):
+            found = re.search(r'(?<![\w-])%s:\s*(-?[\d.]+)px' % re.escape(prop), text)
+            self.assertTrue(found, '%s 要寫成 px（%s）' % (prop, text.strip()))
+            return float(found.group(1))
+
+        card = body('.cy-ratio-row')
+        for want in ('background: var(--wb-sk-card)', 'box-shadow: var(--wb-sk-shadow)', 'border-radius: var(--wb-sk-r)', 'border: 0'):
+            self.assertIn(want, card, '百分比看法的卡片要跟各款的卡片同一個樣子')
+        # 工程名稱（連結）：一行字高＋上下內距至少 44；內距要用等量的負邊距抵掉，卡片才不會變高
+        name = body('.cy-ratio-name')
+        pad, pull, size = px(name, 'padding-block'), px(name, 'margin-block'), px(name, 'font-size')
+        line = float(re.search(r'line-height:\s*([\d.]+);', name).group(1))
+        self.assertGreaterEqual(size * line + pad * 2, 44, '工程名稱的可點範圍不到 44')
+        self.assertEqual(pull, -pad, '內距沒有被抵掉，卡片會變高')
+        self.assertGreaterEqual(px(name, 'min-width'), 44)
+        # 小字不小於 13；說明與日期的左緣＝「工期／進度」的欄寬＋那一列的間距（8px，寫在儀表板模組）
+        small = re.search(r'(?m)^html\[data-skin\] \.cy-dash :is\(\.cy-ratio-legend, \.cy-ratio-kind, \.cy-ratio-dates\) \{([^}]*)\}', css)
+        self.assertTrue(small, '圖例、「工期／進度」、日期的字級那一條不見了')
+        self.assertGreaterEqual(px(small.group(1), 'font-size'), 13)
+        self.assertGreaterEqual(px(body('.cy-ratio-text'), 'font-size'), 13)
+        indent = px(body('.cy-ratio-kind'), 'width') + 8
+        self.assertEqual(px(body('.cy-ratio-text'), 'margin-left'), indent)
+        self.assertEqual(px(body('.cy-ratio-dates'), 'margin-left'), indent)
+        # 疊在上面的那一條要跟底下的分得開（實色的卡片色）：已過工期右端一道縫、實際進度的細線描一圈邊
+        self.assertRegex(body('.cy-ratio-k-elapsed'), r'box-shadow:\s*[\d.]+px 0 0 var\(--wb-bg2\)')
+        self.assertRegex(body('.cy-ratio-k-actual'), r'box-shadow:\s*0 0 0 [\d.]+px var\(--wb-bg2\)')
+        # 儀表板模組改了 class 名稱或那一列的間距，這裡的樣式會落空：有裝那個模組就對一次
+        dash = MODULE_DIR.parent / 'construction_company_dashboard'
+        if dash.exists():
+            views = (dash / 'views' / 'portal_dashboard_templates.xml').read_text(encoding='utf-8')
+            for word in ('cy-ratio-row', 'cy-ratio-name', 'cy-ratio-legend', 'cy-ratio-kind', 'cy-ratio-text', 'cy-ratio-dates', 'cy-ratio-track'):
+                self.assertRegex(views, r'class="%s[" ]' % word, '儀表板模組的 %s 不見了' % word)
+            self.assertIn('cy-ratio-k-#{', views)
+            own = (dash / 'static' / 'src' / 'portal' / 'dashboard.css').read_text(encoding='utf-8')
+            self.assertRegex(own, r'(?m)^\.cy-dash \.cy-ratio-line \{[^}]*gap:\s*8px')
+            for kind in ('elapsed', 'actual'):
+                self.assertRegex(own, r'(?m)^\.cy-dash \.cy-ratio-k-%s \{' % kind)

@@ -812,6 +812,20 @@ html[data-skin] .cy-dash .cy-dash-progress { border-top-color: var(--wb-sk-hair)
 html[data-skin][data-theme="dark"] .cy-dash .cy-dash-scurve { padding: 4px; border-radius: 8px; background: #DFE7F0; }
 html[data-skin] .cy-dash .cy-dash-progress-nums { font-size: 15px; }
 html[data-skin] .cy-dash .cy-dash-pager a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; }
+/* 施工進度表的百分比看法（儀表板模組 2026-12-24 加的：每個工程一張卡、兩條 0～100% 的尺）。
+   卡片跟著各款的卡片走；工程名稱是連結，上下各墊 12px 把可點範圍撐過 44，再用等量的負邊距抵掉，卡片高度不變；
+   小字跟這一頁其他小字同級；「工期／進度」兩個字的欄寬固定，下面的說明與日期才對得齊那條尺的左緣；
+   疊在上面的那一條要跟底下那一條分得開——這幾款的顏色都調成當小字也看得清楚，疊起來深淺差不多（對比 1.0～1.2）：
+   已過工期（滿高）右端留一道卡片色的縫；實際進度（細線）整條描一圈卡片色的邊 */
+html[data-skin] .cy-dash .cy-ratio-row { padding: 14px 16px; border: 0; border-radius: var(--wb-sk-r); background: var(--wb-sk-card); box-shadow: var(--wb-sk-shadow); }
+html[data-skin] .cy-dash .cy-ratio-name { min-width: 44px; padding-block: 12px; margin-block: -12px; font-size: 16px; font-weight: 700; line-height: 1.4; }
+html[data-skin] .cy-dash :is(.cy-ratio-legend, .cy-ratio-kind, .cy-ratio-dates) { font-size: 13px; }
+html[data-skin] .cy-dash .cy-ratio-kind { width: 32px; font-weight: 600; }
+html[data-skin] .cy-dash .cy-ratio-text { margin-left: 40px; font-size: 14px; }
+html[data-skin] .cy-dash .cy-ratio-dates { margin-left: 40px; }
+html[data-skin] .cy-dash .cy-ratio-none { border-color: var(--wb-sk-field-line); }
+html[data-skin] .cy-dash .cy-ratio-k-elapsed { box-shadow: 1.5px 0 0 var(--wb-bg2); }
+html[data-skin] .cy-dash .cy-ratio-k-actual { box-shadow: 0 0 0 1px var(--wb-bg2); }
 html[data-skin] .cy-tl-scroll { border: 0; border-radius: var(--wb-sk-r); box-shadow: var(--wb-sk-shadow); }
 html[data-skin] :is(.cy-tl-sub, .cy-tl-lane-note, .cy-tl-badge, .cy-tl-axis, .cy-tl-today-tag, .cy-tl-legend) { font-size: 13px; }
 /* 點橫條的日期框：右上角的「×」是 44px 見方，框至少要一樣高，「×」才不會露到框外 */
