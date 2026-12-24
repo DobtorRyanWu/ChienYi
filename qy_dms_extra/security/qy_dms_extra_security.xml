@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo noupdate="1">
+    <!-- 請求文件：請求的人與被請求的人看得到；只有請求的人能改；文件管理員全部可以 -->
+    <record id="qy_dms_file_request_rule_company" model="ir.rule">
+        <field name="name">請求文件：只看自己公司的</field>
+        <field name="model_id" ref="model_qy_dms_file_request" />
+        <field name="global" eval="True" />
+        <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="qy_dms_file_request_rule_party_read" model="ir.rule">
+        <field name="name">請求文件：請求的人與被請求的人可以看</field>
+        <field name="model_id" ref="model_qy_dms_file_request" />
+        <field name="groups" eval="[(4, ref('base.group_user'))]" />
+        <field name="perm_read" eval="True" />
+        <field name="perm_write" eval="False" />
+        <field name="perm_create" eval="False" />
+        <field name="perm_unlink" eval="False" />
+        <field name="domain_force">['|', ('requester_id', '=', user.id), ('assignee_id', '=', user.id)]</field>
+    </record>
+    <record id="qy_dms_file_request_rule_requester_write" model="ir.rule">
+        <field name="name">請求文件：只有請求的人能新增、修改、刪除</field>
+        <field name="model_id" ref="model_qy_dms_file_request" />
+        <field name="groups" eval="[(4, ref('dms.group_dms_user'))]" />
+        <field name="perm_read" eval="False" />
+        <field name="domain_force">[('requester_id', '=', user.id)]</field>
+    </record>
+    <record id="qy_dms_file_request_rule_manager" model="ir.rule">
+        <field name="name">請求文件：文件管理員可以處理全部</field>
+        <field name="model_id" ref="model_qy_dms_file_request" />
+        <field name="groups" eval="[(4, ref('dms.group_dms_manager'))]" />
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <!-- 附件自動歸檔規則 -->
+    <record id="qy_dms_attachment_rule_rule_company" model="ir.rule">
+        <field name="name">附件自動歸檔規則：只看自己公司的與共用的</field>
+        <field name="model_id" ref="model_qy_dms_attachment_rule" />
+        <field name="global" eval="True" />
+        <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+    </record>
+    <!-- 舊版本：看得到檔案才看得到它的舊版本；要有檔案寫入權才能新增、修改、刪除（不改核心 dms 的規則，只對自己的模型加規則） -->
+    <record id="qy_dms_file_version_rule_read" model="ir.rule">
+        <field name="name">文件舊版本：讀得到檔案才讀得到舊版本</field>
+        <field name="model_id" ref="model_qy_dms_file_version" />
+        <field name="global" eval="True" />
+        <field name="perm_read" eval="True" />
+        <field name="perm_write" eval="False" />
+        <field name="perm_create" eval="False" />
+        <field name="perm_unlink" eval="False" />
+        <field name="domain_force">[('file_id', 'any', [('permission_read', '=', user.id)])]</field>
+    </record>
+    <record id="qy_dms_file_version_rule_write" model="ir.rule">
+        <field name="name">文件舊版本：有檔案寫入權才能新增、修改、刪除</field>
+        <field name="model_id" ref="model_qy_dms_file_version" />
+        <field name="global" eval="True" />
+        <field name="perm_read" eval="False" />
+        <field name="domain_force">[('file_id', 'any', [('permission_write', '=', user.id)])]</field>
+    </record>
+</odoo>

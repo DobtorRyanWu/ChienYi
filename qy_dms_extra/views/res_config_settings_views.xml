@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="qy_dms_res_config_settings_view_form" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.qy.dms.extra</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="dms.res_config_settings_view_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//app[@name='dms']" position="inside">
+                <block title="垃圾桶">
+                    <setting string="垃圾桶保留天數" help="刪除的檔案與資料夾在垃圾桶放超過這麼多天，會由排程永久刪除。">
+                        <field name="qy_dms_trash_days" />
+                    </setting>
+                    <setting string="暫停自動清除" help="勾選後排程不會永久刪除任何垃圾桶項目。">
+                        <field name="qy_dms_trash_auto_purge_off" />
+                    </setting>
+                </block>
+                <block title="附件自動歸檔">
+                    <setting string="各 App 的附件進哪個資料夾" help="集中設定哪個 App 的附件自動複製一份到指定資料夾、貼上標籤。">
+                        <button name="%(qy_dms_attachment_rule_action)d" type="action" string="設定歸檔規則"
+                                class="oe_link" icon="oi-arrow-right" />
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>

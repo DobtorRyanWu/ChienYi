@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="qy_dms_file_request_search" model="ir.ui.view">
+        <field name="name">qy.dms.file.request.search</field>
+        <field name="model">qy.dms.file.request</field>
+        <field name="arch" type="xml">
+            <search string="請求文件">
+                <field name="name" />
+                <field name="directory_id" />
+                <field name="assignee_id" />
+                <field name="external_partner_id" />
+                <field name="requester_id" />
+                <filter name="mine_requested" string="我發出的" domain="[('requester_id', '=', uid)]" />
+                <filter name="mine_assigned" string="指派給我的" domain="[('assignee_id', '=', uid)]" />
+                <filter name="external" string="對外部聯絡人" domain="[('external_partner_id', '!=', False)]" />
+                <separator />
+                <filter name="pending" string="等待上傳" domain="[('state', '=', 'pending')]" />
+                <filter name="done" string="已上傳" domain="[('state', '=', 'done')]" />
+                <filter name="overdue" string="已逾期" domain="[('is_overdue', '=', True)]" />
+                <group expand="0" string="分組">
+                    <filter name="group_state" string="狀態" context="{'group_by': 'state'}" />
+                    <filter name="group_assignee" string="請上傳的人" context="{'group_by': 'assignee_id'}" />
+                    <filter name="group_directory" string="資料夾" context="{'group_by': 'directory_id'}" />
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="qy_dms_file_request_list" model="ir.ui.view">
+        <field name="name">qy.dms.file.request.list</field>
+        <field name="model">qy.dms.file.request</field>
+        <field name="arch" type="xml">
+            <list string="請求文件" decoration-danger="is_overdue" decoration-muted="state == 'cancel'"
+                  decoration-success="state == 'done'">
+                <field name="name" />
+                <field name="directory_id" />
+                <field name="assignee_id" widget="many2one_avatar_user" />
+                <field name="external_partner_id" optional="show" />
+                <field name="requester_id" widget="many2one_avatar_user" optional="show" />
+                <field name="due_date" />
+                <field name="state" widget="badge" decoration-info="state == 'pending'"
+                       decoration-success="state == 'done'" decoration-muted="state == 'cancel'" />
+                <field name="is_overdue" column_invisible="1" />
+                <field name="company_id" groups="base.group_multi_company" optional="hide" />
+            </list>
+        </field>
+    </record>
+    <record id="qy_dms_file_request_form" model="ir.ui.view">
+        <field name="name">qy.dms.file.request.form</field>
+        <field name="model">qy.dms.file.request</field>
+        <field name="arch" type="xml">
+            <form string="請求文件">
+                <header>
+                    <button name="action_open_upload_wizard" type="object" string="上傳文件" class="oe_highlight"
+                            invisible="state != 'pending' or assignee_id != uid" />
+                    <button name="action_send_link" type="object" string="寄出連結" class="oe_highlight"
+                            invisible="state != 'pending' or not external_partner_id or link_state != 'active'" />
+                    <button name="action_generate_link" type="object" string="重新產生連結"
+                            invisible="state != 'pending' or not external_partner_id or link_state == 'none'"
+                            confirm="舊連結會立刻失效。確定嗎？" />
+                    <button name="action_generate_link" type="object" string="產生連結"
+                            invisible="state != 'pending' or not external_partner_id or link_state != 'none'" />
+                    <button name="action_revoke_link" type="object" string="撤銷連結"
+                            invisible="state != 'pending' or link_state == 'none'"
+                            confirm="連結會立刻失效，對方就不能再上傳。確定嗎？" />
+                    <button name="action_cancel" type="object" string="取消請求"
+                            invisible="state != 'pending' or requester_id != uid" />
+                    <field name="state" widget="statusbar" statusbar_visible="pending,done" />
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="已逾期" bg_color="text-bg-danger" invisible="not is_overdue" />
+                    <field name="is_overdue" invisible="1" />
+                    <group>
+                        <group>
+                            <field name="name" readonly="state != 'pending'" />
+                            <field name="directory_id" readonly="state != 'pending'" options="{'no_create': True}" />
+                            <field name="assignee_id" readonly="state != 'pending'" widget="many2one_avatar_user"
+                                   invisible="external_partner_id" />
+                            <field name="external_partner_id" readonly="state != 'pending'"
+                                   invisible="assignee_id" options="{'no_create_edit': True}"
+                                   placeholder="向公司外的人要文件時填寫" />
+                            <field name="external_email" invisible="not external_partner_id" />
+                            <field name="link_state" invisible="not external_partner_id or state != 'pending'" />
+                            <field name="access_url" widget="CopyClipboardChar"
+                                   invisible="not external_partner_id or link_state == 'none'" groups="dms.group_dms_user" />
+                            <field name="token_expiry" invisible="not external_partner_id or link_state == 'none'" />
+                            <field name="due_date" readonly="state != 'pending'" />
+                        </group>
+                        <group>
+                            <field name="requester_id" widget="many2one_avatar_user" />
+                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'pending'" />
+                            <field name="file_name" invisible="state != 'done'" />
+                            <field name="file_id" invisible="state != 'done'" />
+                            <field name="done_date" invisible="state != 'done'" />
+                        </group>
+                    </group>
+                    <field name="note" placeholder="給對方的說明，例如要哪一年度的版本" readonly="state != 'pending'" />
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+    <record id="qy_dms_file_request_action" model="ir.actions.act_window">
+        <field name="name">請求文件</field>
+        <field name="res_model">qy.dms.file.request</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_pending': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">還沒有請求文件</p>
+            <p>向同事要一份文件：選資料夾、指定對方與期限，對方上傳後會自動放進資料夾。</p>
+        </field>
+    </record>
+    <!-- 從資料夾上的按鈕開新請求（帶入資料夾） -->
+    <record id="qy_dms_file_request_action_from_directory" model="ir.actions.act_window">
+        <field name="name">請求文件</field>
+        <field name="res_model">qy.dms.file.request</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <record id="qy_dms_file_request_upload_form" model="ir.ui.view">
+        <field name="name">qy.dms.file.request.upload.form</field>
+        <field name="model">qy.dms.file.request.upload</field>
+        <field name="arch" type="xml">
+            <form string="上傳文件">
+                <group>
+                    <field name="request_id" invisible="1" />
+                    <field name="request_name" />
+                    <field name="content" filename="file_name" />
+                    <field name="file_name" />
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="上傳" class="btn-primary" />
+                    <button string="取消" class="btn-secondary" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo noupdate="1">
+    <!-- 垃圾桶自動清除排程：每天一次，只清超過保留天數的垃圾桶項目 -->
+    <record id="qy_dms_cron_purge_trash" model="ir.cron">
+        <field name="name">文件：清除過期的垃圾桶項目</field>
+        <field name="model_id" ref="dms.model_dms_file" />
+        <field name="state">code</field>
+        <field name="code">model._qy_cron_purge_trash()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active" eval="True" />
+    </record>
+</odoo>

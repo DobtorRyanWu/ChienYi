@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- 檔案表單：移到垃圾桶／還原／永久刪除 -->
+    <record id="qy_dms_file_form_trash" model="ir.ui.view">
+        <field name="name">dms.file.form.qy.trash</field>
+        <field name="model">dms.file</field>
+        <field name="inherit_id" ref="dms.view_dms_file_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="permission_unlink" invisible="1" />
+                <field name="qy_trashed_date" invisible="1" />
+                <button name="action_qy_trash" type="object" string="移到垃圾桶"
+                        invisible="qy_trashed_date or not active or not permission_unlink" />
+                <button name="action_qy_restore" type="object" string="還原" class="oe_highlight"
+                        invisible="not qy_trashed_date or not permission_unlink" />
+                <button name="action_qy_purge" type="object" string="永久刪除"
+                        invisible="not qy_trashed_date or not permission_unlink"
+                        confirm="永久刪除後無法復原，確定嗎？" />
+            </xpath>
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-warning mb-0" role="alert" invisible="not qy_trashed_date">
+                    這個檔案在垃圾桶裡，預定在 <field name="qy_purge_date" class="oe_inline" readonly="1" />
+                    永久刪除。丟進來的人：<field name="qy_trashed_by_id" class="oe_inline" readonly="1" />
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- 資料夾表單 -->
+    <record id="qy_dms_directory_form_trash" model="ir.ui.view">
+        <field name="name">dms.directory.form.qy.trash</field>
+        <field name="model">dms.directory</field>
+        <field name="inherit_id" ref="dms.view_dms_directory_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="permission_unlink" invisible="1" />
+                <field name="qy_trashed_date" invisible="1" />
+                <button name="action_qy_trash" type="object" string="移到垃圾桶"
+                        invisible="qy_trashed_date or not active or not permission_unlink"
+                        confirm="資料夾連同裡面所有檔案都會移到垃圾桶，確定嗎？" />
+                <button name="action_qy_restore" type="object" string="還原" class="oe_highlight"
+                        invisible="not qy_trashed_date or not permission_unlink" />
+                <button name="action_qy_purge" type="object" string="永久刪除"
+                        invisible="not qy_trashed_date or not permission_unlink"
+                        confirm="資料夾連同裡面所有項目都會永久刪除，無法復原，確定嗎？" />
+                <button name="%(qy_dms_file_request_action_from_directory)d" type="action" string="請求文件"
+                        invisible="qy_trashed_date or not active" context="{'default_directory_id': id}" />
+            </xpath>
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-warning mb-0" role="alert" invisible="not qy_trashed_date">
+                    這個資料夾在垃圾桶裡，預定在 <field name="qy_purge_date" class="oe_inline" readonly="1" />
+                    永久刪除。丟進來的人：<field name="qy_trashed_by_id" class="oe_inline" readonly="1" />
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- 垃圾桶：檔案 -->
+    <record id="qy_dms_file_trash_search" model="ir.ui.view">
+        <field name="name">dms.file.trash.search</field>
+        <field name="model">dms.file</field>
+        <!-- 排到最後：跟原本的檢視同分時 Odoo 用名稱排序，這張曾經變成整個模型的預設（12-21 檢查抓到）；垃圾桶動作已明確指定它 -->
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <search string="垃圾桶：檔案">
+                <field name="name" />
+                <field name="directory_id" />
+                <filter name="mine" string="我丟進來的" domain="[('qy_trashed_by_id', '=', uid)]" />
+                <group expand="0" string="分組">
+                    <filter name="group_by_user" string="丟進來的人" context="{'group_by': 'qy_trashed_by_id'}" />
+                    <filter name="group_by_directory" string="資料夾" context="{'group_by': 'directory_id'}" />
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="qy_dms_file_trash_list" model="ir.ui.view">
+        <field name="name">dms.file.trash.list</field>
+        <field name="model">dms.file</field>
+        <!-- 排到最後：跟原本的檢視同分時 Odoo 用名稱排序，這張曾經變成整個模型的預設（12-21 檢查抓到）；垃圾桶動作已明確指定它 -->
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list string="垃圾桶：檔案" create="0" edit="0" default_order="qy_trashed_date desc">
+                <header>
+                    <button name="action_qy_restore" type="object" string="還原" />
+                    <button name="action_qy_purge" type="object" string="永久刪除"
+                            confirm="永久刪除後無法復原，確定嗎？" />
+                </header>
+                <field name="name" />
+                <field name="directory_id" />
+                <field name="human_size" string="大小" />
+                <field name="qy_trashed_by_id" />
+                <field name="qy_trashed_date" />
+                <field name="qy_purge_date" />
+            </list>
+        </field>
+    </record>
+    <record id="qy_dms_file_trash_action" model="ir.actions.act_window">
+        <field name="name">垃圾桶：檔案</field>
+        <field name="res_model">dms.file</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('qy_trashed_date', '!=', False)]</field>
+        <field name="context">{'active_test': False}</field>
+        <field name="search_view_id" ref="qy_dms_file_trash_search" />
+        <field name="view_ids" eval="[(5, 0, 0), (0, 0, {'view_mode': 'list', 'view_id': ref('qy_dms_file_trash_list')}),
+                                      (0, 0, {'view_mode': 'form', 'view_id': ref('dms.view_dms_file_form')})]" />
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">垃圾桶是空的</p>
+            <p>刪除的檔案會先放在這裡，超過保留天數才會永久刪除。</p>
+        </field>
+    </record>
+
+    <!-- 垃圾桶：資料夾 -->
+    <record id="qy_dms_directory_trash_search" model="ir.ui.view">
+        <field name="name">dms.directory.trash.search</field>
+        <field name="model">dms.directory</field>
+        <!-- 排到最後：跟原本的檢視同分時 Odoo 用名稱排序，這張曾經變成整個模型的預設（12-21 檢查抓到）；垃圾桶動作已明確指定它 -->
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <search string="垃圾桶：資料夾">
+                <field name="complete_name" string="資料夾" />
+                <filter name="mine" string="我丟進來的" domain="[('qy_trashed_by_id', '=', uid)]" />
+            </search>
+        </field>
+    </record>
+    <record id="qy_dms_directory_trash_list" model="ir.ui.view">
+        <field name="name">dms.directory.trash.list</field>
+        <field name="model">dms.directory</field>
+        <!-- 排到最後：跟原本的檢視同分時 Odoo 用名稱排序，這張曾經變成整個模型的預設（12-21 檢查抓到）；垃圾桶動作已明確指定它 -->
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list string="垃圾桶：資料夾" create="0" edit="0" default_order="qy_trashed_date desc">
+                <header>
+                    <button name="action_qy_restore" type="object" string="還原" />
+                    <button name="action_qy_purge" type="object" string="永久刪除"
+                            confirm="資料夾連同裡面所有項目都會永久刪除，無法復原，確定嗎？" />
+                </header>
+                <field name="complete_name" string="資料夾" />
+                <field name="qy_trashed_by_id" />
+                <field name="qy_trashed_date" />
+                <field name="qy_purge_date" />
+            </list>
+        </field>
+    </record>
+    <record id="qy_dms_directory_trash_action" model="ir.actions.act_window">
+        <field name="name">垃圾桶：資料夾</field>
+        <field name="res_model">dms.directory</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('qy_trashed_date', '!=', False)]</field>
+        <field name="context">{'active_test': False}</field>
+        <field name="search_view_id" ref="qy_dms_directory_trash_search" />
+        <field name="view_ids" eval="[(5, 0, 0), (0, 0, {'view_mode': 'list', 'view_id': ref('qy_dms_directory_trash_list')}),
+                                      (0, 0, {'view_mode': 'form', 'view_id': ref('dms.view_dms_directory_form')})]" />
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">垃圾桶是空的</p>
+            <p>刪除的資料夾會連同裡面的檔案先放在這裡。</p>
+        </field>
+    </record>
+</odoo>

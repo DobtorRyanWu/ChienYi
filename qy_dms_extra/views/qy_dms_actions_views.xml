@@ -1,0 +1,396 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- 檔案表單：擁有人、聯絡人、網址、星號、各種動作按鈕、版本 -->
+    <record id="qy_dms_file_form_actions" model="ir.ui.view">
+        <field name="name">dms.file.form.qy.actions</field>
+        <field name="model">dms.file</field>
+        <field name="inherit_id" ref="dms.view_dms_file_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="qy_starred" invisible="1" />
+                <field name="qy_is_pdf" invisible="1" />
+                <field name="qy_shortcut_id" invisible="1" />
+                <field name="qy_url" invisible="1" />
+                <button name="action_qy_toggle_star" type="object"
+                        string="加入星號" invisible="qy_starred" />
+                <button name="action_qy_toggle_star" type="object"
+                        string="移除星號" invisible="not qy_starred" />
+                <button name="action_qy_open_rename" type="object" string="重新命名"
+                        invisible="not permission_write" />
+                <button name="action_qy_duplicate" type="object" string="複製" invisible="not active" />
+                <button name="action_qy_create_shortcut" type="object" string="建立捷徑" invisible="not active" />
+                <button name="action_qy_copy_link" type="object" string="複製連結" />
+                <button name="action_qy_open_upload_version" type="object" string="上載新版本"
+                        invisible="not permission_write" />
+                <button name="action_qy_open_split_pdf" type="object" string="分拆 PDF"
+                        invisible="not qy_is_pdf or not permission_write" />
+                <button name="action_qy_open_url" type="object" string="開啟網址" class="oe_highlight"
+                        invisible="not qy_url" />
+                <button name="action_qy_open_target" type="object" string="開啟原檔"
+                        invisible="not qy_shortcut_id" />
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_qy_open_versions" type="object" class="oe_stat_button" icon="fa-history">
+                    <field name="qy_version_count" widget="statinfo" string="舊版本" />
+                </button>
+            </xpath>
+            <xpath expr="//field[@name='category_id']" position="before">
+                <field name="qy_owner_id" options="{'no_create': True}" />
+                <field name="qy_partner_id" />
+                <field name="qy_url" widget="url" invisible="not qy_url" />
+            </xpath>
+        </field>
+    </record>
+
+    <!-- 資訊及標籤（卡片選單「資訊」開啟的小面板）：標題、資料夾、擁有人、聯絡人、標籤、已連結模型、訊息串 -->
+    <record id="qy_dms_file_info_form" model="ir.ui.view">
+        <field name="name">dms.file.form.qy.info</field>
+        <field name="model">dms.file</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <form string="資訊及標籤">
+                <sheet>
+                    <field name="active" invisible="1" />
+                    <field name="permission_write" invisible="1" />
+                    <div class="oe_title">
+                        <h2><field name="name" readonly="not permission_write" /></h2>
+                        <div class="text-muted">
+                            <field name="mimetype" readonly="1" class="oe_inline" />
+                            <field name="human_size" readonly="1" class="oe_inline ms-2" />
+                        </div>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="directory_id" readonly="1" />
+                            <field name="qy_owner_id" readonly="not permission_write" options="{'no_create': True}" />
+                            <field name="qy_partner_id" readonly="not permission_write" />
+                        </group>
+                        <group>
+                            <field name="tag_ids" widget="many2many_tags" readonly="not permission_write"
+                                   options="{'color_field': 'color', 'no_create_edit': True}"
+                                   placeholder="加入標籤…" />
+                            <field name="record_ref" readonly="1" invisible="not res_model" string="已連結模型" />
+                            <field name="res_model" invisible="1" />
+                            <field name="qy_url" widget="url" readonly="1" invisible="not qy_url" />
+                        </group>
+                    </group>
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+
+    <!-- 看板卡片：資訊、星號、改名、複製、捷徑、連結、版本 -->
+    <record id="qy_dms_file_kanban_actions" model="ir.ui.view">
+        <field name="name">dms.file.kanban.qy.actions</field>
+        <field name="model">dms.file</field>
+        <field name="inherit_id" ref="dms.view_dms_file_kanban" />
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='permission_unlink']" position="after">
+                <field name="qy_starred" />
+                <field name="qy_url" />
+                <field name="qy_shortcut_id" />
+                <field name="qy_is_pdf" />
+            </xpath>
+            <xpath expr="//div[hasclass('oe_kanban_bottom_right')]" position="inside">
+                <field name="activity_state" invisible="1" />
+                <field name="activity_ids" widget="kanban_activity" />
+            </xpath>
+            <xpath expr="//div[@name='card_menu_Operations']" position="inside">
+                <div role="menuitem">
+                    <a name="action_qy_open_info" type="object"><i class="fa fa-info-circle" /> 資訊及標籤</a>
+                </div>
+                <div role="menuitem">
+                    <a name="action_qy_toggle_star" type="object">
+                        <i t-attf-class="fa #{record.qy_starred.raw_value ? 'fa-star text-warning' : 'fa-star-o'}" />
+                        <t t-if="record.qy_starred.raw_value">移除星號</t>
+                        <t t-else="">加入星號</t>
+                    </a>
+                </div>
+                <div role="menuitem" t-if="record.permission_write.raw_value">
+                    <a name="action_qy_open_rename" type="object"><i class="fa fa-pencil" /> 重新命名</a>
+                </div>
+                <div role="menuitem"><a name="action_qy_duplicate" type="object"><i class="fa fa-clone" /> 複製</a></div>
+                <div role="menuitem">
+                    <a name="action_qy_create_shortcut" type="object"><i class="fa fa-link" /> 建立捷徑</a>
+                </div>
+                <div role="menuitem">
+                    <a name="action_qy_copy_link" type="object"><i class="fa fa-share-alt" /> 複製連結</a>
+                </div>
+                <div role="menuitem" t-if="record.permission_write.raw_value">
+                    <a name="action_qy_open_upload_version" type="object"><i class="fa fa-upload" /> 上載新版本</a>
+                </div>
+                <div role="menuitem" t-if="record.qy_is_pdf.raw_value and record.permission_write.raw_value">
+                    <a name="action_qy_open_split_pdf" type="object"><i class="fa fa-scissors" /> 分拆 PDF</a>
+                </div>
+                <div role="menuitem" t-if="record.qy_url.raw_value">
+                    <a name="action_qy_open_url" type="object"><i class="fa fa-external-link" /> 開啟網址</a>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- 活動檢視 -->
+    <record id="qy_dms_file_activity" model="ir.ui.view">
+        <field name="name">dms.file.activity.qy</field>
+        <field name="model">dms.file</field>
+        <field name="arch" type="xml">
+            <activity string="文件">
+                <templates>
+                    <div t-name="activity-box">
+                        <div>
+                            <field name="name" display="full" class="o_text_block" />
+                            <field name="directory_id" muted="1" display="full" />
+                        </div>
+                    </div>
+                </templates>
+            </activity>
+        </field>
+    </record>
+    <record id="dms.action_dms_file" model="ir.actions.act_window">
+        <field name="view_mode">kanban,list,activity,graph,pivot,form</field>
+    </record>
+
+    <!-- 動作選單（清單選取後的「動作」、表單的「動作」）：每一個都走同一條使用者權限路徑 -->
+    <record id="qy_dms_srv_rename" model="ir.actions.server">
+        <field name="name">重新命名</field>
+        <field name="model_id" ref="dms.model_dms_file" />
+        <field name="binding_model_id" ref="dms.model_dms_file" />
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_qy_open_rename()</field>
+    </record>
+    <record id="qy_dms_srv_star" model="ir.actions.server">
+        <field name="name">加入／移除星號</field>
+        <field name="model_id" ref="dms.model_dms_file" />
+        <field name="binding_model_id" ref="dms.model_dms_file" />
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_qy_toggle_star()</field>
+    </record>
+    <record id="qy_dms_srv_duplicate" model="ir.actions.server">
+        <field name="name">複製</field>
+        <field name="model_id" ref="dms.model_dms_file" />
+        <field name="binding_model_id" ref="dms.model_dms_file" />
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_qy_duplicate()</field>
+    </record>
+    <record id="qy_dms_srv_shortcut" model="ir.actions.server">
+        <field name="name">建立捷徑</field>
+        <field name="model_id" ref="dms.model_dms_file" />
+        <field name="binding_model_id" ref="dms.model_dms_file" />
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_qy_create_shortcut()</field>
+    </record>
+    <record id="qy_dms_srv_copy_link" model="ir.actions.server">
+        <field name="name">複製連結</field>
+        <field name="model_id" ref="dms.model_dms_file" />
+        <field name="binding_model_id" ref="dms.model_dms_file" />
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_qy_copy_link()</field>
+    </record>
+    <record id="qy_dms_srv_versions" model="ir.actions.server">
+        <field name="name">管理版本</field>
+        <field name="model_id" ref="dms.model_dms_file" />
+        <field name="binding_model_id" ref="dms.model_dms_file" />
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_qy_open_versions()</field>
+    </record>
+    <record id="qy_dms_srv_split_pdf" model="ir.actions.server">
+        <field name="name">分拆 PDF</field>
+        <field name="model_id" ref="dms.model_dms_file" />
+        <field name="binding_model_id" ref="dms.model_dms_file" />
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_qy_open_split_pdf()</field>
+    </record>
+    <record id="qy_dms_srv_lock" model="ir.actions.server">
+        <field name="name">鎖定</field>
+        <field name="model_id" ref="dms.model_dms_file" />
+        <field name="binding_model_id" ref="dms.model_dms_file" />
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">records.lock()</field>
+    </record>
+    <record id="qy_dms_srv_unlock" model="ir.actions.server">
+        <field name="name">解除鎖定</field>
+        <field name="model_id" ref="dms.model_dms_file" />
+        <field name="binding_model_id" ref="dms.model_dms_file" />
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">records.unlock()</field>
+    </record>
+    <record id="qy_dms_srv_trash" model="ir.actions.server">
+        <field name="name">移到垃圾桶</field>
+        <field name="model_id" ref="dms.model_dms_file" />
+        <field name="binding_model_id" ref="dms.model_dms_file" />
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_qy_trash()</field>
+    </record>
+
+    <!-- 版本清單 -->
+    <record id="qy_dms_file_version_list" model="ir.ui.view">
+        <field name="name">qy.dms.file.version.list</field>
+        <field name="model">qy.dms.file.version</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="name" />
+                <field name="create_date" string="換掉的時間" />
+                <field name="user_id" />
+                <field name="size" />
+                <field name="content" filename="name" widget="binary" string="下載" />
+            </list>
+        </field>
+    </record>
+    <record id="qy_dms_file_version_form" model="ir.ui.view">
+        <field name="name">qy.dms.file.version.form</field>
+        <field name="model">qy.dms.file.version</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <sheet>
+                    <group>
+                        <field name="file_id" />
+                        <field name="name" />
+                        <field name="content" filename="name" />
+                        <field name="user_id" />
+                        <field name="create_date" />
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- 重新命名、上載新版本、加入網址、新增資料夾、分拆 PDF 的小視窗 -->
+    <record id="qy_dms_file_rename_form" model="ir.ui.view">
+        <field name="name">qy.dms.file.rename.form</field>
+        <field name="model">qy.dms.file.rename</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="file_id" invisible="1" />
+                    <field name="name" />
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="確定" class="btn-primary" data-hotkey="q" />
+                    <button string="取消" special="cancel" data-hotkey="x" />
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="qy_dms_file_version_upload_form" model="ir.ui.view">
+        <field name="name">qy.dms.file.version.upload.form</field>
+        <field name="model">qy.dms.file.version.upload</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="file_id" invisible="1" />
+                    <field name="content" filename="filename" />
+                    <field name="filename" invisible="1" />
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="上載" class="btn-primary" data-hotkey="q" />
+                    <button string="取消" special="cancel" data-hotkey="x" />
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="qy_dms_url_add_form" model="ir.ui.view">
+        <field name="name">qy.dms.url.add.form</field>
+        <field name="model">qy.dms.url.add</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="url" placeholder="例：https://www.example.com/" />
+                    <field name="name" />
+                    <field name="directory_id" options="{'no_create': True}" />
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="加入" class="btn-primary" data-hotkey="q" />
+                    <button string="取消" special="cancel" data-hotkey="x" />
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="qy_dms_url_add_action" model="ir.actions.act_window">
+        <field name="name">加入網址</field>
+        <field name="res_model">qy.dms.url.add</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+    <record id="qy_dms_folder_quick_form" model="ir.ui.view">
+        <field name="name">qy.dms.folder.quick.form</field>
+        <field name="model">qy.dms.folder.quick</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="name" placeholder="例如：財務" />
+                    <field name="parent_id" options="{'no_create': True}" />
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="儲存" class="btn-primary" data-hotkey="q" />
+                    <button string="取消" special="cancel" data-hotkey="x" />
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="qy_dms_folder_quick_action" model="ir.actions.act_window">
+        <field name="name">加入資料夾</field>
+        <field name="res_model">qy.dms.folder.quick</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+    <record id="qy_dms_pdf_split_form" model="ir.ui.view">
+        <field name="name">qy.dms.pdf.split.form</field>
+        <field name="model">qy.dms.pdf.split</field>
+        <field name="arch" type="xml">
+            <form>
+                <p class="text-muted">
+                    勾選要輸出的頁；「在此頁後切開」勾選處會切成不同的新檔；沒勾「輸出」的頁不會出現在任何新檔。
+                    拆分後原檔會移到垃圾桶（可還原，不會刪除）。
+                </p>
+                <field name="file_id" invisible="1" />
+                <field name="line_ids">
+                    <list editable="bottom" create="0" delete="0">
+                        <field name="page_no" readonly="1" />
+                        <field name="selected" />
+                        <field name="cut_after" />
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_confirm" type="object" string="拆分" class="btn-primary" data-hotkey="q" />
+                    <button string="關閉" special="cancel" data-hotkey="x" />
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- 資料夾表單：內部使用者存取、新檔自動排活動 -->
+    <record id="qy_dms_directory_form_actions" model="ir.ui.view">
+        <field name="name">dms.directory.form.qy.actions</field>
+        <field name="model">dms.directory</field>
+        <field name="inherit_id" ref="dms.view_dms_directory_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='page_access']" position="after">
+                <page name="qy_page_internal" string="內部使用者存取">
+                    <group>
+                        <group string="一般存取">
+                            <field name="qy_internal_access" />
+                            <field name="qy_internal_group_id" readonly="1" invisible="not qy_internal_group_id" />
+                        </group>
+                        <group string="新檔自動排活動">
+                            <field name="qy_activity_type_id" />
+                            <field name="qy_activity_summary" invisible="not qy_activity_type_id" />
+                            <field name="qy_activity_days" invisible="not qy_activity_type_id" />
+                            <field name="qy_activity_user_id" invisible="not qy_activity_type_id" />
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

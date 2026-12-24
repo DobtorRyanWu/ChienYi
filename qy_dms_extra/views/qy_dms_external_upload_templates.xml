@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- 外部聯絡人的上傳頁：只顯示請求自己的標題、說明、期限；訪客輸入的文字一律經過 t-out 跳脫 -->
+    <template id="external_upload_page" name="請求文件：外部上傳頁">
+        <t t-out="doctype" />
+        <html lang="zh-Hant">
+            <head>
+                <meta charset="utf-8" />
+                <meta name="viewport" content="width=device-width, initial-scale=1" />
+                <meta name="robots" content="noindex" />
+                <title>上傳文件</title>
+                <style>
+                    body { font-family: sans-serif; background: #f4f5f7; margin: 0; padding: 2rem 1rem; color: #222; }
+                    main { max-width: 34rem; margin: 0 auto; background: #fff; border-radius: 8px;
+                           padding: 1.5rem; box-shadow: 0 1px 4px rgba(0, 0, 0, .15); }
+                    h1 { font-size: 1.3rem; margin-top: 0; }
+                    .note { white-space: pre-wrap; }
+                    .hint { color: #666; font-size: .9rem; }
+                    .error { color: #b00020; }
+                    .ok { color: #1b6e2a; }
+                    button { padding: .5rem 1.2rem; font-size: 1rem; }
+                </style>
+            </head>
+            <body>
+                <main>
+                    <h1>請上傳：<t t-out="title" /></h1>
+                    <p t-if="note" class="note"><t t-out="note" /></p>
+                    <p t-if="due_date" class="hint">期限：<t t-out="due_date" /></p>
+                    <p t-if="message" class="error" role="alert"><t t-out="message" /></p>
+                    <t t-if="done">
+                        <p class="ok">已收到您的檔案，謝謝！這個連結已經失效，不需要再上傳。</p>
+                    </t>
+                    <form t-else="" method="post" enctype="multipart/form-data"
+                          t-att-action="post_url">
+                        <p><input type="file" name="file" required="required" /></p>
+                        <p class="hint">檔案大小上限 <t t-out="max_mb" /> MB。</p>
+                        <button type="submit">上傳</button>
+                    </form>
+                </main>
+            </body>
+        </html>
+    </template>
+</odoo>

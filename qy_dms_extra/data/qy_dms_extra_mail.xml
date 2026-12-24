@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo noupdate="1">
+    <!-- 給外部聯絡人的邀請信：只有在請求表單按「寄出連結」並在寄信視窗確認後才會寄 -->
+    <record id="mail_template_external_request" model="mail.template">
+        <field name="name">請求文件：寄給外部聯絡人的上傳連結</field>
+        <field name="model_id" ref="model_qy_dms_file_request" />
+        <field name="subject">請協助上傳文件：{{ object.name }}</field>
+        <field name="partner_to">{{ object.external_partner_id.id }}</field>
+        <field name="body_html" type="html">
+            <div style="margin: 0; padding: 0;">
+                <p>您好 <t t-out="object.external_partner_id.name or ''" />，</p>
+                <p><t t-out="object.requester_id.name or ''" /> 想請您提供下列文件：</p>
+                <p><b><t t-out="object.name or ''" /></b></p>
+                <p t-if="object.note"><t t-out="object.note" /></p>
+                <p t-if="object.due_date">請在 <t t-out="object.due_date" /> 之前上傳。</p>
+                <p>請點下面的連結上傳檔案（不需要登入）：</p>
+                <p><a t-att-href="object.access_url" t-out="object.access_url" /></p>
+                <p>這個連結只能使用一次，<t t-out="object.token_expiry" t-options="{'widget': 'datetime'}" /> 之後會失效。</p>
+            </div>
+        </field>
+        <field name="auto_delete" eval="True" />
+    </record>
+</odoo>

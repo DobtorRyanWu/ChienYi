@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <menuitem id="qy_dms_menu_request" name="請求文件" parent="dms.main_menu_dms" sequence="25"
+              action="qy_dms_file_request_action" groups="base.group_user" />
+    <menuitem id="qy_dms_menu_trash" name="垃圾桶" parent="dms.main_menu_dms" sequence="40" />
+    <menuitem id="qy_dms_menu_trash_file" name="檔案" parent="qy_dms_menu_trash" sequence="10"
+              action="qy_dms_file_trash_action" />
+    <menuitem id="qy_dms_menu_trash_directory" name="資料夾" parent="qy_dms_menu_trash" sequence="20"
+              action="qy_dms_directory_trash_action" />
+    <menuitem id="qy_dms_menu_attachment_rule" name="附件自動歸檔" parent="dms.cat_menu_dms_config" sequence="3"
+              action="qy_dms_attachment_rule_action" groups="dms.group_dms_manager" />
+    <!-- 「加入網址」「加入資料夾」在檔案畫面的「新增」下拉裡（12-23 以前還各佔一個最上層選單） -->
+    <!-- 基本資料：文件專屬的活動類型與活動計劃 -->
+    <record id="qy_dms_activity_type_action" model="ir.actions.act_window">
+        <field name="name">活動類型</field>
+        <field name="res_model">mail.activity.type</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('res_model', '=', 'dms.file')]</field>
+        <field name="context">{'default_res_model': 'dms.file'}</field>
+    </record>
+    <record id="qy_dms_activity_plan_action" model="ir.actions.act_window">
+        <field name="name">活動計劃</field>
+        <field name="res_model">mail.activity.plan</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('res_model', '=', 'dms.file')]</field>
+        <field name="context">{'default_res_model': 'dms.file'}</field>
+    </record>
+    <menuitem id="qy_dms_menu_activity_type" name="活動類型" parent="dms.cat_menu_dms_config" sequence="6"
+              action="qy_dms_activity_type_action" groups="dms.group_dms_manager" />
+    <menuitem id="qy_dms_menu_activity_plan" name="活動計劃" parent="dms.cat_menu_dms_config" sequence="7"
+              action="qy_dms_activity_plan_action" groups="dms.group_dms_manager" />
+
+    <!-- 檔案搜尋：加入星號、網址文件 -->
+    <record id="qy_dms_file_search_actions" model="ir.ui.view">
+        <field name="name">dms.file.search.qy.actions</field>
+        <field name="model">dms.file</field>
+        <field name="inherit_id" ref="dms.search_dms_file" />
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <filter name="qy_starred" string="加入星號" domain="[('qy_user_star_ids', 'in', [uid])]" />
+                <filter name="qy_url_docs" string="網址文件" domain="[('qy_url', '!=', False)]" />
+            </xpath>
+        </field>
+    </record>
+</odoo>

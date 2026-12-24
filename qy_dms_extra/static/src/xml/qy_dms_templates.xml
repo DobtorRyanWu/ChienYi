@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<templates xml:space="preserve">
+    <!-- 資料夾樹節點：接受卡片拖曳 -->
+    <t t-name="qy_dms_extra.SearchPanelCategoryDrop" t-inherit="web.SearchPanel.Category" t-inherit-mode="extension">
+        <xpath expr="//header[hasclass('list-group-item-action')]" position="attributes">
+            <attribute name="t-on-dragover">(ev) => this.qyOnDragOver(ev, section)</attribute>
+            <attribute name="t-on-dragleave">(ev) => this.qyOnDragLeave(ev)</attribute>
+            <attribute name="t-on-drop">(ev) => this.qyOnDrop(ev, section, value)</attribute>
+        </xpath>
+    </t>
+    <!-- 「新增」是一顆下拉鈕，所有新增的方式都在裡面 -->
+    <t t-name="qy_dms_extra.NewMenu">
+        <Dropdown>
+            <button type="button" class="btn btn-primary o_qy_dms_new" data-hotkey="c">新增<i class="fa fa-caret-down ms-2" /></button>
+            <t t-set-slot="content">
+                <DropdownItem class="'o_qy_dms_upload'" onSelected="() => props.onUpload()"><i class="fa fa-fw fa-upload me-2" />上傳檔案</DropdownItem>
+                <DropdownItem class="'o_qy_dms_add_folder'" onSelected.bind="addFolder"><i class="fa fa-fw fa-folder-o me-2" />資料夾</DropdownItem>
+                <DropdownItem class="'o_qy_dms_add_url'" onSelected.bind="addUrl"><i class="fa fa-fw fa-link me-2" />網址連結</DropdownItem>
+                <DropdownItem class="'o_qy_dms_request'" onSelected.bind="requestFile"><i class="fa fa-fw fa-envelope-o me-2" />請求文件</DropdownItem>
+                <div class="dropdown-divider" role="separator" />
+                <DropdownItem class="'o_qy_dms_form'" onSelected="() => props.onForm()"><i class="fa fa-fw fa-pencil-square-o me-2" />填表單新增</DropdownItem>
+            </t>
+        </Dropdown>
+    </t>
+    <t t-name="qy_dms_extra.FileKanbanController" t-inherit="web.KanbanView" t-inherit-mode="primary">
+        <xpath expr="//button[hasclass('o-kanban-button-new')]" position="replace">
+            <QyDmsNewMenu onUpload="() => this.uploadDocument()" onForm="() => this.createRecord()" />
+        </xpath>
+    </t>
+    <t t-name="qy_dms_extra.FileListController" t-inherit="web.ListView" t-inherit-mode="primary">
+        <xpath expr="//button[hasclass('o_list_button_add')]" position="replace">
+            <QyDmsNewMenu onUpload="() => this.uploadDocument()" onForm="() => this.onClickCreate()" />
+        </xpath>
+    </t>
+    <!-- 原本獨立的「上傳」鈕收進下拉裡；手機上那顆「掃描」留著（直接開相機），上傳用的隱藏欄位也還在 -->
+    <t t-name="qy_dms_extra.KanbanButtons" t-inherit="dms.KanbanButtons" t-inherit-mode="extension">
+        <xpath expr="//button[hasclass('d-md-inline')]" position="replace" />
+    </t>
+    <t t-name="qy_dms_extra.ListButtons" t-inherit="dms.ListButtons" t-inherit-mode="extension">
+        <xpath expr="//button[hasclass('d-md-inline')]" position="replace" />
+    </t>
+</templates>

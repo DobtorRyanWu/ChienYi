@@ -1,0 +1,15 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_qy_dms_file_request_user,qy.dms.file.request 一般使用者（只讀自己相關的）,model_qy_dms_file_request,base.group_user,1,0,0,0
+access_qy_dms_file_request_dms_user,qy.dms.file.request 文件使用者,model_qy_dms_file_request,dms.group_dms_user,1,1,1,1
+access_qy_dms_file_request_upload_user,qy.dms.file.request.upload 一般使用者,model_qy_dms_file_request_upload,base.group_user,1,1,1,1
+access_qy_dms_attachment_rule_user,qy.dms.attachment.rule 文件使用者,model_qy_dms_attachment_rule,dms.group_dms_user,1,0,0,0
+access_qy_dms_attachment_rule_manager,qy.dms.attachment.rule 文件管理員,model_qy_dms_attachment_rule,dms.group_dms_manager,1,1,1,1
+access_qy_dms_ir_model_manager,ir.model 讀取（文件管理員選歸檔模型用）,base.model_ir_model,dms.group_dms_manager,1,0,0,0
+access_qy_dms_file_version_user,qy.dms.file.version 文件使用者,model_qy_dms_file_version,dms.group_dms_user,1,1,1,1
+access_qy_dms_file_version_base,qy.dms.file.version 一般使用者（只讀，另有記錄規則）,model_qy_dms_file_version,base.group_user,1,0,0,0
+access_qy_dms_file_rename_user,qy.dms.file.rename 文件使用者,model_qy_dms_file_rename,dms.group_dms_user,1,1,1,1
+access_qy_dms_folder_quick_user,qy.dms.folder.quick 文件使用者,model_qy_dms_folder_quick,dms.group_dms_user,1,1,1,1
+access_qy_dms_url_add_user,qy.dms.url.add 文件使用者,model_qy_dms_url_add,dms.group_dms_user,1,1,1,1
+access_qy_dms_file_version_upload_user,qy.dms.file.version.upload 文件使用者,model_qy_dms_file_version_upload,dms.group_dms_user,1,1,1,1
+access_qy_dms_pdf_split_user,qy.dms.pdf.split 文件使用者,model_qy_dms_pdf_split,dms.group_dms_user,1,1,1,1
+access_qy_dms_pdf_split_line_user,qy.dms.pdf.split.line 文件使用者,model_qy_dms_pdf_split_line,dms.group_dms_user,1,1,1,1

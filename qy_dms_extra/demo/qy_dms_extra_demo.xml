@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo noupdate="1">
+    <!-- 自成一組的示範資料：儲存空間、存取群組、資料夾、檔案；不依賴文件模組自己的示範資料 -->
+    <record id="qy_demo_storage" model="dms.storage">
+        <field name="name">QY 示範儲存空間</field>
+        <field name="save_type">database</field>
+    </record>
+    <record id="qy_demo_access_group" model="dms.access.group">
+        <field name="name">QY 文件補強示範群組</field>
+        <field name="perm_create" eval="True" />
+        <field name="perm_write" eval="True" />
+        <field name="perm_unlink" eval="True" />
+        <field name="group_ids" eval="[(4, ref('base.group_user'))]" />
+    </record>
+    <record id="qy_demo_directory_contracts" model="dms.directory">
+        <field name="name">QY 示範：合約文件</field>
+        <field name="is_root_directory" eval="True" />
+        <field name="storage_id" ref="qy_demo_storage" />
+        <field name="group_ids" eval="[(4, ref('qy_demo_access_group'))]" />
+    </record>
+    <record id="qy_demo_directory_archive" model="dms.directory">
+        <field name="name">QY 示範：舊資料</field>
+        <field name="is_root_directory" eval="True" />
+        <field name="storage_id" ref="qy_demo_storage" />
+        <field name="group_ids" eval="[(4, ref('qy_demo_access_group'))]" />
+    </record>
+    <record id="qy_demo_file_active" model="dms.file">
+        <field name="name">QY 示範：保密協議.txt</field>
+        <field name="directory_id" ref="qy_demo_directory_contracts" />
+        <field name="content">UVlUZWNoIOekuuevhOaWh+S7tg==</field>
+    </record>
+    <!-- 一個已經在垃圾桶裡的檔案（3 天前丟進來），打開「垃圾桶」選單就看得到 -->
+    <record id="qy_demo_file_trashed" model="dms.file">
+        <field name="name">QY 示範：作廢報價單.txt</field>
+        <field name="directory_id" ref="qy_demo_directory_contracts" />
+        <field name="content">UVlUZWNoIOekuuevhOaWh+S7tg==</field>
+        <field name="active" eval="False" />
+        <field name="qy_trashed_date" eval="(DateTime.today() - timedelta(days=3)).strftime('%Y-%m-%d %H:%M:%S')" />
+        <field name="qy_trashed_by_id" ref="base.user_admin" />
+        <field name="qy_trash_batch">qy-demo-batch-1</field>
+    </record>
+    <!-- 一筆請求文件：管理員請自己上傳（展示站用 admin 就能走完整個流程） -->
+    <record id="qy_demo_request" model="qy.dms.file.request">
+        <field name="name">QY 示範：廠商營業登記證</field>
+        <field name="directory_id" ref="qy_demo_directory_contracts" />
+        <field name="requester_id" ref="base.user_admin" />
+        <field name="assignee_id" ref="base.user_admin" />
+        <field name="due_date" eval="(DateTime.today() + timedelta(days=7)).strftime('%Y-%m-%d')" />
+        <field name="note">請上傳最新版本的掃描檔。</field>
+    </record>
+    <!-- 一條附件自動歸檔規則：聯絡人的附件自動複製到「舊資料」 -->
+    <record id="qy_demo_attachment_rule" model="qy.dms.attachment.rule">
+        <field name="model_id" ref="base.model_res_partner" />
+        <field name="directory_id" ref="qy_demo_directory_archive" />
+    </record>
+</odoo>
