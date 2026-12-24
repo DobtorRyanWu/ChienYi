@@ -12,6 +12,7 @@ from .project_deadline import DEFAULT_MANAGER_DAYS, DEFAULT_SITE_DAYS
 
 MAX_REMIND_DAYS = 60        # 提醒天數的上限（再早提醒就沒有意義，也避免打錯多一個零）
 DEFAULT_SCHEDULE_DAYS = 1   # 排定的事（施工排程、會議、會勘）提前幾天提醒（schedule_reminder.py）
+SCHEDULE_DAYS_PARAM = 'construction_portal.schedule_remind_days_%s'     # %s＝公司 id；沒設過就用預設
 
 
 class ResCompany(models.Model):
@@ -24,11 +25,24 @@ class ResCompany(models.Model):
     deadline_manager_days = fields.Integer(
         string='剩幾天還沒辦完就提醒主管', default=DEFAULT_MANAGER_DAYS, required=True,
         help='還剩這麼多天仍未辦完時，通知該工程的老闆與主管；這幾天內的事項在「期限待辦」亮紅燈。')
-    # 1223 會議 m1223-11：排定的事（那一天要做、要到場），跟上面兩個「那一天以前要交」的分開設
+    # 1223 會議 m1223-11：排定的事（那一天要做、要到場），跟上面兩個「那一天以前要交」的分開設。
+    # 值存在系統參數、不在公司表加欄位：每個請求都會讀公司表，加了欄位的話，正式站換上新程式到升級完之間五個站都會打不開
     schedule_remind_days = fields.Integer(
-        string='排定的事提前幾天提醒', default=DEFAULT_SCHEDULE_DAYS, required=True,
+        string='排定的事提前幾天提醒', compute='_compute_schedule_remind_days', inverse='_inverse_schedule_remind_days',
         help='施工排程開始、會議、會勘的前這麼多天提醒一次；0 是當天早上才提醒。'
              '會議、會勘通知權責人；施工排程通知該工程的現場人員與自主檢查負責人。')
+
+    def _compute_schedule_remind_days(self):
+        get_param = self.env['ir.config_parameter'].sudo().get_param
+        for company in self:
+            value = get_param(SCHEDULE_DAYS_PARAM % company._origin.id) if company._origin.id else False
+            # 有人直接改系統參數、改成不是數字的：當作沒設過，不要讓公司表單和每日提醒都打不開
+            company.schedule_remind_days = int(value) if value and value.isdecimal() else DEFAULT_SCHEDULE_DAYS
+
+    def _inverse_schedule_remind_days(self):
+        set_param = self.env['ir.config_parameter'].sudo().set_param
+        for company in self:
+            set_param(SCHEDULE_DAYS_PARAM % company.id, str(company.schedule_remind_days))
 
     @api.constrains('schedule_remind_days')
     def _check_schedule_remind_days(self):

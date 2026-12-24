@@ -17,7 +17,7 @@ from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
 from ..controllers.portal import ConstructionPortal
-from ..models.res_company import MAX_REMIND_DAYS
+from ..models.res_company import MAX_REMIND_DAYS, SCHEDULE_DAYS_PARAM
 from ..models.schedule_reminder import EVENT_MODEL, WEEKLY_ITEM_LIMIT, WEEKLY_MODEL
 
 BOSS = 'construction_supervision_base.group_portal_subscriber'
@@ -195,6 +195,12 @@ class TestScheduleReminder(TransactionCase):
             tomorrow = self._event(datetime(2026, 11, 6, 6, 0))
             self._run()
             self.assertFalse(self._rows(tomorrow), '設 0：當天早上才提醒')
+        other = self.env['res.company'].create({'name': 'SCH 沒設過的公司'})
+        self.assertEqual((self.company.schedule_remind_days, other.schedule_remind_days), (0, 1), '每家公司各自的；沒設過是 1 天')
+        self.assertFalse(self.env['res.company']._fields['schedule_remind_days'].store, '公司表不能加欄位（換版時整站會打不開）')
+        self.env['ir.config_parameter'].sudo().set_param(SCHEDULE_DAYS_PARAM % other.id, '亂填')
+        other.invalidate_recordset(['schedule_remind_days'])
+        self.assertEqual(other.schedule_remind_days, 1, '系統參數被改成不是數字：當作沒設過')
         for days in (-1, MAX_REMIND_DAYS + 1):
             with self.assertRaises(ValidationError, msg=days), self.cr.savepoint():
                 self.company.write({'schedule_remind_days': days})
