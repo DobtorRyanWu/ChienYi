@@ -21,9 +21,22 @@ class SupervisionPhoto(models.Model):
     daily_log_id = fields.Many2one(
         'daily.log.sheet',
         string='施工日誌',
-        ondelete='cascade',
+        # 2026-12-24（m1223-04）：原本 cascade，刪日誌會連照片一起刪；改成只解除連結、照片留著
+        ondelete='set null',
         index=True,
         help='這張照片所屬的施工日誌')
+
+    # 記下是「依拍攝日期掛上」的（daily.log.photo.attach.wizard），整批取消時才分得出
+    # 哪些是在日誌上直接上傳的
+    daily_log_by_date = fields.Boolean(
+        string='依日期掛到日誌', readonly=True, copy=False,
+        help='由「掛到施工日誌」依拍攝日期掛上的照片')
+
+    def write(self, vals):
+        # 人自己改了所屬日誌，就不再算「依日期掛上」
+        if 'daily_log_id' in vals and 'daily_log_by_date' not in vals:
+            vals = dict(vals, daily_log_by_date=False)
+        return super().write(vals)
 
     def _photo_source_project(self):
         """施工日誌照片歸屬到該日誌的工程案件。"""

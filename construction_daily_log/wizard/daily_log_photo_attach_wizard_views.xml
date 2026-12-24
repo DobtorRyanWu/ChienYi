@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- 照片依拍攝日期掛到施工日誌：先看張數和掛不上的日期，確認才掛（m1223-04，2026-12-24） -->
+    <record id="daily_log_photo_attach_wizard_form" model="ir.ui.view">
+        <field name="name">daily.log.photo.attach.wizard.form</field>
+        <field name="model">daily.log.photo.attach.wizard</field>
+        <field name="arch" type="xml">
+            <form string="照片掛到施工日誌">
+                <group>
+                    <field name="project_id" force_save="1" options="{'no_open': True}"/>
+                    <field name="unclear_employee_ids" invisible="1"/>
+                    <field name="fallback_employee_id" invisible="not unclear_employee_ids"
+                           placeholder="留空就不掛，只列在下面" options="{'no_open': True, 'no_create': True}"/>
+                </group>
+                <div class="alert alert-info" role="status" invisible="not attach_photo_count">
+                    會把 <field name="attach_photo_count" class="oe_inline fw-bold"/> 張照片，
+                    依拍攝日期掛到 <field name="attach_log_count" class="oe_inline fw-bold"/> 張施工日誌。
+                </div>
+                <div class="alert alert-secondary" role="status" invisible="attach_photo_count">
+                    目前沒有可以掛上的照片。
+                </div>
+                <div class="text-muted mb-3">
+                    只掛沒有單據的一般照片，自主檢查、缺失、檢試驗的照片留在原本的單據。
+                    同一天有好幾張日誌時，掛到有寫「工作摘要」的那一張。
+                </div>
+                <div invisible="not attached_photo_count" class="mb-3">
+                    之前依日期掛上的照片：<field name="attached_photo_count" class="oe_inline fw-bold"/> 張
+                </div>
+                <div invisible="not skipped_photo_count">
+                    <strong>掛不上的照片：<field name="skipped_photo_count" class="oe_inline"/> 張</strong>
+                    <div class="border rounded mt-2 overflow-auto" style="max-height: 320px;">
+                        <field name="skipped_html" nolabel="1"/>
+                    </div>
+                </div>
+                <footer>
+                    <button name="action_attach" type="object" string="掛上" class="btn-primary"
+                            invisible="not attach_photo_count"/>
+                    <button name="action_detach" type="object" string="整批取消" class="btn-secondary"
+                            invisible="not attached_photo_count"
+                            confirm="會取消所有依日期掛上的照片。照片不會刪除，在日誌上直接上傳的照片也不受影響。要繼續嗎？"/>
+                    <button string="關閉" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_daily_log_photo_attach_wizard" model="ir.actions.act_window">
+        <field name="name">照片掛到施工日誌</field>
+        <field name="res_model">daily.log.photo.attach.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- 工程表單「工程照片」頁籤上的按鈕 -->
+    <record id="view_supervision_project_form_photo_attach" model="ir.ui.view">
+        <field name="name">supervision.project.form.photo.attach</field>
+        <field name="model">project.project</field>
+        <field name="inherit_id" ref="construction_photo.view_supervision_project_form_signboard"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='project_photos']/field[@name='photo_ids']" position="before">
+                <button name="%(construction_daily_log.action_daily_log_photo_attach_wizard)d"
+                        type="action" string="掛到施工日誌" class="btn-primary" icon="fa-link"
+                        groups="construction_supervision_base.group_supervisor_admin,construction_supervision_base.group_operator"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
