@@ -298,11 +298,12 @@ class TestBriefingCharts(DashIndicatorCase):
 
     @freeze_time(FROZEN_NOW)
     def test_long_name_moves_its_note_to_the_subtitle(self):
-        """「自主檢查次數（依檢查類型）」：標題只寫括號前面，括號裡的寫到下一行（修前標題折兩行、上半截跑出投影片）。"""
-        chart = self.env[CHART].create({'project_id': self.pa.id, 'dataset': 'inspection_type', 'chart_type': 'bar'})
+        """圖名有括號說明的（自主檢查次數（依檢查類型）、各工程進度（預定／實際））：標題只寫括號前面，
+        括號裡的寫到下一行（修前標題折兩行、上半截跑出投影片）。"""
+        chart = self.env[CHART].create({'project_id': self.pa.id, 'dataset': 'progress', 'chart_type': 'bar'})
         extra, = self._as(self.manager, self.pa)._briefing_extra_charts(chart, TODAY)
-        self.assertEqual(extra['title'], '自主檢查次數')
-        self.assertTrue(extra['subtitle'].startswith('依檢查類型　'), extra['subtitle'])
+        self.assertEqual(extra['title'], '各工程進度')
+        self.assertTrue(extra['subtitle'].startswith('預定／實際　'), extra['subtitle'])
 
     def test_wizard_action_opens_from_the_charts_page(self):
         """統計圖表頁的「產出查核簡報」用 orm.call 拿動作再 doAction：要自己帶 views（修前瀏覽器跳「哎唷！」）。"""
