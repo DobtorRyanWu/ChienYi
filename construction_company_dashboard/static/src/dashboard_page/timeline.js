@@ -1,5 +1,6 @@
 /** @odoo-module **/
-// 公司儀表板「工程時程」頁（使用者 2026-12-01：把甘特圖加進工程管理系統）：每個工程一列名稱，右邊上下兩條。
+// 公司儀表板「施工進度表」頁（2026-12-24 以前叫「工程時程」；使用者 2026-12-01：把甘特圖加進工程管理系統）：
+// 每個工程一列名稱，右邊上下兩條。
 // 2026-12-21 改成兩條（1209 會議老闆：「進度它有兩種，一種是時間的進度，一種是金額的進度」「一個工程就換兩條線」；
 // 使用者選「工期一條＋進度一條」，顏色照他跟老闆講好的：預定橘、實際綠）：
 //   上面「工期」：整條是契約工期（展延的那一段另一個顏色），綠色從開工日填到今天（有實際完工日就填到完工日），
@@ -13,7 +14,13 @@
 // 資料用核心 web_search_read 讀工程的儲存欄位與 dash_workday_*、dash_progress_*（以看的人的權限算，一頁 DASH_PAGE_SIZE 列），
 // 沒有新的後端方法；這一頁只做顯示整理，不算任何指標（工作天的數字與總覽頁、單一工程頁同一份）。
 // 前台 /construction/dashboard/timeline 那一頁還是一條的畫法（這次沒動）。
+// 2026-12-24 兩種看法（1223 會議老闆：「理論上不是應該百分之百要拉齊嘛」「用無因次化百分之百把它拉齊」）：
+//   百分比（預設）：每個工程都用同一把 0～100% 的尺——工期＝已過工作天÷總工作天，進度＝累計預定／實際、已估驗占契約金額。
+//     大小工程、開工早晚都對得齊，工期走到幾成、進度到幾成上下直接比；左端是開工日、右端是契約完工日。
+//   日期：原本照日期畫的那一張（每個工程落在自己的起訖日）。選的那種記在瀏覽器。
+//   兩種看法的數字與文字是同一份（shapeTimelineRow），沒有另外算指標。
 import { Component, onWillStart, useState } from "@odoo/owl";
+import { browser } from "@web/core/browser/browser";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { useSetupAction } from "@web/search/action_hook";
@@ -21,7 +28,7 @@ import { Layout } from "@web/search/layout";
 import { TimelineChart } from "@construction_progress/components/timeline_chart/timeline_chart";
 import { ZOOM_QUARTER, dayOf, daysBetween, formatDate, isoOf } from "@construction_progress/components/timeline_chart/timeline_utils";
 import {
-    DASH_PAGE_SIZE, DEFAULT_CURRENCY_SYMBOL, LOAD_FAILED_MESSAGE, PROJECT_MODEL, STATUS_NO_ACCESS, TIMELINE_PAGE_TAG, WORKDAY_BAD_STATES,
+    DASH_PAGE_SIZE, DEFAULT_CURRENCY_SYMBOL, LOAD_FAILED_MESSAGE, PROJECT_MODEL, STATUS_NO_ACCESS, TIMELINE_PAGE_NAME, TIMELINE_PAGE_TAG, WORKDAY_BAD_STATES,
     backLabel, formatDateLabel, formatMoney, formatPercent, goBack, groupStatus, openProjectPage, splitKeys, taiwanToday, workdayText,
 } from "./dash_common";
 
@@ -88,7 +95,30 @@ const NO_CONTRACT_AMOUNT_TEXT = "未填契約金額";
 const ESTIMATE_PREFIX = "已估驗";
 const NO_CONTRACT_DATES_TEXT = "未設定契約工期";
 
+// 兩種看法：百分比（每個工程同一把 0～100% 的尺）、日期
+export const VIEW_RATIO = "ratio";
+export const VIEW_DATE = "date";
+const VIEW_OPTIONS = [
+    { key: VIEW_RATIO, label: "百分比", title: "每個工程都拉到同一把 0～100% 的尺：工期走到幾成、進度到幾成，上下直接比" },
+    { key: VIEW_DATE, label: "日期", title: "照日期畫：每個工程落在自己的開工日到完工日" },
+];
+const VIEW_STORAGE_KEY = "construction_company_dashboard.timeline_view";
+const RATIO_TICKS = [0, 25, 50, 75, 100];
+// 百分比那一種的圖例：跟日期那一種同色、同名，只有「已過工期」的說明不同
+const RATIO_LEGEND = [
+    { kind: KIND_PLANNED, label: "契約工期（整條＝100%）" },
+    { kind: KIND_EXTENSION, label: "展延" },
+    { kind: KIND_ELAPSED, label: "已過工期（工作天）" },
+    { kind: KIND_PLANNED_PROGRESS, label: "累計預定進度" },
+    { kind: KIND_ACTUAL_PROGRESS, label: "累計實際進度（細線）", thin: true },
+    { kind: KIND_ESTIMATE, label: "已估驗（占契約金額）", marker: true },
+];
+
 const percent = (value) => `${formatPercent(value)}%`;
+/** 畫在尺上的位置：壓在 0～100 之間（超過的照畫到底，實際數字寫在旁邊的文字） */
+const onScale = (value) => Math.min(Math.max(Number(value) || 0, 0), FULL_PROGRESS);
+/** 提示文字：一行一項「名稱　數值」 */
+const tipText = (lines) => lines.map(([label, value]) => `${label}　${value}`).join("\n");
 
 /** 進度差的說法：落後 2.5%／超前 1.0%／沒有差就不寫 */
 function varianceText(variance) {
@@ -336,8 +366,37 @@ export function shapeTimelineRow(record, stateLabels, today) {
         sub.push(`實際 ${formatDate(actualStart)}～${actualEnd ? formatDate(actualEnd) : ""}`);
     }
 
+    // 百分比那一種：同一把 0～100% 的尺。工期用工作天算（跟旁邊「第幾／共幾工作天」同一份數字）；
+    // 展延從原契約完工日占全長的比例開始（只有這一項用日曆天，工作天沒有分段的數字）
+    const workdayUsable = workday.ok && !workday.bad && workday.total > 0;
+    const extensionBar = bars.find((bar) => bar.kind === KIND_EXTENSION);
+    const ratio = {
+        startLabel: workStart ? formatDate(workStart) : "",
+        endLabel: end ? formatDate(end) : "",
+        duration: {
+            ok: workdayUsable,
+            elapsed: workdayUsable ? onScale((workday.elapsed / workday.total) * FULL_PROGRESS) : 0,
+            // 真正的占比（可以超過 100）：文字與測試用
+            elapsedValue: workdayUsable ? (workday.elapsed / workday.total) * FULL_PROGRESS : null,
+            extensionFrom: extensionBar ? onScale((daysBetween(start, original) / daysBetween(start, end)) * FULL_PROGRESS) : null,
+            text: workdayUsable
+                ? `已過 ${percent((workday.elapsed / workday.total) * FULL_PROGRESS)}　${durationText(workday, finishedOn)}`
+                : durationText(workday, finishedOn),
+            tip: tipText([...workdayLines, ...(start && end ? [["契約工期", `${formatDate(start)}～${formatDate(end)}`]] : [])]),
+        },
+        progress: {
+            ok: !progressNote,
+            planned: onScale(planned),
+            actual: onScale(actual),
+            estimate: estimate.percent === null ? null : onScale(estimate.percent),
+            text: progressLabel,
+            tip: tipText(progressLines),
+        },
+    };
+
     return {
         id: record.id,
+        ratio,
         label: record.name || "",
         sublabel: sub.join("　"),
         badge: { text: stateLabels[record.state] || record.state || "", tone: STATE_TONE[record.state] || "neutral" },
@@ -373,12 +432,13 @@ export class CompanyDashboardTimeline extends Component {
             offset: restored.offset || 0,
             search: restored.search || "",
             stateFilter: restored.stateFilter || STATE_CONSTRUCTION,
+            view: this.storedView(),
         });
         useSetupAction({
             getLocalState: () => ({ offset: this.state.offset, search: this.state.search, stateFilter: this.state.stateFilter }),
         });
         if (this.env.config && typeof this.env.config.setDisplayName === "function") {
-            this.env.config.setDisplayName("工程時程");   // 直接開網址時麵包屑不要顯示「未命名的」
+            this.env.config.setDisplayName(TIMELINE_PAGE_NAME);   // 直接開網址時麵包屑不要顯示「未命名的」
         }
         onWillStart(async () => {
             await this.loadStateLabels();
@@ -424,7 +484,7 @@ export class CompanyDashboardTimeline extends Component {
             this.state.rows = result.records.map((record) => shapeTimelineRow(record, this.stateLabels, this.today));
             this.state.count = result.length;
         } catch (error) {
-            console.error("工程時程讀取失敗", error);
+            console.error("施工進度表讀取失敗", error);
             this.state.rows = [];
             this.state.count = 0;
             this.state.error = LOAD_FAILED_MESSAGE;
@@ -440,6 +500,34 @@ export class CompanyDashboardTimeline extends Component {
 
     get legend() {
         return TIMELINE_LEGEND;
+    }
+
+    // ── 兩種看法：百分比／日期 ───────────────────────────────────────────
+    get viewOptions() {
+        return VIEW_OPTIONS;
+    }
+
+    get isRatioView() {
+        return this.state.view === VIEW_RATIO;
+    }
+
+    get ratioLegend() {
+        return RATIO_LEGEND;
+    }
+
+    get ratioTicks() {
+        return RATIO_TICKS;
+    }
+
+    /** 上次選的那一種；沒選過、或存的值不認得，就是百分比 */
+    storedView() {
+        const stored = browser.localStorage.getItem(VIEW_STORAGE_KEY);
+        return VIEW_OPTIONS.some((option) => option.key === stored) ? stored : VIEW_RATIO;
+    }
+
+    setView(key) {
+        this.state.view = key;
+        browser.localStorage.setItem(VIEW_STORAGE_KEY, key);
     }
 
     // ── 篩選與分頁 ──────────────────────────────────────────────────────

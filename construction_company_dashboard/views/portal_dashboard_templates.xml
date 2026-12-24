@@ -149,7 +149,7 @@
         </t>
     </template>
 
-    <!-- 兩頁共用的分頁列：總覽（卡片）｜工程時程（橫條）。目前這一頁用 page_name 判斷。 -->
+    <!-- 兩頁共用的分頁列：總覽（卡片）｜施工進度表（橫條）。目前這一頁用 page_name 判斷。 -->
     <template id="portal_company_dashboard_tabs" name="前台公司儀表板：分頁列">
         <nav class="cy-dash-filters" aria-label="公司儀表板分頁">
             <a href="/construction/dashboard"
@@ -157,16 +157,16 @@
                t-att-aria-current="'page' if page_name == 'construction_dashboard' else None">總覽</a>
             <a href="/construction/dashboard/timeline"
                t-attf-class="cy-chip #{'cy-chip-on' if page_name == 'construction_dashboard_timeline' else ''}"
-               t-att-aria-current="'page' if page_name == 'construction_dashboard_timeline' else None">工程時程</a>
+               t-att-aria-current="'page' if page_name == 'construction_dashboard_timeline' else None">施工進度表</a>
         </nav>
     </template>
 
     <!--
-        前台多工程時程 /construction/dashboard/timeline（唯讀；甘特圖第四段，使用者 2026-12-01）
+        前台施工進度表（多工程）/construction/dashboard/timeline（唯讀；甘特圖第四段，使用者 2026-12-01）
         每個工程一列橫條；圖本身是 construction_portal 的共用模板 portal_timeline_chart（位置伺服器算好、樣式只用 wb 系列變數）。
         工程範圍、狀態篩選與卡片頁相同；點工程名稱進那個工程的時程頁。
     -->
-    <template id="portal_company_dashboard_timeline" name="前台公司儀表板：工程時程">
+    <template id="portal_company_dashboard_timeline" name="前台公司儀表板：施工進度表">
         <t t-call="web.frontend_layout">
             <t t-set="no_header" t-value="True"/>
             <t t-set="no_footer" t-value="True"/>
@@ -185,7 +185,7 @@
                         <div><t t-esc="blocked_message"/></div>
                     </div>
 
-                    <div class="cy-sec-divider"><span>工程時程</span></div>
+                    <div class="cy-sec-divider"><span>施工進度表</span></div>
                     <div class="cy-dash-filters">
                         <a t-attf-href="/construction/dashboard/timeline?zoom=#{chart['zoom']}"
                            t-attf-class="cy-chip #{'cy-chip-on' if state_filter == 'construction' else ''}">施工中</a>

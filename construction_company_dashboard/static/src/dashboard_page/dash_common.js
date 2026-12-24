@@ -10,6 +10,8 @@ export const OVERVIEW_PAGE_TAG = "company_dashboard_page";
 export const PROJECT_PAGE_TAG = "company_dashboard_project";
 export const MAP_PAGE_TAG = "company_dashboard_map";
 export const TIMELINE_PAGE_TAG = "company_dashboard_timeline";
+// 這一頁的名稱（1223 會議老闆：「表頭應該叫做施工進度表…因為它是送審資料」；原本叫「工程時程」）
+export const TIMELINE_PAGE_NAME = "施工進度表";
 // 總覽頁在麵包屑上的名稱（overview.js 的 setDisplayName、各頁開總覽時帶的 name 都是這個）
 export const OVERVIEW_PAGE_NAME = "公司儀表板";
 const BACK_TO_OVERVIEW_LABEL = "← 返回總覽";
@@ -260,7 +262,7 @@ export function openProjectPage(actionService, projectId, name) {
     });
 }
 
-// ── 返回（2026-12-02 使用者：很多頁標題重複、浪費空間 → 標案地圖、工程時程、統計圖表、單一工程
+// ── 返回（2026-12-02 使用者：很多頁標題重複、浪費空間 → 標案地圖、施工進度表、統計圖表、單一工程
 //    不再顯示控制列那一列麵包屑，只留抬頭卡；回上一頁改靠抬頭卡左邊的返回按鈕）──
 
 /** 上一頁（麵包屑的前一層）；這一頁是直接開網址進來的就沒有，回 null */

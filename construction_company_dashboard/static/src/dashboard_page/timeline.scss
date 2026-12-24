@@ -1,9 +1,17 @@
-// 公司儀表板「工程時程」頁。顏色變數與卡片樣式沿用 dashboard_page.scss（同一個資產包，先載入）；
+// 公司儀表板「施工進度表」頁（2026-12-24 以前叫「工程時程」）。顏色變數與卡片樣式沿用 dashboard_page.scss（同一個資產包，先載入）；
 // 橫條本身的樣式在 construction_progress 的 timeline_chart.scss（$o-cy-tl-* 也是它定義的，它的模組先載入）。
 $o-dash-timeline-field-gap: 14px;
 $o-dash-timeline-search-width: 260px;
 $o-dash-timeline-stale-opacity: 0.55;
 $o-dash-timeline-thin-ring: 1px;
+// 百分比那一種（2026-12-24）：名稱｜工期／進度｜0～100% 的尺｜數字
+$o-dash-ratio-name-width: minmax(220px, 26%);
+$o-dash-ratio-kind-width: 44px;
+$o-dash-ratio-text-width: minmax(250px, 30%);
+$o-dash-ratio-bar-height: 14px;         // 跟日期那一種的橫條一樣粗
+$o-dash-ratio-thin-height: 5px;
+$o-dash-ratio-dot-size: 12px;
+$o-dash-ratio-line: 22px;               // 一條橫條占的高度＝旁邊一行字的高度，兩句數字各自對著自己那一條
 $o-dash-timeline-elapsed-inset: 3px;    // 已過工期上下各縮這麼多（橫條粗 14px → 綠色 8px），契約工期整條才看得到
 
 .o_dash_timeline_page {
@@ -42,6 +50,65 @@ $o-dash-timeline-elapsed-inset: 3px;    // 已過工期上下各縮這麼多（�
     .o_cy_tl_bar.o_cy_tl_k_dash_elapsed { clip-path: inset($o-dash-timeline-elapsed-inset 0 round $o-dash-timeline-elapsed-inset); }
     // 綠色細線疊在橘色上：外圍留一圈底色，兩個顏色不直接相鄰（只靠色相分不出來的人也看得出是另一條線）
     .o_cy_tl_bar.o_cy_tl_thin.o_cy_tl_k_dash_actual_progress { box-shadow: 0 0 0 $o-dash-timeline-thin-ring $o-dash-card; }
+}
+
+// 百分比那一種（2026-12-24，1223 會議老闆：用無因次化拉到同一把 100% 的尺）
+.o_dash_timeline_page {
+    .o_dash_ratio_legend { margin-bottom: 8px; font-size: $o-cy-tl-font; }
+    .o_dash_ratio {
+        border: 1px solid $o-dash-line; border-radius: $o-dash-radius; overflow: hidden; color: $o-dash-ink; font-size: $o-cy-tl-font;
+    }
+    .o_dash_ratio_row {
+        display: grid; column-gap: 12px; align-items: center; padding: 8px 14px; border-top: 1px solid $o-dash-line;
+        grid-template-columns: $o-dash-ratio-name-width $o-dash-ratio-kind-width minmax(260px, 1fr) $o-dash-ratio-text-width;
+        &:first-child { border-top: 0; }
+        &:hover:not(.o_dash_ratio_head) { background: $o-cy-tl-hover; }
+    }
+    .o_dash_ratio_head { background: $o-cy-tl-head-bg; color: $o-dash-mute; font-weight: 600; }
+    .o_dash_ratio_name { min-width: 0; }
+    .o_dash_ratio_kind {
+        color: $o-dash-mute; text-align: right;
+        > span { display: block; line-height: $o-dash-ratio-line; }
+    }
+    .o_dash_ratio_scale { position: relative; height: $o-dash-ratio-line; font-variant-numeric: tabular-nums; }
+    // 尺上的數字對準格線；頭尾兩個不要超出左右邊
+    .o_dash_ratio_tick {
+        position: absolute; top: 0; line-height: $o-dash-ratio-line; transform: translateX(-50%); white-space: nowrap;
+        &:first-child { transform: none; }
+        &:last-child { transform: translateX(-100%); }
+    }
+    .o_dash_ratio_bars { position: relative; }
+    .o_dash_ratio_grid { position: absolute; top: -8px; bottom: -8px; width: 1px; background: $o-dash-line; &:last-of-type { margin-left: -1px; } }
+    .o_dash_ratio_track { position: relative; height: $o-dash-ratio-line; }
+    // 算不出工作天的（缺日期、缺行事曆）：留一條虛線框，原因寫在右邊的文字
+    .o_dash_ratio_none::before {
+        content: ""; position: absolute; left: 0; right: 0; top: ($o-dash-ratio-line - $o-dash-ratio-bar-height) * 0.5;
+        height: $o-dash-ratio-bar-height; border: 1px dashed $o-dash-grey; border-radius: $o-cy-tl-bar-radius;
+    }
+    .o_dash_ratio_fill { top: ($o-dash-ratio-line - $o-dash-ratio-bar-height) * 0.5; height: $o-dash-ratio-bar-height; pointer-events: none; }
+    .o_dash_ratio_thin { top: ($o-dash-ratio-line - $o-dash-ratio-thin-height) * 0.5; height: $o-dash-ratio-thin-height; }
+    .o_dash_ratio_dot {
+        top: ($o-dash-ratio-line - $o-dash-ratio-dot-size) * 0.5; width: $o-dash-ratio-dot-size; height: $o-dash-ratio-dot-size;
+        margin-left: -$o-dash-ratio-dot-size * 0.5; pointer-events: none;
+    }
+    .o_dash_ratio_dates {
+        display: flex; justify-content: space-between; color: $o-dash-mute; font-size: $o-cy-tl-font-small; font-variant-numeric: tabular-nums;
+    }
+    // 兩行數字各自對著左邊那一條；日期那一行的高度用內距補上，才不會往下錯開
+    .o_dash_ratio_text {
+        min-width: 0; font-variant-numeric: tabular-nums;
+        > div { line-height: $o-dash-ratio-line; }
+    }
+    .o_dash_ratio_kind, .o_dash_ratio_text { align-self: start; }
+    .o_dash_ratio_head .o_dash_ratio_text { align-self: center; }
+
+    // 窄畫面（半個視窗、手機）：名稱一列、尺一列、數字一列
+    @media (max-width: $o-dash-narrow) {
+        .o_dash_ratio_row { grid-template-columns: $o-dash-ratio-kind-width 1fr; row-gap: 4px; }
+        .o_dash_ratio_name { grid-column: 1 / -1; }
+        .o_dash_ratio_text { grid-column: 1 / -1; }
+        .o_dash_ratio_head .o_dash_ratio_name, .o_dash_ratio_head .o_dash_ratio_text { display: none; }
+    }
 }
 
 // 單一工程頁（甘特圖第二段）：「時程」卡片與進度曲線切換成橫條時的版面

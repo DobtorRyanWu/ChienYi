@@ -57,19 +57,27 @@ const LINE_WIDTH = 2;
 const POINT_RADIUS = 4;
 const PIE_GAP = 2;
 const PIE_MAX_SLICES = 6;           // 圓餅最多幾塊（含「其他」），再多就看不清
-// 圓餅的字直接標在圖上（2026-12-09 會議老闆：「他沒有秀字」「因為它如果要輸出到簡報上」）：
-// 每一塊在外側拉一條引導線，寫「名稱 占比」；右邊圖例照舊（名稱＋數值＋占比）
-const PIE_RADIUS_PERCENT = "70%";   // 圓餅縮到可用範圍的七成，四周留位置給標籤
-const PIE_LABEL_FONT_SIZE = 15;
-const PIE_LABEL_LINE_HEIGHT = 1.3;  // 行高＝字級的幾倍
-const PIE_LEADER_RADIAL = 12;       // 引導線：從扇形邊緣往外的那一段
-const PIE_LEADER_HORIZONTAL = 14;   // 引導線：拉向文字的那一段
-const PIE_LEADER_WIDTH = 1;
-const PIE_LABEL_TEXT_GAP = 6;       // 引導線尾端到文字
-const PIE_LABEL_GAP = 6;            // 上下兩個標籤之間至少留多少
-const PIE_LABEL_MIN_CHARS = 4;      // 位置再窄，一行至少放幾個字
-const PIE_SIDE_RIGHT = 1;
-const PIE_SIDE_LEFT = -1;
+// 圓餅的字（2026-12-24 改；1223 會議老闆：「有些字太長遠，人家會看不明白」「類似用表格，但是可以沒有框線」「字型適當的放大」）：
+// 圖右邊放一張對齊的表——色塊｜名稱｜件數｜占比，沒有框線；每一塊旁邊只留占比。
+// 表跟圖畫在同一張畫布上，所以「下載圖片」的那張也有（1209 會議老闆：「他沒有秀字」「因為它如果要輸出到簡報上」）
+const PIE_RADIUS_PERCENT = "84%";       // 圓餅占可用範圍的比例，四周留位置寫占比
+const PIE_SHARE_FONT_SIZE = 17;
+const PIE_SHARE_GAP = 8;                // 占比離扇形邊緣多遠
+const PIE_SHARE_MIN_RATIO = 0.04;       // 占不到這麼多的那一塊旁邊不寫（擠在一起會疊字；右邊的表一定有）
+const PIE_TABLE_FONT_SIZE = 19;
+const PIE_TABLE_HEAD_FONT_SIZE = 15;
+const PIE_TABLE_LINE_HEIGHT = 1.35;     // 名稱折行時的行高＝字級的幾倍
+const PIE_TABLE_ROW_PADDING = 7;        // 每一列上下各留多少
+const PIE_TABLE_COLUMN_GAP = 28;
+const PIE_TABLE_SWATCH = 15;
+const PIE_TABLE_SWATCH_GAP = 10;
+const PIE_TABLE_GAP = 40;               // 圓餅跟表中間
+const PIE_TABLE_MAX_WIDTH_RATIO = 0.56; // 表最多占整張圖多寬；名稱太長就折行，不擠掉圓餅
+const PIE_TABLE_MIN_CANVAS_WIDTH = 640; // 比這還窄（手機）放不下表：退回圖下方的圖例
+const PIE_TABLE_NAME_HEAD = "項目";
+const PIE_TABLE_SHARE_HEAD = "占比";
+const PIE_TABLE_TOTAL = "合計";
+const PIE_LABEL_MIN_CHARS = 4;          // 位置再窄，一行至少放幾個字
 const RADAR_MIN_CATEGORIES = 3;
 const HORIZONTAL_LABEL_LENGTH = 6;  // 類別名稱超過這個字數，柱狀圖改成橫條（名稱才排得下）
 const HORIZONTAL_CATEGORY_COUNT = 8;
@@ -80,7 +88,7 @@ const TICK_FONT_SIZE = 15;
 const LEGEND_BOX_SIZE = 14;
 const VALUE_LABEL_OFFSET = 6;
 const LAYOUT_PADDING_RIGHT = 44;    // 橫條圖柱子尾端的數字要有位置
-const LABEL_WRAP_CHARS = 10;        // 類別名稱超過這個字數就折行（柱狀、雷達；圓餅的名稱寫在圖例，不折）
+const LABEL_WRAP_CHARS = 10;        // 類別名稱超過這個字數就折行（柱狀、雷達；圓餅的名稱在旁邊的表，照欄寬折）
 // 下載的圖：固定 16:9，直接貼進簡報整頁寬；字級是畫面的 EXPORT_SCALE 倍（1600 寬的圖縮到投影片寬度後，字仍大於內文字級）
 const EXPORT_WIDTH = 1600;
 const EXPORT_HEIGHT = 900;
@@ -135,11 +143,8 @@ const barValueLabelPlugin = {
     },
 };
 
-/**
- * 把圓餅標籤「名稱 占比」折成放得進 maxWidth 的幾行：名稱逐字折（一行至少 minChars 個字），
- * 占比不拆開，最後一行放得下就接在後面，放不下自己一行。measure(文字) 回寬度（像素）。
- */
-export function wrapPieLabel(measure, name, share, maxWidth, minChars) {
+/** 名稱太長就逐字折行：每一行不超過 maxWidth（一行至少 minChars 個字）。measure(文字) 回寬度（像素） */
+export function wrapPieName(measure, name, maxWidth, minChars) {
     const lines = [];
     let line = "";
     for (const char of String(name)) {
@@ -150,84 +155,85 @@ export function wrapPieLabel(measure, name, share, maxWidth, minChars) {
             line += char;
         }
     }
-    if (!line) {
-        return [...lines, share];
-    }
-    const joined = `${line} ${share}`;
-    return measure(joined) > maxWidth ? [...lines, line, share] : [...lines, joined];
+    return line || !lines.length ? [...lines, line] : lines;
 }
 
 /**
- * 同一側的標籤由上到下排開：各自盡量靠近自己那一塊，彼此至少隔 gap，不超出 top～bottom。
- * items：[{ y（中心）, height }]，直接改寫 y；放不下時（標籤總高超過範圍）以不超出下緣為準。
+ * 圓餅旁邊那張表的版面：三欄（名稱靠左，件數、占比靠右）各多寬、每一列多高、整張多寬多高。
+ * rows：[{ name, value, share }]，第一列是欄名、最後一列是合計；件數與占比照最寬的那一格對齊，名稱用剩下的寬度折行。
  */
-export function spreadPieLabels(items, top, bottom, gap) {
-    items.sort((first, second) => first.y - second.y);
-    let floor = top;
-    for (const item of items) {
-        item.y = Math.max(item.y, floor + item.height / 2);
-        floor = item.y + item.height / 2 + gap;
-    }
-    let ceiling = bottom;
-    for (const item of [...items].reverse()) {
-        item.y = Math.min(item.y, ceiling - item.height / 2);
-        ceiling = item.y - item.height / 2 - gap;
-    }
-    return items;
+export function layoutPieTable(measure, rows, options) {
+    const widest = (key) => Math.max(...rows.map((row) => measure(row[key])));
+    const valueWidth = widest("value");
+    const shareWidth = widest("share");
+    const fixed = options.swatch + options.swatchGap + valueWidth + shareWidth + options.columnGap * 2;
+    const nameWidth = Math.min(widest("name"), Math.max(options.maxWidth - fixed, 0));
+    const laidOut = rows.map((row) => {
+        const lines = wrapPieName(measure, row.name, nameWidth, PIE_LABEL_MIN_CHARS);
+        return { ...row, lines, height: lines.length * options.lineHeight + options.rowPadding * 2 };
+    });
+    // 折行後一行至少 PIE_LABEL_MIN_CHARS 個字，可能比 nameWidth 寬：以實際畫出來的為準，數字欄才不會壓到名稱
+    const nameSpace = Math.max(nameWidth, ...laidOut.flatMap((row) => row.lines.map((line) => measure(line))));
+    return {
+        rows: laidOut,
+        nameWidth: nameSpace,
+        valueWidth,
+        shareWidth,
+        width: fixed + nameSpace,
+        height: laidOut.reduce((sum, row) => sum + row.height, 0),
+    };
 }
 
-/** 圓餅：每一塊在外側拉引導線寫「名稱 占比」（畫面與下載的圖都畫；字級、線長由 options 帶進來，跟著倍率放大） */
-const pieSliceLabelPlugin = {
-    id: "dashPieSliceLabel",
+const pieFont = (size, bold) => `${bold ? "bold " : ""}${size}px sans-serif`;
+
+/** 圓餅：每一塊旁邊寫占比，右邊畫一張對齊、沒有框線的表（色塊｜名稱｜件數｜占比）。字級、間距由 options 帶進來，下載時跟著放大 */
+const pieTablePlugin = {
+    id: "dashPieTable",
     afterDatasetsDraw(chart, _args, options) {
         if (!options || !options.enabled) {
             return;
         }
         const { ctx, chartArea } = chart;
-        const lineHeight = options.fontSize * PIE_LABEL_LINE_HEIGHT;
-        const sides = { [PIE_SIDE_LEFT]: [], [PIE_SIDE_RIGHT]: [] };
         ctx.save();
-        ctx.font = `${options.fontSize}px sans-serif`;
-        const measure = (text) => ctx.measureText(text).width;
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = INK_COLOR;
+        ctx.font = pieFont(options.shareFontSize, true);
         chart.getDatasetMeta(0).data.forEach((arc, index) => {
+            if (options.ratio(index) < PIE_SHARE_MIN_RATIO) {
+                return;
+            }
             const { x, y, startAngle, endAngle, outerRadius } =
                 arc.getProps(["x", "y", "startAngle", "endAngle", "outerRadius"], true);
             const middle = (startAngle + endAngle) / 2;
-            const cos = Math.cos(middle);
-            const sin = Math.sin(middle);
-            const side = cos >= 0 ? PIE_SIDE_RIGHT : PIE_SIDE_LEFT;
-            // 同一側的文字對齊成一直行：起點固定在圓餅外緣再往外「兩段引導線＋間隔」
-            const textX = x + side * (outerRadius + options.leaderRadial + options.leaderHorizontal + options.textGap);
-            const room = side === PIE_SIDE_RIGHT ? chartArea.right - textX : textX - chartArea.left;
-            const { name, share } = options.format(index);
-            const lines = wrapPieLabel(measure, name, share, Math.max(room, 0), PIE_LABEL_MIN_CHARS);
-            const elbowRadius = outerRadius + options.leaderRadial;
-            sides[side].push({
-                side,
-                textX,
-                lines,
-                edge: [x + cos * outerRadius, y + sin * outerRadius],
-                elbow: [x + cos * elbowRadius, y + sin * elbowRadius],
-                y: y + sin * elbowRadius,
-                height: lines.length * lineHeight,
-            });
+            const distance = outerRadius + options.shareGap;
+            ctx.textAlign = Math.cos(middle) >= 0 ? "left" : "right";
+            ctx.fillText(options.share(index), x + Math.cos(middle) * distance, y + Math.sin(middle) * distance);
         });
-        ctx.strokeStyle = MUTE_COLOR;
-        ctx.lineWidth = options.lineWidth;
-        ctx.fillStyle = INK_COLOR;
-        ctx.textBaseline = "middle";
-        for (const items of Object.values(sides)) {
-            spreadPieLabels(items, chartArea.top, chartArea.bottom, options.labelGap);
-            for (const item of items) {
-                ctx.beginPath();
-                ctx.moveTo(...item.edge);
-                ctx.lineTo(...item.elbow);
-                ctx.lineTo(item.textX - item.side * options.textGap, item.y);
-                ctx.stroke();
-                ctx.textAlign = item.side === PIE_SIDE_RIGHT ? "left" : "right";
-                item.lines.forEach((line, lineIndex) =>
-                    ctx.fillText(line, item.textX, item.y - item.height / 2 + lineHeight * (lineIndex + 0.5)));
-            }
+        const table = options.table;
+        if (table) {
+            const left = chart.width - options.marginRight - table.width;
+            const nameX = left + options.swatch + options.swatchGap;
+            const valueRight = nameX + table.nameWidth + options.columnGap + table.valueWidth;
+            const shareRight = valueRight + options.columnGap + table.shareWidth;
+            let top = Math.max((chartArea.top + chartArea.bottom - table.height) / 2, chartArea.top);
+            table.rows.forEach((row, rowIndex) => {
+                const isHead = rowIndex === 0;
+                const isTotal = rowIndex === table.rows.length - 1;
+                const center = top + row.height / 2;
+                ctx.font = pieFont(isHead ? options.headFontSize : options.fontSize, isTotal);
+                ctx.fillStyle = isHead ? MUTE_COLOR : INK_COLOR;
+                ctx.textAlign = "left";
+                row.lines.forEach((line, lineIndex) =>
+                    ctx.fillText(line, nameX, center + (lineIndex - (row.lines.length - 1) / 2) * options.lineHeight));
+                ctx.textAlign = "right";
+                ctx.fillText(row.value, valueRight, center);
+                ctx.fillText(row.share, shareRight, center);
+                if (!isHead && !isTotal) {
+                    ctx.fillStyle = chart.data.datasets[0].backgroundColor[rowIndex - 1];
+                    ctx.fillRect(left, center - options.swatch / 2, options.swatch, options.swatch);
+                }
+                top += row.height;
+            });
         }
         ctx.restore();
     },
@@ -627,30 +633,39 @@ export class CompanyDashboardCharts extends Component {
         const total = slices.reduce((sum, slice) => sum + slice.value, 0);
         const share = (value) => (total ? `${((value / total) * 100).toFixed(1)}%` : "0%");
         const options = this.baseOptions;
-        options.plugins.legend.display = true;
-        options.plugins.legend.position = "right";
-        // 圖例直接寫名稱、數值與占比：不必靠顏色對照，也不必滑到圖上才看得到數字
-        options.plugins.legend.labels.generateLabels = (chart) =>
-            chart.data.labels.map((label, index) => ({
-                text: `${label}　${formatQty(chart.data.datasets[0].data[index])} ${unit}（${share(chart.data.datasets[0].data[index])}）`,
-                fillStyle: chart.data.datasets[0].backgroundColor[index],
-                strokeStyle: SURFACE_COLOR,
-                fontColor: INK_COLOR,
-                lineWidth: 0,
-                index,
-            }));
+        const canvasWidth = this.exportScale ? EXPORT_WIDTH : this.canvasRef.el.parentElement.clientWidth;
+        const table = canvasWidth >= PIE_TABLE_MIN_CANVAS_WIDTH ? this.pieTable(slices, total, share, canvasWidth) : null;
+        if (table) {
+            options.layout.padding.right = table.width + this.px(PIE_TABLE_GAP) + this.px(LAYOUT_PADDING_RIGHT);
+        } else {
+            // 手機寬度放不下表：退回圖下方的圖例，一項一行寫名稱、數值與占比
+            options.plugins.legend.display = true;
+            options.plugins.legend.labels.generateLabels = (chart) =>
+                chart.data.labels.map((label, index) => ({
+                    text: `${label}　${formatQty(chart.data.datasets[0].data[index])} ${unit}（${share(chart.data.datasets[0].data[index])}）`,
+                    fillStyle: chart.data.datasets[0].backgroundColor[index],
+                    strokeStyle: SURFACE_COLOR,
+                    fontColor: INK_COLOR,
+                    lineWidth: 0,
+                    index,
+                }));
+        }
         options.plugins.legend.onClick = () => {};      // 圓餅不做點圖例隱藏（占比會跟著變、容易誤讀）
-        // 字直接標在每一塊外側（名稱＋占比），圓餅縮小留位置；下載的圖用同一份設定，所以也有字
         options.radius = PIE_RADIUS_PERCENT;
-        options.plugins.dashPieSliceLabel = {
+        options.plugins.dashPieTable = {
             enabled: true,
-            fontSize: this.px(PIE_LABEL_FONT_SIZE),
-            leaderRadial: this.px(PIE_LEADER_RADIAL),
-            leaderHorizontal: this.px(PIE_LEADER_HORIZONTAL),
-            textGap: this.px(PIE_LABEL_TEXT_GAP),
-            labelGap: this.px(PIE_LABEL_GAP),
-            lineWidth: this.px(PIE_LEADER_WIDTH),
-            format: (index) => ({ name: slices[index].label, share: share(slices[index].value) }),
+            table,
+            marginRight: this.px(LAYOUT_PADDING_RIGHT),
+            fontSize: this.px(PIE_TABLE_FONT_SIZE),
+            headFontSize: this.px(PIE_TABLE_HEAD_FONT_SIZE),
+            lineHeight: this.px(PIE_TABLE_FONT_SIZE * PIE_TABLE_LINE_HEIGHT),
+            columnGap: this.px(PIE_TABLE_COLUMN_GAP),
+            swatch: this.px(PIE_TABLE_SWATCH),
+            swatchGap: this.px(PIE_TABLE_SWATCH_GAP),
+            shareFontSize: this.px(PIE_SHARE_FONT_SIZE),
+            shareGap: this.px(PIE_SHARE_GAP),
+            ratio: (index) => (total ? slices[index].value / total : 0),
+            share: (index) => share(slices[index].value),
         };
         options.plugins.tooltip.callbacks.label = (context) =>
             `${context.label}：${formatQty(context.parsed)} ${unit}（${share(context.parsed)}）`;
@@ -666,8 +681,27 @@ export class CompanyDashboardCharts extends Component {
                 }],
             },
             options,
-            plugins: [whiteBackgroundPlugin, pieSliceLabelPlugin],
+            plugins: [whiteBackgroundPlugin, pieTablePlugin],
         };
+    }
+
+    /** 圓餅旁邊那張表的內容與版面：欄名、每一塊一列、合計 */
+    pieTable(slices, total, share, canvasWidth) {
+        const context = document.createElement("canvas").getContext("2d");
+        context.font = pieFont(this.px(PIE_TABLE_FONT_SIZE), true);     // 用最粗的那一種量，合計那一列才不會超出去
+        const { unit } = this.data;
+        return layoutPieTable((text) => context.measureText(text).width, [
+            { name: PIE_TABLE_NAME_HEAD, value: unit ? `數量（${unit}）` : "數量", share: PIE_TABLE_SHARE_HEAD },
+            ...slices.map((slice) => ({ name: slice.label, value: formatQty(slice.value), share: share(slice.value) })),
+            { name: PIE_TABLE_TOTAL, value: formatQty(total), share: share(total) },
+        ], {
+            maxWidth: canvasWidth * PIE_TABLE_MAX_WIDTH_RATIO,
+            columnGap: this.px(PIE_TABLE_COLUMN_GAP),
+            swatch: this.px(PIE_TABLE_SWATCH),
+            swatchGap: this.px(PIE_TABLE_SWATCH_GAP),
+            lineHeight: this.px(PIE_TABLE_FONT_SIZE * PIE_TABLE_LINE_HEIGHT),
+            rowPadding: this.px(PIE_TABLE_ROW_PADDING),
+        });
     }
 
     buildRadarConfig() {

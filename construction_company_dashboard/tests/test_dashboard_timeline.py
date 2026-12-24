@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""公司儀表板「工程時程」頁（2026-12-01，使用者：把甘特圖加進工程管理系統）。
+"""公司儀表板「施工進度表」頁（2026-12-24 以前叫「工程時程」；2026-12-01，使用者：把甘特圖加進工程管理系統）。
 
 這一頁沒有新的後端方法（用核心 web_search_read 讀工程欄位），所以斷言放在「頁面要用的東西真的都在」：
 資源有登記而且檔案存在、要讀的欄位都在模型上、排序字串 ORM 收得下、總覽抬頭有入口。
@@ -113,10 +113,33 @@ class TestDashboardTimeline(TransactionCase):
 
     def test_overview_has_entry_and_page_is_registered(self):
         self.assertIn(f'TIMELINE_PAGE_TAG = "{PAGE_TAG}"', _read(MODULE, PAGE_DIR, 'dash_common.js'))
-        self.assertIn('t-on-click="openTimeline"', _read(MODULE, PAGE_DIR, 'overview.xml'), '總覽抬頭要有「工程時程」按鈕')
+        self.assertIn('t-on-click="openTimeline"', _read(MODULE, PAGE_DIR, 'overview.xml'), '總覽抬頭要有「施工進度表」按鈕')
         self.assertIn('tag: TIMELINE_PAGE_TAG', _read(MODULE, PAGE_DIR, 'overview.js'))
         self.assertRegex(_read(MODULE, PAGE_DIR, 'timeline.js'),
                          r'registry\.category\("actions"\)\.add\(TIMELINE_PAGE_TAG,')
+
+    def test_page_is_named_construction_progress_table(self):
+        """1223 會議老闆：「表頭應該叫做施工進度表」「因為它是送審資料」。按鈕、頁名、麵包屑、手機分頁都要是這個名稱，
+        使用者看得到的地方不留「工程時程」（單一工程的手機時程頁是另一頁，不在這裡）。"""
+        self.assertIn('TIMELINE_PAGE_NAME = "施工進度表"', _read(MODULE, PAGE_DIR, 'dash_common.js'))
+        self.assertIn('<h1>施工進度表</h1>', _read(MODULE, PAGE_DIR, 'timeline.xml'))
+        self.assertIn('/>施工進度表</button>', _read(MODULE, PAGE_DIR, 'overview.xml'))
+        self.assertIn('name: TIMELINE_PAGE_NAME', _read(MODULE, PAGE_DIR, 'overview.js'))
+        self.assertIn('setDisplayName(TIMELINE_PAGE_NAME)', _read(MODULE, PAGE_DIR, 'timeline.js'))
+        for xmlid in ('portal_company_dashboard_tabs', 'portal_company_dashboard_timeline'):
+            arch = self.env.ref(f'{MODULE}.{xmlid}').arch
+            self.assertIn('施工進度表', arch, xmlid)
+            self.assertNotIn('工程時程', arch, xmlid)
+
+    def test_ratio_view_is_default_and_date_view_stays(self):
+        """1223 會議老闆：「用無因次化百分之百把它拉齊」→ 預設百分比；原本照日期的那一張留著可以切。"""
+        script, template = _read(MODULE, PAGE_DIR, 'timeline.js'), _read(MODULE, PAGE_DIR, 'timeline.xml')
+        self.assertRegex(script, r'\? stored : VIEW_RATIO;', '沒選過的人看到的要是百分比')
+        self.assertIn('t-if="isRatioView"', template)
+        self.assertIn('<TimelineChart t-else=""', template)
+        for bar in ('contract', 'elapsed', 'progress_scale', 'progress_planned', 'progress_actual'):
+            self.assertIn(f'data-bar="{bar}"', template)
+        self.assertIn('data-marker="estimate"', template)
 
 
 MISSING_PROJECT_ID = 2 ** 31 - 1         # 不存在的工程 id

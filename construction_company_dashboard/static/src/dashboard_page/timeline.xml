@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
-    <!-- 公司儀表板「工程時程」頁：一列篩選條件 → 時程橫條（每個工程一列名稱，右邊上下兩條：工期、進度；2026-12-21）。
+    <!-- 公司儀表板「施工進度表」頁：一列篩選條件 → 橫條（每個工程一列名稱，右邊上下兩條：工期、進度；2026-12-21）。
+         2026-12-24 起有兩種看法：百分比（每個工程同一把 0～100% 的尺，預設）、日期（共用的時程元件）。
          篩選條件放在最上面一列、管下面整張圖；每條橫條的起訖寫在工程名稱下面，不必滑到橫條上才看得到。
          圖例與每條橫條的內容在 timeline.js（TIMELINE_LEGEND、shapeTimelineRow）。 -->
     <t t-name="construction_company_dashboard.TimelinePage">
@@ -10,7 +11,7 @@
                 <!-- 抬頭：這一頁不顯示控制列（麵包屑），回上一頁靠左邊這顆（字由 dash_common.js 的 backLabel 決定） -->
                 <div class="o_dash_card o_dash_head">
                     <button type="button" class="o_dash_back o_dash_back_prev" t-on-click="goBack" t-esc="backLabel"/>
-                    <h1>工程時程</h1>
+                    <h1>施工進度表</h1>
                     <span class="o_dash_sp"/>
                     <span class="o_dash_date">今日　<t t-esc="todayLabel"/></span>
                 </div>
@@ -31,6 +32,17 @@
                         <input type="search" class="form-control form-control-sm o_dash_timeline_search" placeholder="輸入名稱或代號後按 Enter"
                                t-att-value="state.search" t-on-input="onSearchInput" t-on-keydown="onSearchSubmit"/>
                     </label>
+                    <div class="o_dash_timeline_field">
+                        <span>對齊方式</span>
+                        <div class="btn-group btn-group-sm o_dash_timeline_views" role="group" aria-label="對齊方式">
+                            <t t-foreach="viewOptions" t-as="option" t-key="option.key">
+                                <button type="button" class="btn" t-att-data-view="option.key" t-att-title="option.title"
+                                        t-att-class="state.view === option.key ? 'btn-primary' : 'btn-outline-secondary'"
+                                        t-att-aria-pressed="state.view === option.key ? 'true' : 'false'"
+                                        t-on-click="() => this.setView(option.key)" t-esc="option.label"/>
+                            </t>
+                        </div>
+                    </div>
                     <span class="o_dash_sp"/>
                     <div class="o_dash_timeline_pager">
                         <button type="button" class="o_dash_pager_btn o_dash_timeline_prev" t-att-disabled="!hasPrev" t-on-click="prevPage" title="上一頁" aria-label="上一頁"><i class="fa fa-chevron-left"/></button>
@@ -39,11 +51,74 @@
                     </div>
                 </div>
 
-                <div t-if="state.error" class="alert alert-danger o_dash_mt o_dash_timeline_error" role="alert">工程時程：<t t-esc="state.error"/></div>
+                <div t-if="state.error" class="alert alert-danger o_dash_mt o_dash_timeline_error" role="alert">施工進度表：<t t-esc="state.error"/></div>
 
                 <!-- 重新讀資料時保留上一次的圖（淡一點），不整塊閃掉 -->
                 <div class="o_dash_card o_dash_pad o_dash_mt o_dash_timeline_chart" t-att-class="{ o_dash_timeline_loading: state.loading }">
-                    <TimelineChart rows="state.rows" today="today" legend="legend" tracks="tracks" defaultZoom="defaultZoom"
+                    <!-- 百分比：每個工程上下兩條都是 0～100%，左端開工日、右端契約完工日 -->
+                    <t t-if="isRatioView">
+                        <div class="o_cy_tl_legend o_dash_ratio_legend" aria-label="圖例">
+                            <t t-foreach="ratioLegend" t-as="item" t-key="item.kind">
+                                <span class="o_cy_tl_legend_item">
+                                    <span class="o_cy_tl_swatch" t-att-class="'o_cy_tl_k_' + item.kind + (item.marker ? ' o_cy_tl_swatch_marker' : '') + (item.thin ? ' o_cy_tl_swatch_thin' : '')"/>
+                                    <t t-esc="item.label"/>
+                                </span>
+                            </t>
+                        </div>
+                        <div t-if="!state.rows.length" class="o_cy_tl_empty" t-esc="state.loading ? '載入中…' : '沒有符合條件的工程'"/>
+                        <div t-else="" class="o_dash_ratio" role="table" aria-label="施工進度表（百分比）">
+                            <div class="o_dash_ratio_row o_dash_ratio_head" role="row">
+                                <div class="o_dash_ratio_name" role="columnheader">工程</div>
+                                <div class="o_dash_ratio_kind" aria-hidden="true"/>
+                                <div class="o_dash_ratio_scale" role="columnheader" aria-label="0% 到 100%">
+                                    <t t-foreach="ratioTicks" t-as="tick" t-key="tick">
+                                        <span class="o_dash_ratio_tick" t-attf-style="left:#{tick}%;"><t t-esc="tick"/>%</span>
+                                    </t>
+                                </div>
+                                <div class="o_dash_ratio_text" role="columnheader">數字</div>
+                            </div>
+                            <t t-foreach="state.rows" t-as="row" t-key="row.id">
+                                <div class="o_dash_ratio_row" role="row" t-att-data-row="row.id">
+                                    <div class="o_dash_ratio_name" role="cell">
+                                        <div class="o_cy_tl_label_main">
+                                            <a href="#" class="o_cy_tl_name" t-att-title="row.label" t-on-click.prevent="() => this.openProject(row)" t-esc="row.label"/>
+                                            <span class="o_cy_tl_badge" t-att-class="'o_cy_tl_badge_' + row.badge.tone" t-esc="row.badge.text"/>
+                                        </div>
+                                        <div class="o_cy_tl_sub" t-att-title="row.sublabel" t-esc="row.sublabel"/>
+                                    </div>
+                                    <div class="o_dash_ratio_kind" aria-hidden="true"><span>工期</span><span>進度</span></div>
+                                    <div class="o_dash_ratio_bars" role="cell">
+                                        <t t-foreach="ratioTicks" t-as="tick" t-key="tick">
+                                            <span class="o_dash_ratio_grid" t-attf-style="left:#{tick}%;" aria-hidden="true"/>
+                                        </t>
+                                        <div class="o_dash_ratio_track o_dash_ratio_duration" t-att-title="row.ratio.duration.tip"
+                                             t-att-class="{ o_dash_ratio_none: !row.ratio.duration.ok }">
+                                            <t t-if="row.ratio.duration.ok">
+                                                <span class="o_dash_ratio_fill o_cy_tl_bar o_cy_tl_k_planned" data-bar="contract" style="left:0;width:100%;"/>
+                                                <span t-if="row.ratio.duration.extensionFrom !== null" class="o_dash_ratio_fill o_cy_tl_bar o_cy_tl_k_extension" data-bar="extension"
+                                                      t-attf-style="left:#{row.ratio.duration.extensionFrom}%;right:0;"/>
+                                                <span class="o_dash_ratio_fill o_cy_tl_bar o_cy_tl_k_dash_elapsed" data-bar="elapsed" t-attf-style="left:0;width:#{row.ratio.duration.elapsed}%;"/>
+                                            </t>
+                                        </div>
+                                        <div class="o_dash_ratio_track o_dash_ratio_progress" t-att-title="row.ratio.progress.tip">
+                                            <span class="o_dash_ratio_fill o_cy_tl_bar o_cy_tl_k_dash_scale" data-bar="progress_scale" style="left:0;width:100%;"/>
+                                            <t t-if="row.ratio.progress.ok">
+                                                <span class="o_dash_ratio_fill o_cy_tl_bar o_cy_tl_k_dash_planned_progress" data-bar="progress_planned" t-attf-style="left:0;width:#{row.ratio.progress.planned}%;"/>
+                                                <span class="o_dash_ratio_thin o_cy_tl_bar o_cy_tl_thin o_cy_tl_k_dash_actual_progress" data-bar="progress_actual" t-attf-style="left:0;width:#{row.ratio.progress.actual}%;"/>
+                                            </t>
+                                            <span t-if="row.ratio.progress.estimate !== null" class="o_dash_ratio_dot o_cy_tl_marker o_cy_tl_k_dash_estimate" data-marker="estimate" t-attf-style="left:#{row.ratio.progress.estimate}%;"/>
+                                        </div>
+                                        <div class="o_dash_ratio_dates"><span t-esc="row.ratio.startLabel"/><span t-esc="row.ratio.endLabel"/></div>
+                                    </div>
+                                    <div class="o_dash_ratio_text" role="cell">
+                                        <div class="o_dash_ratio_duration_text" t-esc="row.ratio.duration.text"/>
+                                        <div class="o_dash_ratio_progress_text" t-esc="row.ratio.progress.text"/>
+                                    </div>
+                                </div>
+                            </t>
+                        </div>
+                    </t>
+                    <TimelineChart t-else="" rows="state.rows" today="today" legend="legend" tracks="tracks" defaultZoom="defaultZoom"
                                    labelTitle="'工程'" emptyText="state.loading ? '載入中…' : '沒有符合條件的工程'"
                                    onRowClick.bind="openProject"/>
                 </div>
