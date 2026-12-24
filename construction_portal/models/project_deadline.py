@@ -82,6 +82,8 @@ DEADLINE_SOURCES = (
      'user_field': 'responsible_user_id', 'portal_url': '/construction/calendar'},
 )
 SOURCE_BY_MODEL = {source['model']: source for source in DEADLINE_SOURCES}
+# 不是期限來源、但會發站內提醒的模型（schedule_reminder.py）在手機上看哪一頁：施工排程沒有自己的頁，到工程首頁
+REMINDER_PORTAL_URLS = {'construction.weekly.schedule': '/construction/%(project_id)s'}
 # 手機送審頁（controllers/portal_misc.py portal_construction_reviews）的兩段：依序列出；anchor＝那一筆的錨點前綴
 # （要和上面 portal_url 的 #review-／#plan- 對得上）。兩個模型都在 construction_review（選裝，前台不依賴它）。
 REVIEW_PAGE_SECTIONS = (
@@ -125,7 +127,7 @@ class ProjectProject(models.Model):
     @api.model
     def _cy_deadline_portal_url(self, model, res_id, project_id):
         """手機前台看這一筆的網址；這個來源沒有手機頁、或網址需要工程而這筆沒掛工程 → False。"""
-        template = SOURCE_BY_MODEL.get(model, {}).get('portal_url')
+        template = SOURCE_BY_MODEL.get(model, {}).get('portal_url') or REMINDER_PORTAL_URLS.get(model)
         if not template or ('%(project_id)s' in template and not project_id):
             return False
         return template % {'id': res_id, 'project_id': project_id}

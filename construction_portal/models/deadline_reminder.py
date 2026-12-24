@@ -35,7 +35,8 @@ _logger = logging.getLogger(__name__)
 
 STAGE_SITE = 'site'
 STAGE_MANAGER = 'manager'
-STAGE_SELECTION = [(STAGE_SITE, '提醒現場'), (STAGE_MANAGER, '提醒主管')]
+STAGE_SCHEDULE = 'schedule'     # 施工排程、會議、會勘的前一天提醒（schedule_reminder.py）；紀錄同一張表
+STAGE_SELECTION = [(STAGE_SITE, '提醒現場'), (STAGE_MANAGER, '提醒主管'), (STAGE_SCHEDULE, '排定前提醒')]
 REMINDER_KEEP_DAYS = 90         # 提醒紀錄留到期限過後幾天（之後清掉；那時那個期限早就不會再提醒）
 MEMBER_MODEL = 'supervision.project.member'
 # 收件人讀不到那個工程時，內文裡工程名稱的位置改寫這個泛稱（淞源權限審查 low #1：

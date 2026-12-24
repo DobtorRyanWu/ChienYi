@@ -47,3 +47,4 @@ from . import test_inspection_pdf_and_caption  # 手機列印（PDF）與逐張�
 from . import test_photo_upload_shot_date  # 手機上傳頁的拍攝日期要真的存進去（淞源 2026-12-09）
 from . import test_portal_skin  # 手機前台換皮膚：只改自己的、沒選就是原版、樣式守則（2026-12-23）
 from . import test_portal_hud_day_20261224  # 新增自主檢查頁的頂列少了「開工第幾天」（2026-12-24）
+from . import test_schedule_reminder  # 施工排程、會議、會勘前一天的站內提醒（1223 會議 m1223-11，2026-12-24）
