@@ -321,6 +321,10 @@ class TestBriefingCharts(DashIndicatorCase):
         extra = self._as(self.manager, bare)._briefing_schedule_extra(TODAY)
         self.assertEqual([item['key'] for item in extra['data']['bars']], ['elapsed'])
         self.assertEqual(dict(extra['data']['rows'])['進度'], '未建進度表')
+        bare.contract_amount = 1000000
+        extra = self._as(self.manager, bare)._briefing_schedule_extra(TODAY)
+        self.assertEqual([item['key'] for item in extra['data']['bars']], ['elapsed'], '有契約金額但還沒有估驗：不畫 0%')
+        self.assertEqual(dict(extra['data']['rows'])['估驗'], '尚無估驗')
         bare.write({'contract_start_date': False, 'contract_end_date': False})
         with self.assertRaisesRegex(UserError, '施工進度表'):
             self._as(self.manager, bare)._briefing_schedule_extra(TODAY)

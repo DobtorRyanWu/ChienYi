@@ -96,6 +96,8 @@
 .cy-dash .cy-ratio-k-contract { background: var(--wb-blue); }
 .cy-dash .cy-ratio-k-extension { background: var(--wb-warn); }
 .cy-dash .cy-ratio-k-elapsed { background: var(--wb-green); }
+/* 已過工期上下各縮 3px（同電腦版）：進入展延期後，底下的契約工期、展延還看得到 */
+.cy-dash .cy-ratio-fill.cy-ratio-k-elapsed { top: 3px; bottom: 3px; }
 .cy-dash .cy-ratio-k-planned { background: var(--wb-warn); }
 .cy-dash .cy-ratio-k-actual { background: var(--wb-green); }
 .cy-dash .cy-ratio-k-estimate { background: var(--wb-t1); }

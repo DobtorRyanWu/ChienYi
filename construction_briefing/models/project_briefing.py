@@ -492,7 +492,7 @@ class ProjectProjectBriefing(models.Model):
             add_bar('actual', _('實際進度'), progress['actual'])
         rows.append((_('進度'), progress_values['progress.gap']))
         estimate = self._briefing_estimate_values(cutoff)
-        if estimate['estimate.percent']:
+        if estimate['estimate.percent'] and int(estimate['estimate.count']):     # 還沒有估驗時占比也是 0.0，不能畫成一條
             add_bar('estimate', _('已估驗'), float(estimate['estimate.percent'].replace(',', '')))
         rows.append((_('估驗'), estimate['estimate.text']))
         start, end, original = self.contract_start_date, self.contract_end_date, self.original_contract_end_date

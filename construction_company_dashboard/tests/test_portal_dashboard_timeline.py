@@ -15,6 +15,7 @@ from unittest.mock import patch
 from freezegun import freeze_time
 
 from odoo.tests import TransactionCase, tagged
+from odoo.tools import file_open
 
 from odoo.addons.construction_company_dashboard.controllers import portal_dashboard as dash_ctrl
 from odoo.addons.construction_company_dashboard.controllers.portal_dashboard import ConstructionDashboard
@@ -242,6 +243,11 @@ class TestPortalDashboardRatioRow(TransactionCase):
         self.assertEqual(item['progress'], {'ok': True, 'planned': 50.0, 'actual': 40.0, 'estimate': 25.0,
                                             'text': '預定 50.0%　實際 40.0%　落後 10.0%　已估驗 25.0%'})
         self.assertEqual((item['start_label'], item['end_label']), ('2026/09/03', '2026/12/31'))
+
+    def test_elapsed_bar_does_not_hide_the_extension(self):
+        """已過工期的綠條上下縮窄：進入展延期後，底下的展延還看得到（同電腦版）。"""
+        with file_open('construction_company_dashboard/static/src/portal/dashboard.css') as stream:
+            self.assertIn('.cy-dash .cy-ratio-fill.cy-ratio-k-elapsed { top: 3px; bottom: 3px; }', stream.read())
 
     def test_extension_starts_from_the_same_day_as_elapsed(self):
         # 沒填實際開工：從契約開工 09-01 算，91／122 天

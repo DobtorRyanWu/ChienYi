@@ -18,5 +18,9 @@
                 <i class="fa fa-file-powerpoint-o me-1"/>放進查核簡報
             </button>
         </xpath>
+        <!-- 日期看法是共用的時程元件，沒有放按鈕的位置：告訴人去哪裡放 -->
+        <xpath expr="//div[hasclass('o_dash_timeline_filters')]/span[hasclass('o_dash_sp')]" position="before">
+            <span t-if="briefing.allowed and !isRatioView" class="text-muted small o_dash_schedule_briefing_hint">切到「百分比」可以放進查核簡報</span>
+        </xpath>
     </t>
 </templates>

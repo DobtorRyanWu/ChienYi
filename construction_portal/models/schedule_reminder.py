@@ -45,6 +45,13 @@ WEEKDAY_LABELS = ('一', '二', '三', '四', '五', '六', '日')
 class ConstructionScheduleReminder(models.Model):
     _inherit = 'construction.deadline.reminder'
 
+    @api.model
+    def _schedule_company(self, source, record):
+        """提前幾天看哪家公司的設定：會議、會勘看事項自己的公司（營造廠在監造公司的工程上建的，照營造廠的設定）。"""
+        if record._name == EVENT_MODEL:
+            return record.company_id
+        return self._reminder_company(source, record)
+
     # ── 通知誰 ────────────────────────────────────────────────────────────
     @api.model
     def _schedule_recipients(self, record):
@@ -120,23 +127,31 @@ class ConstructionScheduleReminder(models.Model):
                 (date_field, '<', Project._cy_deadline_bound(field, horizon)),
             ]
             for record in Model.search(domain, order=f'{date_field}, id'):
-                day = to_local_date(record[date_field]) if field.type == 'datetime' else record[date_field]
-                days_left = (day - today).days
-                if days_left > self._reminder_company(source, record).schedule_remind_days \
-                        or self._schedule_is_over(record):
-                    continue
-                if self.search_count([('res_model', '=', record._name), ('res_id', '=', record.id),
-                                      ('stage', '=', STAGE_SCHEDULE), ('deadline', '=', day)]):
-                    continue
-                users = self._schedule_recipients(record)
-                if not users:
-                    continue        # 沒有人可通知就不記：之後加了成員還來得及提醒
-                title = record.week_display if record._name == WEEKLY_MODEL else record.name
-                message = self._reminder_send(
-                    record, title, self._schedule_body(record, day, days_left, users), users)
-                self.create({
-                    'res_model': record._name, 'res_id': record.id, 'stage': STAGE_SCHEDULE, 'deadline': day,
-                    'notified_on': today, 'partner_ids': [(6, 0, users.partner_id.ids)], 'message_id': message.id})
-                sent += 1
+                try:
+                    with self.env.cr.savepoint():       # 一筆出錯只跳過那一筆，其他的照常發
+                        sent += self._schedule_remind_one(source, record, today)
+                except Exception:
+                    _logger.exception('排定事項提醒：%s 沒有發成', record)
         _logger.info('排定事項提醒：%s 則', sent)
         return sent
+
+    @api.model
+    def _schedule_remind_one(self, source, record, today):
+        """提醒一筆；回傳這次有沒有發。"""
+        value = record[source['date_field']]
+        day = to_local_date(value) if record._fields[source['date_field']].type == 'datetime' else value
+        days_left = (day - today).days
+        if days_left > self._schedule_company(source, record).schedule_remind_days or self._schedule_is_over(record):
+            return False
+        if self.search_count([('res_model', '=', record._name), ('res_id', '=', record.id),
+                              ('stage', '=', STAGE_SCHEDULE), ('deadline', '=', day)]):
+            return False
+        users = self._schedule_recipients(record)
+        if not users:
+            return False        # 沒有人可通知就不記：之後加了成員還來得及提醒
+        title = record.week_display if record._name == WEEKLY_MODEL else record.name
+        message = self._reminder_send(record, title, self._schedule_body(record, day, days_left, users), users)
+        self.create({
+            'res_model': record._name, 'res_id': record.id, 'stage': STAGE_SCHEDULE, 'deadline': day,
+            'notified_on': today, 'partner_ids': [(6, 0, users.partner_id.ids)], 'message_id': message.id})
+        return True

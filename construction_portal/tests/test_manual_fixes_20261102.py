@@ -174,6 +174,20 @@ class TestPortalManualFixes(TransactionCase):
         self.assertIsNotNone(vals, html)
         self.assertIn('MF 本週目標工項', vals['week_target'])
 
+    def test_reminder_link_shows_the_coming_week(self):
+        """施工排程的提醒前一天就發：點進來要看到即將開始的那一週，平常打開還是本週。"""
+        current = self._make_schedule()
+        coming = self.env['construction.weekly.schedule'].create({
+            'supervision_project_id': self.project.id, 'week_start': current.week_start + timedelta(days=7)})
+        self.env['construction.weekly.schedule.line'].create({'schedule_id': coming.id, 'task_id': self.task.id})
+        page = self.ctrl.portal_construction_project_detail
+        for param, expected in ((str(coming.id), '即將開始：%s' % coming.week_display), (None, current.week_display),
+                                (str(current.id), current.week_display), ('亂填', current.week_display), ('0', current.week_display)):
+            vals, html = self._drive(self.worker, page, self.project.id, **({'schedule': param} if param else {}))
+            self.assertIsNotNone(vals, html)
+            self.assertEqual(vals['week_display'], expected, param)
+            self.assertIn('id="cy-week"', html)
+
     @freeze_time(TAIWAN_MONDAY_1AM_UTC)
     def test_p2d_week_target_on_taiwan_monday_before_8am(self):
         """台灣週一 0～8 點：日誌清單、工程首頁的「本週目標」要是台灣這一週的排程，不是 UTC 還停著的上一週。"""

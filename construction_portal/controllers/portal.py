@@ -702,10 +702,16 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
                 ('week_start', '<=', today),
                 ('week_end', '>=', today),
             ], limit=1, order='week_start desc')
+            # 從施工排程的提醒點進來（?schedule=）：還沒開始的那一週也要看得到；已經過去的照舊看本週
+            reminded_id = str(kw.get('schedule') or '')
+            reminded = WeeklySchedule.search([
+                ('id', '=', int(reminded_id)), ('supervision_project_id', '=', project.id), ('week_start', '>', today),
+            ]) if reminded_id.isdecimal() else WeeklySchedule
+            schedule = reminded or schedule
             if schedule:
                 # sudo 只讀：前台帳號沒有 project.task 讀權；schedule 已由非 sudo 查詢限定在本專案
                 weekly_lines = schedule.sudo().line_ids
-                week_display = schedule.week_display or ''
+                week_display = ('即將開始：' if reminded else '') + (schedule.week_display or '')
                 # 組合本週目標文字
                 task_names = [l.task_name or l.task_id.name for l in weekly_lines if l.task_name or l.task_id]
                 week_target = ' + '.join(task_names[:3])

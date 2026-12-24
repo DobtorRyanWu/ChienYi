@@ -76,9 +76,13 @@ class ConstructionDeadlineReminder(models.Model):
     # ── 通知誰 ────────────────────────────────────────────────────────────
     @api.model
     def _reminder_can_read(self, user, record):
-        """user 自己讀不讀得到這一筆（ACL＋紀錄規則）。讀不到的人不通知——通知內文會帶出標題。"""
+        """user 自己讀不讀得到這一筆（ACL＋紀錄規則）。讀不到的人不通知——通知內文會帶出標題。
+
+        在後台手動執行排程時，context 帶著管理員勾選的公司：
+        要換成收件人自己的公司，才跟每天自動跑的一樣（只拿掉不行：with_context 會自己補回去）。"""
         try:
-            Model = self.env[record._name].with_user(user).sudo(False).with_context(active_test=False)
+            Model = self.env[record._name].with_user(user).sudo(False).with_context(
+                active_test=False, allowed_company_ids=user.sudo().company_ids.ids)
             return bool(Model.search_count([('id', '=', record.id)]))
         except AccessError:
             return False

@@ -36,8 +36,9 @@ class ResCompany(models.Model):
         get_param = self.env['ir.config_parameter'].sudo().get_param
         for company in self:
             value = get_param(SCHEDULE_DAYS_PARAM % company._origin.id) if company._origin.id else False
-            # 有人直接改系統參數、改成不是數字的：當作沒設過，不要讓公司表單和每日提醒都打不開
-            company.schedule_remind_days = int(value) if value and value.isdecimal() else DEFAULT_SCHEDULE_DAYS
+            # 有人直接改系統參數、改成不是數字的：當作沒設過，不要讓公司表單和每日提醒都打不開；超過上限的當作上限
+            company.schedule_remind_days = (
+                min(int(value), MAX_REMIND_DAYS) if value and value.isdecimal() else DEFAULT_SCHEDULE_DAYS)
 
     def _inverse_schedule_remind_days(self):
         set_param = self.env['ir.config_parameter'].sudo().set_param

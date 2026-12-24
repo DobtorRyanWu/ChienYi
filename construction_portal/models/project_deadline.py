@@ -82,8 +82,9 @@ DEADLINE_SOURCES = (
      'user_field': 'responsible_user_id', 'portal_url': '/construction/calendar'},
 )
 SOURCE_BY_MODEL = {source['model']: source for source in DEADLINE_SOURCES}
-# 不是期限來源、但會發站內提醒的模型（schedule_reminder.py）在手機上看哪一頁：施工排程沒有自己的頁，到工程首頁
-REMINDER_PORTAL_URLS = {'construction.weekly.schedule': '/construction/%(project_id)s'}
+# 不是期限來源、但會發站內提醒的模型（schedule_reminder.py）在手機上看哪一頁：施工排程沒有自己的頁，到工程首頁的「本週進度」
+# （帶排程 id：前一天點進去要看到明天開始的那一週，不是這一週）
+REMINDER_PORTAL_URLS = {'construction.weekly.schedule': '/construction/%(project_id)s?schedule=%(id)s#cy-week'}
 # 手機送審頁（controllers/portal_misc.py portal_construction_reviews）的兩段：依序列出；anchor＝那一筆的錨點前綴
 # （要和上面 portal_url 的 #review-／#plan- 對得上）。兩個模型都在 construction_review（選裝，前台不依賴它）。
 REVIEW_PAGE_SECTIONS = (

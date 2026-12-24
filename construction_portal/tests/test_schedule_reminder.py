@@ -8,6 +8,7 @@
 ④ 天數讀公司設定。  ⑤ 只有站內通知；讀不到那一筆的人不通知、讀不到的工程不寫名稱。
 """
 from datetime import date, datetime
+from unittest.mock import patch
 
 from freezegun import freeze_time
 
@@ -201,9 +202,51 @@ class TestScheduleReminder(TransactionCase):
         self.env['ir.config_parameter'].sudo().set_param(SCHEDULE_DAYS_PARAM % other.id, '亂填')
         other.invalidate_recordset(['schedule_remind_days'])
         self.assertEqual(other.schedule_remind_days, 1, '系統參數被改成不是數字：當作沒設過')
+        self.env['ir.config_parameter'].sudo().set_param(SCHEDULE_DAYS_PARAM % other.id, '99999999999')
+        other.invalidate_recordset(['schedule_remind_days'])
+        self.assertEqual(other.schedule_remind_days, MAX_REMIND_DAYS, '直接改系統參數超過上限：當作上限，排程不會算到爆')
+        self._run()
         for days in (-1, MAX_REMIND_DAYS + 1):
             with self.assertRaises(ValidationError, msg=days), self.cr.savepoint():
                 self.company.write({'schedule_remind_days': days})
+
+    @freeze_time(THURSDAY_NOON)
+    def test_event_uses_its_own_company_days(self):
+        """營造廠在監造公司的工程上建的會議：提前幾天照營造廠（事項自己的公司）的設定，不是工程的公司。"""
+        contractor = self.env['res.company'].create({'name': 'SCH 營造廠'})
+        contractor.write({'schedule_remind_days': 3})
+        self.field.write({'company_ids': [(4, contractor.id)]})
+        start = datetime(2026, 11, 8, 6, 0)         # 3 天後
+        own = self._event(start, company_id=contractor.id)
+        ours = self._event(start)
+        self._run()
+        self.assertEqual(self._notified(own), [(date(2026, 11, 8), ['sch_field'])])
+        self.assertEqual(self._notified(ours), [], '監造公司自己的會議照監造公司的 1 天')
+
+    @freeze_time(THURSDAY_NOON)
+    def test_manual_run_ignores_the_admins_selected_companies(self):
+        other = self.env['res.company'].create({'name': 'SCH 管理員勾的公司'})
+        event = self._event(datetime(2026, 11, 6, 6, 0))
+        self.Reminder.with_context(allowed_company_ids=other.ids)._cron_send_schedule_reminders()
+        self.assertEqual(self._notified(event), [(FRIDAY, ['sch_field'])])
+
+    @freeze_time(THURSDAY_NOON)
+    def test_one_broken_record_does_not_stop_the_others(self):
+        broken, fine = self._event(datetime(2026, 11, 6, 1, 0)), self._event(datetime(2026, 11, 6, 6, 0))
+        model = type(self.Reminder)
+        original = model._schedule_recipients
+
+        def recipients(reminder, record):
+            if record == broken:
+                raise ValueError('SCH 壞掉的一筆')
+            return original(reminder, record)
+        with patch.object(model, '_schedule_recipients', recipients), \
+                self.assertLogs('odoo.addons.construction_portal.models.schedule_reminder', 'ERROR') as logs:
+            self._run()
+        self.assertEqual(len(logs.output), 1)
+        self.assertEqual((self._notified(broken), self._notified(fine)), ([], [(FRIDAY, ['sch_field'])]))
+        self._run()
+        self.assertEqual(len(self._rows(broken)), 1, '修好之後再跑會補上')
 
     # ── ⑤ 只發站內、權限 ────────────────────────────────────────────────
     @freeze_time(THURSDAY_NOON)
@@ -221,7 +264,7 @@ class TestScheduleReminder(TransactionCase):
             items = ConstructionPortal()._get_portal_notifications(limit=50)
         urls = {(item['msg'].model, item['msg'].res_id): item['url'] for item in items}
         self.assertEqual(urls.get((EVENT_MODEL, event.id)), '/construction/calendar')
-        self.assertEqual(urls.get((WEEKLY_MODEL, schedule.id)), '/construction/%s' % self.project.id)
+        self.assertEqual(urls.get((WEEKLY_MODEL, schedule.id)), '/construction/%s?schedule=%s#cy-week' % (self.project.id, schedule.id))
 
     @freeze_time(THURSDAY_NOON)
     def test_unreadable_record_or_project_is_not_leaked(self):

@@ -476,7 +476,7 @@
                     <t t-call="construction_portal.portal_deadline_block"/>
 
                     <!-- 本週進度（大卡：預定%/實際%/差異%）-->
-                    <div class="cy-sec-divider"><span>本週進度</span></div>
+                    <div class="cy-sec-divider" id="cy-week"><span>本週進度</span></div>
                     <a t-attf-href="#{request.env.user._phone_can('p.daily_log', 'create') and '/construction/' + str(project.id) + '/daily-log/new' or '#'}"
                        class="cy-week-progress-card" style="text-decoration: none; color: inherit; display: block;">
                         <div style="font-size: 0.9rem; color: var(--wb-t2); margin-bottom: 8px;">
