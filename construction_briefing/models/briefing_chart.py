@@ -11,12 +11,19 @@ action_remove 兩個入口，兩個都先問「能不能產出查核簡報」（
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
-from odoo.addons.construction_company_dashboard.models.dashboard_charts import CATALOG_BY_KEY, CHART_CATALOG
+from odoo.addons.construction_company_dashboard.models.dashboard_charts import CHART_CATALOG
 
 # 一定要是 list：寫成 tuple 時 Odoo 不會登記選項，畫面上那一欄是空白（12-24 實看抓到）
 CHART_TYPE_LABELS = [('bar', '柱狀圖'), ('pie', '圓餅圖'), ('radar', '雷達圖')]
 # 一份簡報最多加放幾張：每一張都要重算一次資料、多一張投影片
 MAX_CHARTS_PER_PROJECT = 12
+# 施工進度表（使用者 2026-12-24：「放進查核簡報」「只放那個工程的」）：不是統計圖表頁的資料集，只有簡報這邊有。
+# 一律畫橫條、只有這個工程自己的工期與進度，算到資料截止日
+SCHEDULE_DATASET = 'schedule'
+BRIEFING_CATALOG = CHART_CATALOG + (
+    {'key': SCHEDULE_DATASET, 'label': '施工進度表', 'unit': '%', 'chart_types': ('bar',), 'date_label': False},)
+BRIEFING_BY_KEY = {entry['key']: entry for entry in BRIEFING_CATALOG}
+SCHEDULE_PERIOD_LABEL = '到資料截止日'
 ALL_PERIOD_LABEL = '全部期間'
 OPEN_START_LABEL = '最早'
 OPEN_END_LABEL = '最新'
@@ -29,7 +36,7 @@ class ConstructionBriefingChart(models.Model):
 
     project_id = fields.Many2one('project.project', string='工程', required=True, index=True, ondelete='cascade')
     sequence = fields.Integer(string='順序', default=10)
-    dataset = fields.Selection([(entry['key'], entry['label']) for entry in CHART_CATALOG], string='統計圖', required=True)
+    dataset = fields.Selection([(entry['key'], entry['label']) for entry in BRIEFING_CATALOG], string='統計圖', required=True)
     chart_type = fields.Selection(CHART_TYPE_LABELS, string='圖型', required=True)
     date_from = fields.Date(string='開始日')
     date_to = fields.Date(string='結束日')
@@ -42,7 +49,9 @@ class ConstructionBriefingChart(models.Model):
 
     @api.model
     def _period_text(self, dataset, start, end):
-        if not CATALOG_BY_KEY.get(dataset, {}).get('date_label'):
+        if dataset == SCHEDULE_DATASET:
+            return SCHEDULE_PERIOD_LABEL
+        if not BRIEFING_BY_KEY.get(dataset, {}).get('date_label'):
             return _('今日')
         if not start and not end:
             return ALL_PERIOD_LABEL
@@ -52,14 +61,17 @@ class ConstructionBriefingChart(models.Model):
     def _compute_display_name(self):
         types = dict(CHART_TYPE_LABELS)
         for chart in self:
-            label = CATALOG_BY_KEY.get(chart.dataset, {}).get('label') or ''
+            label = BRIEFING_BY_KEY.get(chart.dataset, {}).get('label') or ''
+            if chart.dataset == SCHEDULE_DATASET:       # 只有一種畫法，不用寫圖型
+                chart.display_name = '%s（%s）' % (label, chart.period_label)
+                continue
             chart.display_name = '%s・%s（%s）' % (label, types.get(chart.chart_type, ''), chart.period_label)
 
     @api.constrains('dataset', 'chart_type', 'date_from', 'date_to')
     def _check_chart(self):
         for chart in self:
-            if chart.chart_type not in CATALOG_BY_KEY[chart.dataset]['chart_types']:
-                raise ValidationError(_('「%s」不能畫成這種圖。') % CATALOG_BY_KEY[chart.dataset]['label'])
+            if chart.chart_type not in BRIEFING_BY_KEY[chart.dataset]['chart_types']:
+                raise ValidationError(_('「%s」不能畫成這種圖。') % BRIEFING_BY_KEY[chart.dataset]['label'])
             if chart.date_from and chart.date_to and chart.date_from > chart.date_to:
                 raise ValidationError(_('期間的開始日不能晚於結束日。'))
 
@@ -74,10 +86,10 @@ class ConstructionBriefingChart(models.Model):
             raise UserError(_('請先在上面選一個工程。'))
         project._briefing_check_user()
         project.check_access('read')
-        if dataset not in CATALOG_BY_KEY:
+        if dataset not in BRIEFING_BY_KEY:
             raise UserError(_('不認得的統計圖：%s') % dataset)
         start, end = project._dash_chart_period(date_from, date_to)
-        if not CATALOG_BY_KEY[dataset]['date_label']:
+        if not BRIEFING_BY_KEY[dataset]['date_label']:
             start = end = None                      # 這種圖只有今天的數字，不看期間
         existing = self.search([('project_id', '=', project.id)])
         same = existing.filtered(lambda chart: (chart.dataset, chart.chart_type, chart.date_from or None, chart.date_to or None)

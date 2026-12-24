@@ -6,10 +6,11 @@
 //   * 一條數列的柱狀圖，每根柱子同一個顏色；類別本身有好／壞意義（合格、不合格）才用狀態色，旁邊一定有文字。
 //   * 多條數列、圓餅的各塊：用固定順序的序列色，顏色跟著項目走（換篩選條件不重新配色）。
 //   * 文字一律用墨色，不用資料色。
-import { Component, onWillStart, onWillUnmount, useEffect, useRef, useState } from "@odoo/owl";
+import { Component, onWillStart, onWillUnmount, useEffect, useExternalListener, useRef, useState } from "@odoo/owl";
 import { loadJS } from "@web/core/assets";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
+import { useDebounced } from "@web/core/utils/timing";
 import { Layout } from "@web/search/layout";
 import {
     LOAD_FAILED_MESSAGE, PROJECT_MODEL, STATUS_OK, backLabel, formatDateLabel, formatQty, goBack,
@@ -30,7 +31,7 @@ const PERIOD_MONTH = "month";
 const PERIOD_QUARTER = "quarter";
 const PERIOD_YEAR = "year";
 const PERIOD_ALL = "all";
-const PERIOD_CUSTOM = "custom";
+export const PERIOD_CUSTOM = "custom";
 const PERIOD_OPTIONS = [
     { key: PERIOD_MONTH, label: "本月" },
     { key: PERIOD_QUARTER, label: "近 3 個月" },
@@ -74,6 +75,9 @@ const PIE_TABLE_SWATCH_GAP = 10;
 const PIE_TABLE_GAP = 40;               // 圓餅跟表中間
 const PIE_TABLE_MAX_WIDTH_RATIO = 0.56; // 表最多占整張圖多寬；名稱太長就折行，不擠掉圓餅
 const PIE_TABLE_MIN_CANVAS_WIDTH = 640; // 比這還窄（手機）放不下表：退回圖下方的圖例
+const PIE_TABLE_HEAD_SPACE = 70;       // 表上面的標題、副標題與留白要多高
+const EXPORT_SCALE_STEP = 0.1;
+const RESIZE_DELAY = 150;              // 視窗縮放停下來多久才重畫（毫秒）
 const PIE_TABLE_NAME_HEAD = "項目";
 const PIE_TABLE_SHARE_HEAD = "占比";
 const PIE_TABLE_TOTAL = "合計";
@@ -288,6 +292,13 @@ export class CompanyDashboardCharts extends Component {
             },
             () => [this.state.data, this.state.chartType, this.state.loading]
         );
+        // 圓餅旁邊的表照畫布寬度排（名稱折幾行、放不放得下），視窗縮放後要重排；柱狀、雷達由 Chart.js 自己縮放
+        const redrawPie = useDebounced(() => {
+            if (this.chart && this.effectiveChartType === CHART_PIE) {
+                this.renderChart();
+            }
+        }, RESIZE_DELAY);
+        useExternalListener(window, "resize", redrawPie);
         onWillUnmount(() => this.destroyChart());
     }
 
@@ -655,6 +666,7 @@ export class CompanyDashboardCharts extends Component {
         options.plugins.dashPieTable = {
             enabled: true,
             table,
+            neededHeight: table ? table.height + this.px(PIE_TABLE_HEAD_SPACE) : 0,
             marginRight: this.px(LAYOUT_PADDING_RIGHT),
             fontSize: this.px(PIE_TABLE_FONT_SIZE),
             headFontSize: this.px(PIE_TABLE_HEAD_FONT_SIZE),
@@ -747,7 +759,21 @@ export class CompanyDashboardCharts extends Component {
         if (!canvas || !this.hasValues || !window.Chart) {
             return;
         }
-        this.chart = new window.Chart(canvas.getContext("2d"), this.buildConfig());
+        // 圓餅的表比樣式表給的高度還高（視窗窄、或名稱折行）時把圖加高，不然最下面的「合計」會被切掉
+        const box = canvas.parentElement;
+        box.style.height = "";
+        const config = this.buildConfig();
+        const neededHeight = this.neededHeight(config);
+        if (neededHeight > box.clientHeight) {
+            box.style.height = `${neededHeight}px`;
+        }
+        this.chart = new window.Chart(canvas.getContext("2d"), config);
+    }
+
+    /** 這張圖至少要多高才放得下（圓餅旁邊的表）；其他圖型沒有限制 */
+    neededHeight(config) {
+        const pie = config.options.plugins.dashPieTable;
+        return (pie && pie.neededHeight) || 0;
     }
 
     buildConfig() {
@@ -764,7 +790,12 @@ export class CompanyDashboardCharts extends Component {
         this.exportScale = EXPORT_SCALE;
         let exportChart = null;
         try {
-            const config = this.buildConfig();
+            let config = this.buildConfig();
+            // 下載的圖尺寸固定：表放不下時把字縮小一點，直到放得下
+            while (this.neededHeight(config) > EXPORT_HEIGHT && this.exportScale > SCREEN_SCALE) {
+                this.exportScale = Math.max(this.exportScale - EXPORT_SCALE_STEP, SCREEN_SCALE);
+                config = this.buildConfig();
+            }
             config.options.responsive = false;
             config.options.devicePixelRatio = 1;
             exportChart = new window.Chart(canvas.getContext("2d"), config);

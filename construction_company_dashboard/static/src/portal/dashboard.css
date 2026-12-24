@@ -66,3 +66,36 @@
 .cy-dash .cy-dash-tone-muted { color: var(--wb-t3); }
 .cy-dash .cy-dash-pager { display: flex; justify-content: center; align-items: center; gap: 16px; margin: 12px 0 24px; }
 .cy-dash .cy-dash-pager a { color: var(--wb-brand-dark); font-weight: 700; text-decoration: none; }
+
+/* 施工進度表的百分比看法（2026-12-24）：每個工程兩條 0～100% 的尺。顏色只是輔助，每一條的數字都同時寫成文字 */
+.cy-dash .cy-ratio-legend {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 0 0 10px; padding: 0;
+  font-size: 0.75rem; color: var(--wb-t2);
+}
+.cy-dash .cy-ratio-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.cy-dash .cy-ratio-swatch { flex: none; width: 18px; height: 10px; border-radius: 3px; }
+.cy-dash .cy-ratio-swatch-thin { height: 4px; }
+.cy-dash .cy-ratio-swatch-dot { width: 10px; height: 10px; border-radius: 50%; }
+.cy-dash .cy-ratio-row {
+  background: var(--wb-bg2); border: 1px solid var(--wb-bdr-soft); border-radius: var(--wb-radius);
+  padding: 12px 14px; margin-bottom: 10px; box-shadow: var(--wb-shadow); color: var(--wb-t1);
+}
+.cy-dash .cy-ratio-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.cy-dash .cy-ratio-name { font-weight: 800; font-size: 0.95rem; color: var(--wb-t1); text-decoration: underline; min-width: 0; overflow-wrap: anywhere; }
+.cy-dash .cy-ratio-line { display: flex; align-items: center; gap: 8px; }
+.cy-dash .cy-ratio-kind { flex: none; width: 2.4em; font-size: 0.78rem; font-weight: 700; color: var(--wb-t2); }
+.cy-dash .cy-ratio-track { position: relative; flex: 1; height: 14px; border-radius: 4px; background: var(--wb-bg3); }
+.cy-dash .cy-ratio-none { background: transparent; border: 1px dashed var(--wb-bdr); }
+.cy-dash .cy-ratio-fill { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
+.cy-dash .cy-ratio-thin { position: absolute; top: 5px; height: 4px; border-radius: 2px; }
+.cy-dash .cy-ratio-dot {
+  position: absolute; top: 1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; border: 2px solid var(--wb-bg2);
+}
+.cy-dash .cy-ratio-text { margin: 2px 0 8px calc(2.4em * 0.78 + 8px); font-size: 0.82rem; color: var(--wb-t1); overflow-wrap: anywhere; }
+.cy-dash .cy-ratio-dates { display: flex; justify-content: space-between; margin-left: calc(2.4em * 0.78 + 8px); font-size: 0.72rem; color: var(--wb-t2); }
+.cy-dash .cy-ratio-k-contract { background: var(--wb-blue); }
+.cy-dash .cy-ratio-k-extension { background: var(--wb-warn); }
+.cy-dash .cy-ratio-k-elapsed { background: var(--wb-green); }
+.cy-dash .cy-ratio-k-planned { background: var(--wb-warn); }
+.cy-dash .cy-ratio-k-actual { background: var(--wb-green); }
+.cy-dash .cy-ratio-k-estimate { background: var(--wb-t1); }

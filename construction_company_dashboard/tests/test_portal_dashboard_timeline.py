@@ -5,6 +5,7 @@
 * 哪幾個工程有一列＝卡片頁同一個人、同一個篩選看得到的工程（兩個方向都比：不能多、不能少）；
 * 一列裡的橫條與名稱下面那行字（期望值照夾具的日期用手算）；讀不到進度時寫原因、不畫細線、不用 0% 冒充；
 * 被預設拒絕的帳號：說原因、沒有任何一列；分頁、刻度、兩頁之間的分頁列。
+2026-12-24 起預設是「百分比」看法（使用者：「好做成百分比」）：日期那一種的測試一律帶 view=date，百分比的在 *Ratio* 那幾支。
 """
 import re
 from datetime import date
@@ -106,13 +107,15 @@ class TestPortalDashboardTimelineRow(TransactionCase):
 @tagged('post_install', '-at_install', 'construction_company_dashboard')
 class TestPortalDashboardTimeline(PortalDashCase):
 
-    def _timeline(self, user, **params):
+    def _timeline(self, user, view='date', **params):
+        params = dict(params, view=view)
         return self._drive(user, self.dash.construction_dashboard_timeline, params=params, **params)
 
     def _row_ids(self, user, **params):
         vals, html = self._timeline(user, **params)
         self.assertIsNotNone(vals, f'{user.login}：應渲染時程頁而不是被導走：{html}')
-        ids = [int(item['id'].split('-')[1]) for group in vals['chart']['groups'] for item in group['rows']]
+        items = vals['ratio_rows'] or [item for group in vals['chart']['groups'] for item in group['rows']]
+        ids = [int(item['id'].split('-')[1]) for item in items]
         self.assertEqual(sorted(ids), sorted(int(i) for i in ROW_ID.findall(html)), '畫面上的列要與資料一致')
         return ids
 
@@ -120,8 +123,9 @@ class TestPortalDashboardTimeline(PortalDashCase):
         """每個角色在時程頁看到的工程＝卡片頁看到的工程（預設施工中、state=all 兩種都比）。"""
         for user in (self.boss_a, self.boss_b, self.leader_a, self.field_a, self.sup_leader, self.mgr):
             for params in ({}, {'state': 'all'}):
-                self.assertCountEqual(self._row_ids(user, **params), self._card_ids(user, **params),
-                                      f'{user.login} {params}')
+                for view in ('ratio', 'date'):
+                    self.assertCountEqual(self._row_ids(user, view=view, **params), self._card_ids(user, **params),
+                                          f'{user.login} {params} {view}')
         # 寫死的對照（不靠卡片頁）：營造廠 A 的老闆看不到只有 B 的工程，B 的老闆看不到 A 的
         self.assertNotIn(self.pb.id, self._row_ids(self.boss_a, state='all'))
         self.assertIn(self.pa.id, self._row_ids(self.boss_a, state='all'))
@@ -171,8 +175,12 @@ class TestPortalDashboardTimeline(PortalDashCase):
             self.assertCountEqual(seen, [p.id for p in (self.pa, self.ps, self.pr, self.pe, self.pn, self.pt)])
             vals, html = self._timeline(self.boss_a, state='all', page=2, zoom='week')
             # 換頁保留篩選與刻度；換刻度保留篩選與頁碼
-            self.assertIn('href="/construction/dashboard/timeline?state=all&amp;zoom=week&amp;page=3"', html)
-            self.assertIn('href="/construction/dashboard/timeline?state=all&amp;page=2&amp;zoom=month"', html)
+            self.assertIn('href="/construction/dashboard/timeline?state=all&amp;view=date&amp;zoom=week&amp;page=3"', html)
+            self.assertIn('href="/construction/dashboard/timeline?state=all&amp;page=2&amp;view=date&amp;zoom=month"', html)
+            # 換看法保留篩選與頁碼；百分比看法換頁也留在百分比
+            self.assertIn('href="/construction/dashboard/timeline?state=all&amp;page=2&amp;view=ratio"', html)
+            ratio_html = self._timeline(self.boss_a, view='ratio', state='all', page=2)[1]
+            self.assertIn('href="/construction/dashboard/timeline?state=all&amp;view=ratio&amp;page=3"', ratio_html)
             self.assertEqual(self._timeline(self.boss_a, state='all', page=999)[0]['page'], 3)
             self.assertEqual(self._timeline(self.boss_a, state='all', page='abc')[0]['page'], 1)
         self.assertEqual(self._timeline(self.boss_a, zoom='nonsense')[0]['chart']['zoom'], 'quarter')
@@ -186,3 +194,75 @@ class TestPortalDashboardTimeline(PortalDashCase):
         current = re.compile(r'<a href="([^"]+)"[^>]*aria-current="page"')
         self.assertEqual(current.findall(cards_html), ['/construction/dashboard'])
         self.assertEqual(current.findall(timeline_html), ['/construction/dashboard/timeline'])
+
+    @freeze_time(ind.FROZEN_NOW)
+    def test_ratio_is_the_default_view_and_draws_real_numbers(self):
+        """沒帶 view（或帶不認得的）＝百分比。畫面上的寬度與文字＝同一組儀表板欄位，跟後台、卡片頁同一個數字。"""
+        for view in (None, 'nonsense'):
+            vals, html = self._timeline(self.boss_a, view=view)
+            self.assertEqual(vals['view'], 'ratio')
+        self.assertNotIn('cy-tl-scroll', html, '百分比看法不用左右滑')
+        self.assertNotIn(ind.EVIL_NAME, html, '工程名稱要跳脫')
+        self.assertIn(f'href="/construction/{self.pa.id}/timeline"', html)
+        rows = {item['id']: item for item in vals['ratio_rows']}
+        pa = rows[f'project-{self.pa.id}']
+        project = self.pa.with_user(self.boss_a)
+        elapsed, total = project.dash_workday_elapsed, project.dash_workday_total
+        self.assertEqual((elapsed, total), (4, 21), '前提：PA 的工作天與總覽頁那一份相同')
+        self.assertEqual(pa['duration']['elapsed'], round(4 / 21 * 100, 2))
+        self.assertTrue(pa['duration']['text'].startswith('已過 19.0%　第 4／21 工作天，剩 17 工作天'), pa['duration']['text'])
+        self.assertIn(f"width:{pa['duration']['elapsed']}%", html)
+        self.assertEqual((pa['progress']['planned'], pa['progress']['actual']),
+                         (round(ind.PA_PLANNED_TODAY, 2), round(ind.PA_ACTUAL_TODAY, 2)))
+
+    @require_totp
+    def test_ratio_blocked_accounts_get_reason_and_no_rows(self):
+        for user, needle in ((self.blank, '範圍公司'), (self.mgr_nototp, '兩步驟驗證')):
+            vals, html = self._timeline(user, view='ratio')
+            self.assertEqual((vals['ratio_rows'], vals['row_count']), ([], 0), user.login)
+            self.assertIn(needle, vals['blocked_message'], user.login)
+            self.assertIn('看不到工程（原因見上方）', html)
+            self.assertNotIn('data-row=', html)
+
+
+@tagged('post_install', '-at_install', 'construction_company_dashboard')
+class TestPortalDashboardRatioRow(TransactionCase):
+    """百分比看法的一列（純整理，不讀資料庫）。期望值照替身的日期用手算。"""
+
+    def _row(self, **vals):
+        base = {'dash_workday_state': 'ok', 'dash_workday_elapsed': 30, 'dash_workday_total': 80, 'dash_workday_remaining': 50,
+                'dash_workday_note': '', 'contract_amount': 1000.0, 'dash_estimate_cum_percent': 25.0}
+        return ConstructionDashboard._ratio_row(_fake_project(**dict(base, **vals)), STATE_LABELS, TODAY)
+
+    def test_bars_and_texts(self):
+        item = self._row()
+        # 起算日＝實際開工 09-03；到原完工 11-30 共 89 天、到展延後 12-31 共 120 天 → 展延從 74.17% 開始
+        self.assertEqual(item['duration'], {'ok': True, 'elapsed': 37.5, 'extension_from': 74.17,
+                                            'text': '已過 37.5%　第 30／80 工作天，剩 50 工作天'})
+        self.assertEqual(item['progress'], {'ok': True, 'planned': 50.0, 'actual': 40.0, 'estimate': 25.0,
+                                            'text': '預定 50.0%　實際 40.0%　落後 10.0%　已估驗 25.0%'})
+        self.assertEqual((item['start_label'], item['end_label']), ('2026/09/03', '2026/12/31'))
+
+    def test_extension_starts_from_the_same_day_as_elapsed(self):
+        # 沒填實際開工：從契約開工 09-01 算，91／122 天
+        self.assertEqual(self._row(actual_start_date=False)['duration']['extension_from'], 74.59)
+        self.assertEqual(self._row(actual_start_date=date(2026, 12, 5))['duration']['extension_from'], 0.0, '開工比原完工還晚')
+        self.assertIsNone(self._row(original_contract_end_date=False)['duration']['extension_from'])
+
+    def test_over_100_stays_on_the_scale_but_text_tells(self):
+        item = self._row(dash_workday_elapsed=100, dash_workday_remaining=0, dash_workday_note='超過 20 工作天',
+                         dash_progress_actual=120.0, dash_estimate_cum_percent=130.0)
+        self.assertEqual((item['duration']['elapsed'], item['progress']['actual'], item['progress']['estimate']), (100.0,) * 3)
+        self.assertEqual(item['duration']['text'], '已過 125.0%　第 100／80 工作天（超過 20 工作天）')
+        self.assertIn('已估驗 130.0%', item['progress']['text'])
+
+    def test_unreadable_parts_say_why_not_zero(self):
+        for vals, reason in (({'dash_denied_keys': 'progress,estimate'}, '無權限查看'), ({'dash_has_schedule': False}, '未建進度表')):
+            item = self._row(dash_progress_planned=0.0, dash_progress_actual=0.0, dash_progress_variance=0.0, **vals)
+            self.assertFalse(item['progress']['ok'])
+            self.assertTrue(item['progress']['text'].startswith(reason), item['progress']['text'])
+            self.assertNotIn('0.0%', item['progress']['text'])
+        self.assertNotIn('已估驗', self._row(dash_denied_keys='estimate')['progress']['text'], '看不到估驗的整段不寫')
+        self.assertIn('已估驗：未填契約金額', self._row(contract_amount=0.0)['progress']['text'])
+        missing = self._row(dash_workday_state='no_calendar', dash_workday_note='缺 2027 年政府辦公日曆')
+        self.assertEqual((missing['duration']['ok'], missing['duration']['text']), (False, '缺 2027 年政府辦公日曆'))

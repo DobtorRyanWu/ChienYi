@@ -291,7 +291,7 @@ class ProjectProject(models.Model):
         compute_sudo=False, help='估驗日期在本月（台灣日期）、草稿以外各期的本次估驗總金額加總（合約 §0b-14）')
     dash_estimate_cum_percent = fields.Float(
         string='累計估驗占契約金額(%)', digits=(5, 2), compute='_compute_dash_indicators', compute_sudo=False,
-        help='累計估驗金額 ÷ 契約金額 × 100（工程時程頁「已估驗」那一點，2026-12-21）。'
+        help='累計估驗金額 ÷ 契約金額 × 100（施工進度表頁「已估驗」那一點，2026-12-21）。'
              '契約金額沒填或是 0 時給 0，畫面改寫「未填契約金額」，不顯示 0%')
     dash_progress_planned = fields.Float(
         string='預定進度(%)', digits=(5, 2), compute='_compute_dash_indicators', compute_sudo=False)

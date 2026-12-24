@@ -36,11 +36,11 @@ import base64
 import logging
 from datetime import date
 
-from odoo import _, api, models
+from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from odoo.addons.construction_company_dashboard.models.dashboard_charts import (
-    CATALOG_BY_KEY, EMPTY_KEY, INSPECTION_MODELS, INSPECTION_STATS_RESULT_KEYS,
+    CHART_BAR, CHART_RADAR, EMPTY_KEY, INSPECTION_MODELS, INSPECTION_STATS_RESULT_KEYS, UNIT_PERCENT,
 )
 from odoo.addons.construction_company_dashboard.models.project_dashboard import (
     DEFECT_MODELS, ESTIMATE_AMOUNT_FIELD, ESTIMATE_EXCLUDED_STATES, STATUS_OK, WORKDAY_ERROR, WORKDAY_NO_CALENDAR, WORKDAY_NO_DATES,
@@ -49,7 +49,12 @@ from odoo.addons.construction_supervision_base.models import access_features as 
 from odoo.addons.construction_template.mappings import plan_control, review_control
 from odoo.addons.construction_template.utils.formatters import contractor_name, roc_date_cn
 
+from ..utils.pptx_charts import CHART_SCHEDULE
 from ..utils.pptx_fill import BriefingFillError, prepare_image
+from .briefing_chart import BRIEFING_BY_KEY, SCHEDULE_DATASET
+
+# 雷達圖至少要幾個類別（跟統計圖表頁 charts.js 的同名常數一樣，測試鎖住）
+RADAR_MIN_CATEGORIES = 3
 
 _logger = logging.getLogger(__name__)
 
@@ -425,20 +430,30 @@ class ProjectProjectBriefing(models.Model):
         self.ensure_one()
         extras = []
         for chart in charts:
-            uses_period = bool(CATALOG_BY_KEY[chart.dataset]['date_label'])
+            if chart.dataset == SCHEDULE_DATASET:
+                extras.append(self._briefing_schedule_extra(cutoff))
+                continue
+            uses_period = bool(BRIEFING_BY_KEY[chart.dataset]['date_label'])
             start = chart.date_from if uses_period else False
             end = min(chart.date_to or cutoff, cutoff) if uses_period else False
             if start and end and start > end:
                 raise UserError(_('加放的統計圖「%s」的期間在資料截止日之後，請把它拿掉或改資料截止日。') % chart.display_name)
-            data = self.env['project.project'].get_dash_chart_data(
+            # 「全部期間」：結束日只是資料截止日，不是使用者選的期間 → 沒填日期的也算（同畫面、同 _briefing_tests）
+            everything = uses_period and not chart.date_from and not chart.date_to
+            data = self.env['project.project'].with_context(dash_chart_include_undated=everything).get_dash_chart_data(
                 chart.dataset, [self.id], start and str(start), end and str(end))
             if data['status'] != STATUS_OK:
                 raise UserError(_('加放的統計圖「%(name)s」讀不到資料：%(reason)s') % {
                     'name': chart.display_name, 'reason': data['message']})
-            if not data['categories'] or not any(value for item in data['series'] for value in item['values']):
+            # 百分比（進度）的 0 是有意義的值，有類別就畫；件數類全部是 0 才算沒有資料（同統計圖表頁）
+            if not data['categories'] or (data['unit'] != UNIT_PERCENT
+                                          and not any(value for item in data['series'] for value in item['values'])):
                 raise UserError(_('加放的統計圖「%s」這段期間沒有資料，請把它拿掉再產出。') % chart.display_name)
             if uses_period:
-                period = '%s　%s ～ %s' % (data['date_label'], roc_date_dot(start) or EXTRA_OPEN_START, roc_date_dot(end))
+                # 寫資料實際算的起迄，不寫選的期間：每月件數最多只列 12 個月，選更長的期間時兩者不同
+                shown_start, shown_end = (fields.Date.to_date(data[key] or None) for key in ('date_from', 'date_to'))
+                period = '%s　%s ～ %s' % (
+                    data['date_label'], roc_date_dot(shown_start) or EXTRA_OPEN_START, roc_date_dot(shown_end))
             else:
                 period = _('今日的數字')
             total = _('　合計 %(total)s %(unit)s') % {
@@ -447,8 +462,50 @@ class ProjectProjectBriefing(models.Model):
             title, _mark, detail = data['label'].partition('（')
             if detail:
                 period = '%s　%s' % (detail.rstrip('）'), period)
-            extras.append({'title': title, 'subtitle': period + total, 'type': chart.chart_type, 'data': data})
+            # 類別不夠畫雷達圖時退回柱狀圖（同統計圖表頁）：兩個點的雷達圖只是一條線
+            chart_type = chart.chart_type
+            if chart_type == CHART_RADAR and len(data['categories']) < RADAR_MIN_CATEGORIES:
+                chart_type = CHART_BAR
+            extras.append({'title': title, 'subtitle': period + total, 'type': chart_type, 'data': data})
         return extras
+
+    def _briefing_schedule_extra(self, cutoff):
+        """施工進度表（只有這個工程）→ pptx_fill 要的資料：工期、進度都換成 0～100%，旁邊列數字。
+
+        跟施工進度表頁的百分比看法同一套算法，只是「今天」換成資料截止日（同一份簡報的數字要算到同一天）；
+        工期、進度、估驗各用這份簡報其他頁的同一支方法。沒有的那一條不畫、在表裡寫原因，不用 0% 冒充。
+        """
+        self.ensure_one()
+        bars, rows = [], []
+
+        def add_bar(key, label, value):
+            bars.append({'key': key, 'label': label, 'value': round(value, 1)})
+        workday = self._dash_workday_values(cutoff, self.env['construction.official.calendar']._dash_calendar_index())
+        text = self._briefing_workday_values(cutoff)['workday.text']
+        if workday['dash_workday_state'] not in WORKDAY_BAD_STATES and workday['dash_workday_total']:
+            add_bar('elapsed', _('已過工期'), workday['dash_workday_elapsed'] / workday['dash_workday_total'] * FULL_PERCENT)
+        rows.append((_('工期'), text))
+        progress_values = self._briefing_progress_values(cutoff)
+        _data, progress = self._dash_progress_on(cutoff)
+        if progress is not None:
+            add_bar('planned', _('預定進度'), progress['planned'])
+            add_bar('actual', _('實際進度'), progress['actual'])
+        rows.append((_('進度'), progress_values['progress.gap']))
+        estimate = self._briefing_estimate_values(cutoff)
+        if estimate['estimate.percent']:
+            add_bar('estimate', _('已估驗'), float(estimate['estimate.percent'].replace(',', '')))
+        rows.append((_('估驗'), estimate['estimate.text']))
+        start, end, original = self.contract_start_date, self.contract_end_date, self.original_contract_end_date
+        if start and end:
+            rows.append((_('契約工期'), '%s ～ %s' % (roc_date_dot(start), roc_date_dot(end))))
+            if original and start <= original < end:
+                rows.append((_('展延'), _('%(days)s 天（原完工日 %(date)s）') % {'days': (end - original).days, 'date': roc_date_dot(original)}))
+        if self.actual_start_date:
+            rows.append((_('實際開工'), roc_date_dot(self.actual_start_date)))
+        if not bars:
+            raise UserError(_('加放的「施工進度表」沒有資料：這個工程的工期、進度、估驗都還算不出來，請把它拿掉再產出。'))
+        return {'title': BRIEFING_BY_KEY[SCHEDULE_DATASET]['label'], 'subtitle': _('算到 %s') % roc_date_dot(cutoff),
+                'type': CHART_SCHEDULE, 'data': {'bars': bars, 'rows': rows}}
 
     def _briefing_cover_values(self):
         """封面下方的單位：有填的才列，依序放進 cover.party1～4（用不到的是空白，不會留一個只有「監造單位」四個字的空格）；

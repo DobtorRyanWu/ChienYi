@@ -10,6 +10,8 @@
 * /construction/dashboard/timeline（甘特圖第四段，使用者 2026-12-01）：同一批可見工程排成時程橫條，
   每個工程一列——契約工期（展延另色）、實際進度細線、實際開工～完工；內容與後台「工程時程」頁相同
   （那一頁在瀏覽器裡整理，static/src/dashboard_page/timeline.js 的 shapeTimelineRow；這裡是同一套規則的伺服器版）。
+* 2026-12-24 跟後台「施工進度表」一樣有兩種看法（使用者：「好做成百分比」）：百分比（預設）每個工程都用同一把
+  0～100% 的尺，工期、進度上下直接比，不用左右滑；日期＝原本照日期畫的那一張（?view=date）。數字是同一組 dash_ 欄位。
 """
 import logging
 from datetime import timedelta
@@ -71,6 +73,19 @@ KIND_PROGRESS = 'progress'          # 疊在契約工期橫條上的細線：實
 FULL_PROGRESS = 100.0
 ROUND_HALF_UP = 0.5
 TEXT_NO_CONTRACT_DATES = '未設定契約工期'
+TEXT_NO_CONTRACT_AMOUNT = '未填契約金額'
+# 兩種看法（跟後台施工進度表相同，預設百分比）
+VIEW_RATIO, VIEW_DATE = 'ratio', 'date'
+TIMELINE_VIEWS = ((VIEW_RATIO, '百分比'), (VIEW_DATE, '日期'))
+RATIO_TICKS = (0, 25, 50, 75, 100)
+RATIO_LEGEND = (
+    {'kind': 'contract', 'label': '契約工期（整條＝100%）'},
+    {'kind': 'extension', 'label': '展延'},
+    {'kind': 'elapsed', 'label': '已過工期（工作天）'},
+    {'kind': 'planned', 'label': '累計預定進度'},
+    {'kind': 'actual', 'label': '累計實際進度（細線）', 'thin': True},
+    {'kind': 'estimate', 'label': '已估驗（占契約金額）', 'dot': True},
+)
 # 狀態標籤的色點（文字一定寫出狀態名稱，色點只是輔助）
 TIMELINE_STATE_TONE = {'closed': TONE_GOOD, 'suspended': TONE_WARNING, 'terminated': TONE_CRITICAL}
 TIMELINE_LEGEND = (
@@ -125,12 +140,13 @@ class ConstructionDashboard(http.Controller):
         return request.render('construction_company_dashboard.portal_company_dashboard', values)
 
     @http.route('/construction/dashboard/timeline', type='http', auth='user', website=True)
-    def construction_dashboard_timeline(self, state=None, page=1, zoom=None, **kw):
-        """多工程時程（唯讀）：工程範圍、狀態篩選與上面的卡片頁相同，每個工程一列橫條。"""
+    def construction_dashboard_timeline(self, state=None, page=1, zoom=None, view=None, **kw):
+        """施工進度表（多工程，唯讀）：工程範圍、狀態篩選與上面的卡片頁相同，每個工程一列。view＝百分比（預設）或日期。"""
         env = request.env
         Project = env['project.project']
         state = state if state in (FILTER_CONSTRUCTION, FILTER_ALL) else DEFAULT_FILTER
         zoom = normalize_zoom(zoom, TIMELINE_DEFAULT_ZOOM)
+        view = view if view in (VIEW_RATIO, VIEW_DATE) else VIEW_RATIO
         domain = list(Project._get_portal_projects_domain(env.user.partner_id))
         if state == FILTER_CONSTRUCTION:
             domain.append(('state', '=', PROJECT_STATE_CONSTRUCTION))
@@ -144,19 +160,104 @@ class ConstructionDashboard(http.Controller):
                                   offset=(page - 1) * TIMELINE_ROWS_PER_PAGE)
         today = local_today()
         state_labels = dict(Project._fields['state'].selection)
-        rows = [self._timeline_row(project, state_labels, today) for project in projects]
+        ratio_rows, rows = [], []
+        if view == VIEW_RATIO:
+            ratio_rows = [self._ratio_row(project, state_labels, today) for project in projects]
+        else:
+            rows = [self._timeline_row(project, state_labels, today) for project in projects]
+        # 換頁、換篩選、換看法時一路帶著的參數；百分比看法沒有刻度
+        keep = f'view={view}' + (f'&zoom={zoom}' if view == VIEW_DATE else '')
         values = {
             'page_name': 'construction_dashboard_timeline',
             'blocked_message': BLOCKED_MESSAGES.get(Project._dash_blocked_reason(), False),
             'chart': layout_chart([{'key': 'projects', 'label': '', 'rows': rows}], today, zoom),
             'legend': TIMELINE_LEGEND,
-            'zoom_url': f'/construction/dashboard/timeline?state={state}&page={page}&zoom=',
+            'zoom_url': f'/construction/dashboard/timeline?state={state}&page={page}&view={VIEW_DATE}&zoom=',
+            'view': view,
+            'views': [{'key': key, 'label': label, 'url': f'/construction/dashboard/timeline?state={state}&page={page}&view={key}'}
+                      for key, label in TIMELINE_VIEWS],
+            'keep': keep,
+            'ratio_rows': ratio_rows,
+            'ratio_ticks': RATIO_TICKS,
+            'ratio_legend': RATIO_LEGEND,
+            'row_count': len(ratio_rows) or len(rows),
             'state_filter': state,
             'total': total,
             'page': page,
             'pages': pages,
         }
         return request.render('construction_company_dashboard.portal_company_dashboard_timeline', values)
+
+    # ── 百分比看法的一列 ──────────────────────────────────────────────────
+    @staticmethod
+    def _ratio_row(project, state_labels, today):
+        """一個工程 → 兩條 0～100% 的尺（工期、進度）。規則同後台 timeline.js 的 shapeTimelineRow 的 ratio：
+
+        * 工期＝已過工作天 ÷ 總工作天；缺日曆、缺日期、讀取失敗時不畫，寫原因。
+        * 展延從「起算日到原契約完工日」占全長的比例開始；起算日＝實際開工日，沒填就契約開工日（跟已過工期同一天）。
+        * 進度＝累計預定／實際；已估驗＝累計估驗占契約金額。讀不到的寫原因，不用 0% 冒充。
+        畫在尺上的位置壓在 0～100，超過的照畫到底，真正的數字寫在下面的文字。
+        """
+        denied, errors = _split_keys(project.dash_denied_keys), _split_keys(project.dash_error_keys)
+
+        def on_scale(value):
+            return round(min(max(value or 0.0, 0.0), FULL_PROGRESS), 2)
+
+        start, end, original = project.contract_start_date, project.contract_end_date, project.original_contract_end_date
+        work_start = project.actual_start_date or start
+        finished_on = project.actual_end_date if project.actual_end_date and project.actual_end_date <= today else False
+
+        # 工期
+        bad = project.dash_workday_state in (WORKDAY_ERROR, WORKDAY_NO_CALENDAR, WORKDAY_NO_DATES)
+        elapsed, total = project.dash_workday_elapsed or 0, project.dash_workday_total or 0
+        usable = not bad and total > 0
+        note = project.dash_workday_note or ''
+        if bad:
+            duration_text = TEXT_ERROR if project.dash_workday_state == WORKDAY_ERROR else (note or TEXT_ERROR)
+        else:
+            tail = ''
+            if finished_on:
+                tail = f'，{fmt(finished_on)} 完工'
+            elif elapsed <= total:
+                tail = f'，剩 {project.dash_workday_remaining or 0} 工作天'
+            duration_text = f'第 {elapsed}／{total} 工作天{tail}' + (f'（{note}）' if note else '')
+        if usable:
+            duration_text = f'已過 {elapsed / total * FULL_PROGRESS:.1f}%　{duration_text}'
+        extension_from = None
+        if start and end and original and start <= original < end:
+            extension_from = 0.0 if original < work_start else on_scale(
+                days_inclusive(work_start, original) / days_inclusive(work_start, end) * FULL_PROGRESS)
+
+        # 進度
+        if 'progress' in denied:
+            reason = TEXT_NO_ACCESS
+        elif 'progress' in errors:
+            reason = TEXT_ERROR
+        else:
+            reason = '' if project.dash_has_schedule else TEXT_NO_SCHEDULE
+        planned, actual, variance = (project.dash_progress_planned, project.dash_progress_actual, project.dash_progress_variance)
+        gap = f'落後 {-variance:.1f}%' if variance < 0 else (f'超前 {variance:.1f}%' if variance > 0 else '')
+        texts = [reason] if reason else [f'預定 {planned:.1f}%', f'實際 {actual:.1f}%', gap]
+        # 已估驗：看不到估驗的帳號整段不寫；讀取失敗、沒填契約金額各寫一句
+        estimate = None
+        if 'estimate' in errors:
+            texts.append(f'已估驗{TEXT_ERROR}')
+        elif 'estimate' not in denied:
+            if (project.contract_amount or 0) > 0:
+                estimate = on_scale(project.dash_estimate_cum_percent)
+                texts.append(f'已估驗 {project.dash_estimate_cum_percent or 0.0:.1f}%')
+            else:
+                texts.append(f'已估驗：{TEXT_NO_CONTRACT_AMOUNT}')
+        return {
+            'id': f'project-{project.id}', 'label': project.name or '', 'url': f'/construction/{project.id}/timeline',
+            'badge': {'text': state_labels.get(project.state, project.state) or '',
+                      'tone': TIMELINE_STATE_TONE.get(project.state, TONE_NEUTRAL)},
+            'start_label': fmt(work_start) if work_start else '', 'end_label': fmt(end) if end else '',
+            'duration': {'ok': usable, 'elapsed': on_scale(elapsed / total * FULL_PROGRESS) if usable else 0.0,
+                         'extension_from': extension_from, 'text': duration_text},
+            'progress': {'ok': not reason, 'planned': on_scale(planned), 'actual': on_scale(actual), 'estimate': estimate,
+                         'text': '　'.join(filter(None, texts))},
+        }
 
     # ── 多工程時程的一列 ──────────────────────────────────────────────────
     @staticmethod

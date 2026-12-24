@@ -187,14 +187,19 @@
 
                     <div class="cy-sec-divider"><span>施工進度表</span></div>
                     <div class="cy-dash-filters">
-                        <a t-attf-href="/construction/dashboard/timeline?zoom=#{chart['zoom']}"
+                        <a t-attf-href="/construction/dashboard/timeline?#{keep}"
                            t-attf-class="cy-chip #{'cy-chip-on' if state_filter == 'construction' else ''}">施工中</a>
-                        <a t-attf-href="/construction/dashboard/timeline?state=all&amp;zoom=#{chart['zoom']}"
+                        <a t-attf-href="/construction/dashboard/timeline?state=all&amp;#{keep}"
                            t-attf-class="cy-chip #{'cy-chip-on' if state_filter == 'all' else ''}">全部狀態</a>
                         <span class="cy-dash-total">共 <t t-esc="total"/> 件</span>
                     </div>
+                    <nav class="cy-dash-filters" aria-label="看法">
+                        <a t-foreach="views" t-as="option" t-att-href="option['url']"
+                           t-attf-class="cy-chip #{'cy-chip-on' if option['key'] == view else ''}"
+                           t-att-aria-current="'true' if option['key'] == view else None"><t t-esc="option['label']"/></a>
+                    </nav>
 
-                    <t t-if="not chart['row_count']">
+                    <t t-if="not row_count">
                         <div class="cy-empty cy-dash-empty">
                             <i class="fa fa-hard-hat"/>
                             <div class="cy-empty-text">
@@ -203,6 +208,7 @@
                             </div>
                         </div>
                     </t>
+                    <t t-elif="view == 'ratio'" t-call="construction_company_dashboard.portal_dashboard_ratio"/>
                     <t t-else="">
                         <div class="cy-dash-asof">
                             左右滑動看前後的期間，點橫條看日期，點工程名稱看那個工程的時程。今天是 <t t-esc="chart['today']['label']"/>（台灣日期）
@@ -213,15 +219,57 @@
 
                     <!-- 分頁 -->
                     <div class="cy-dash-pager" t-if="pages &gt; 1">
-                        <a t-if="page &gt; 1" t-attf-href="/construction/dashboard/timeline?state=#{state_filter}&amp;zoom=#{chart['zoom']}&amp;page=#{page - 1}">‹ 上一頁</a>
+                        <a t-if="page &gt; 1" t-attf-href="/construction/dashboard/timeline?state=#{state_filter}&amp;#{keep}&amp;page=#{page - 1}">‹ 上一頁</a>
                         <span><t t-esc="page"/> / <t t-esc="pages"/></span>
-                        <a t-if="page &lt; pages" t-attf-href="/construction/dashboard/timeline?state=#{state_filter}&amp;zoom=#{chart['zoom']}&amp;page=#{page + 1}">下一頁 ›</a>
+                        <a t-if="page &lt; pages" t-attf-href="/construction/dashboard/timeline?state=#{state_filter}&amp;#{keep}&amp;page=#{page + 1}">下一頁 ›</a>
                     </div>
                 </div>
 
                 <t t-call="construction_portal.portal_v10_drawer"/>
             </div>
         </t>
+    </template>
+
+    <!-- 施工進度表的百分比看法：每個工程兩條 0～100% 的尺（工期、進度），不用左右滑。位置伺服器算好（controllers/portal_dashboard.py _ratio_row） -->
+    <template id="portal_dashboard_ratio" name="前台公司儀表板：施工進度表（百分比）">
+        <div class="cy-dash-asof">每個工程都拉到同一把 0～100% 的尺，左邊開工、右邊契約完工。點工程名稱看那個工程的時程</div>
+        <ul class="cy-ratio-legend" aria-label="圖例">
+            <li t-foreach="ratio_legend" t-as="item">
+                <span t-attf-class="cy-ratio-swatch cy-ratio-k-#{item['kind']} #{'cy-ratio-swatch-thin' if item.get('thin') else ''} #{'cy-ratio-swatch-dot' if item.get('dot') else ''}" aria-hidden="true"/>
+                <t t-esc="item['label']"/>
+            </li>
+        </ul>
+        <div class="cy-ratio-row" t-foreach="ratio_rows" t-as="item" t-att-data-row="item['id']">
+            <div class="cy-ratio-head">
+                <a class="cy-ratio-name" t-att-href="item['url']"><t t-esc="item['label']"/></a>
+                <span t-attf-class="cy-tl-badge cy-tl-badge-#{item['badge']['tone']}"><t t-esc="item['badge']['text']"/></span>
+            </div>
+            <div class="cy-ratio-line">
+                <span class="cy-ratio-kind">工期</span>
+                <div t-attf-class="cy-ratio-track #{'' if item['duration']['ok'] else 'cy-ratio-none'}" aria-hidden="true">
+                    <t t-if="item['duration']['ok']">
+                        <span class="cy-ratio-fill cy-ratio-k-contract" data-bar="contract" style="left:0;width:100%"/>
+                        <span t-if="item['duration']['extension_from'] is not None" class="cy-ratio-fill cy-ratio-k-extension" data-bar="extension"
+                              t-attf-style="left:#{item['duration']['extension_from']}%;right:0"/>
+                        <span class="cy-ratio-fill cy-ratio-k-elapsed" data-bar="elapsed" t-attf-style="left:0;width:#{item['duration']['elapsed']}%"/>
+                    </t>
+                </div>
+            </div>
+            <div class="cy-ratio-text"><t t-esc="item['duration']['text']"/></div>
+            <div class="cy-ratio-line">
+                <span class="cy-ratio-kind">進度</span>
+                <div t-attf-class="cy-ratio-track #{'' if item['progress']['ok'] else 'cy-ratio-none'}" aria-hidden="true">
+                    <t t-if="item['progress']['ok']">
+                        <span class="cy-ratio-fill cy-ratio-k-planned" data-bar="planned" t-attf-style="left:0;width:#{item['progress']['planned']}%"/>
+                        <span class="cy-ratio-thin cy-ratio-k-actual" data-bar="actual" t-attf-style="left:0;width:#{item['progress']['actual']}%"/>
+                    </t>
+                    <span t-if="item['progress']['estimate'] is not None" class="cy-ratio-dot cy-ratio-k-estimate" data-marker="estimate"
+                          t-attf-style="left:#{item['progress']['estimate']}%"/>
+                </div>
+            </div>
+            <div class="cy-ratio-text"><t t-esc="item['progress']['text']"/></div>
+            <div class="cy-ratio-dates"><span><t t-esc="item['start_label']"/></span><span><t t-esc="item['end_label']"/></span></div>
+        </div>
     </template>
 
     <!-- 右側抽屜「工程」組加入口（t-inherit，不改 construction_portal 模板檔） -->

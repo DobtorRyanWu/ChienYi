@@ -577,6 +577,13 @@ def _box_of(presentation, ratios):
     return int(width * ratios[0]), int(height * ratios[1]), int(width * ratios[2]), int(height * ratios[3])
 
 
+def _group_has_data(shape):
+    """這是一個群組、裡面有圖表或表格：借頁時整個群組不帶（圖表的內容不能跟著複製，帶過去檔案會壞）。"""
+    return isinstance(shape, GroupShape) and any(
+        (getattr(inner, 'has_chart', False) and inner.has_chart) or (getattr(inner, 'has_table', False) and inner.has_table)
+        for inner in iter_shapes(shape.shapes))
+
+
 def _add_extra_pattern(presentation):
     """底版沒有 extra:chart 那一張：借底版裡圖最寬的那張圖表頁做一張（留標題、裝飾與版面配置，拿掉它的圖、表和其他說明）。
 
@@ -587,9 +594,11 @@ def _add_extra_pattern(presentation):
     if len(slides) > 1 and not _has_data_shapes(slides[-1]) and _extra_slot(slides[-1]) is None:
         position -= 1
     # 一樣寬的取後面那一張：前面的圖表頁常常屬於某一章（頁首會標出章名），後面的統計頁才是通用的版面
+    # 只借直接放在投影片上的圖：群組裡的圖，位置是相對群組的，而且整個群組會被一起複製（圖表複製不了，會變壞檔）
     donors = [(shape.width or 0, index, slide, shape) for index, slide in enumerate(slides)
-              for _key, shape in _named(slide, CHART_PREFIX)
-              if getattr(shape, 'has_chart', False) and shape.has_chart and shape.width and shape.height]
+              for shape in slide.shapes
+              if (shape.name or '').strip().startswith(CHART_PREFIX)
+              and getattr(shape, 'has_chart', False) and shape.has_chart and shape.width and shape.height]
     if donors:
         _width, _index, donor, chart = max(donors, key=lambda item: item[:2])
         box = (chart.left, chart.top, chart.width, chart.height)
@@ -604,6 +613,7 @@ def _add_extra_pattern(presentation):
                      if shape.shape_id not in keep and (
                          shape in texts or (getattr(shape, 'has_table', False) and shape.has_table)
                          or (getattr(shape, 'has_chart', False) and shape.has_chart)
+                         or _group_has_data(shape)
                          or (shape.name or '').startswith((PHOTO_PREFIX, CAPTION_PREFIX, IMAGE_PREFIX)))]
         ids = tuple(shape.shape_id if shape is not None else None for shape in (title, subtitle))
         pattern = clone_slide(presentation, donor, position, leave_out=leave_out or (None,))

@@ -203,7 +203,11 @@ class ProjectProjectDashCharts(models.Model):
         if date_field and start:
             domain.append((date_field, '>=', start))
         if date_field and end:
-            domain.append((date_field, '<=', end))
+            if not start and self.env.context.get('dash_chart_include_undated'):
+                # 查核簡報加放的「全部期間」：只是不要超過資料截止日，沒填日期的跟畫面上一樣要算
+                domain += ['|', (date_field, '=', False), (date_field, '<=', end)]
+            else:
+                domain.append((date_field, '<=', end))
         return domain + list(extra)
 
     @api.model

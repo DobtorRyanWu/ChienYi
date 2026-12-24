@@ -106,6 +106,21 @@ class TestPhotoAttachByDate(TransactionCase):
         self.assertEqual(summary.daily_log_id, self.log_written)
         self.assertFalse(no_log.daily_log_id)
 
+    def test_photo_left_by_a_deleted_log_can_be_attached_again(self):
+        """日誌上直接上傳的照片（來源＝施工日誌）：日誌刪掉、重建同一天的之後掛得回去。
+        修前只找來源空白或「其他」的，這種照片掛不回去，也不在掛不上的清單裡。"""
+        photo = self._photo(DAY_NO_LOG, source_model='daily_log', daily_log_id=self._log(DAY_NO_LOG).id)
+        attached = self._photo(DAY_ONE, source_model='daily_log', daily_log_id=self.log_one.id)
+        photo.daily_log_id.unlink()
+        self.assertFalse(photo.daily_log_id, '前提：刪日誌，照片留著')
+        self.assertEqual(self._wizard().skipped_photo_count, 1, '當天還沒有日誌：要列在掛不上的清單')
+        again = self._log(DAY_NO_LOG)
+        wizard = self._wizard()
+        self.assertEqual((wizard.attach_photo_count, wizard.skipped_photo_count), (1, 0), '已經掛著的那張不算')
+        wizard.action_attach()
+        self.assertEqual((photo.daily_log_id, attached.daily_log_id), (again, self.log_one))
+        self.assertFalse(attached.daily_log_by_date, '本來就掛著的不能被標成這裡掛的')
+
     def test_names_in_the_list_are_escaped(self):
         self.emp_a.name = '<script>x</script>'
         self._photo(DAY_UNCLEAR)

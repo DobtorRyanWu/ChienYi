@@ -54,11 +54,13 @@ class DailyLogPhotoAttachWizard(models.TransientModel):
     def _free_photo_domain(self):
         """這個工程還沒掛日誌、也沒有單據的一般照片。
 
+        來源是「施工日誌」、但沒掛日誌的也算：日誌刪掉後留下的，或手機上傳時選了施工日誌的
+        （daily_log_id 是空的那個條件一起守著，已經掛著的不會重掛）。
         單據欄位向照片模型要（各模組自己登記），以後多一種單據不用改這裡。
         """
         self.ensure_one()
         source_fields = self.env['supervision.photo']._photo_source_field_map().values()
-        return ([('project_id', '=', self.project_id.id), ('source_model', 'in', [False, 'other'])]
+        return ([('project_id', '=', self.project_id.id), ('source_model', 'in', [False, 'other', 'daily_log'])]
                 + [(name, '=', False) for name in sorted(set(source_fields) | {'daily_log_id'})])
 
     def _attached_photos(self):

@@ -177,6 +177,14 @@ export function durationText(workday, finishedOn) {
     return `第 ${workday.elapsed}／${workday.total} 工作天${tail}${workday.note ? `（${workday.note}）` : ""}`;
 }
 
+/** 展延那一段從尺上幾 % 開始：起算日到原契約完工日，占起算日到展延後完工日的多少。實際開工比原完工日還晚的從 0 開始 */
+export function extensionRatio(workStart, original, end) {
+    if (dayOf(original) < dayOf(workStart)) {
+        return 0;
+    }
+    return onScale((daysBetween(workStart, original) / daysBetween(workStart, end)) * FULL_PROGRESS);
+}
+
 /** web_search_read 的一筆工程 → 時程元件的一列（上面工期、下面進度） */
 export function shapeTimelineRow(record, stateLabels, today) {
     const denied = splitKeys(record.dash_denied_keys);
@@ -367,7 +375,8 @@ export function shapeTimelineRow(record, stateLabels, today) {
     }
 
     // 百分比那一種：同一把 0～100% 的尺。工期用工作天算（跟旁邊「第幾／共幾工作天」同一份數字）；
-    // 展延從原契約完工日占全長的比例開始（只有這一項用日曆天，工作天沒有分段的數字）
+    // 展延從原契約完工日占全長的比例開始（只有這一項用日曆天，工作天沒有分段的數字）。
+    // 尺的 0% 是 workStart（實際開工日優先），展延也要從同一天算起，兩段才對得上
     const workdayUsable = workday.ok && !workday.bad && workday.total > 0;
     const extensionBar = bars.find((bar) => bar.kind === KIND_EXTENSION);
     const ratio = {
@@ -378,7 +387,7 @@ export function shapeTimelineRow(record, stateLabels, today) {
             elapsed: workdayUsable ? onScale((workday.elapsed / workday.total) * FULL_PROGRESS) : 0,
             // 真正的占比（可以超過 100）：文字與測試用
             elapsedValue: workdayUsable ? (workday.elapsed / workday.total) * FULL_PROGRESS : null,
-            extensionFrom: extensionBar ? onScale((daysBetween(start, original) / daysBetween(start, end)) * FULL_PROGRESS) : null,
+            extensionFrom: extensionBar ? extensionRatio(workStart, original, end) : null,
             text: workdayUsable
                 ? `已過 ${percent((workday.elapsed / workday.total) * FULL_PROGRESS)}　${durationText(workday, finishedOn)}`
                 : durationText(workday, finishedOn),
@@ -521,13 +530,22 @@ export class CompanyDashboardTimeline extends Component {
 
     /** 上次選的那一種；沒選過、或存的值不認得，就是百分比 */
     storedView() {
-        const stored = browser.localStorage.getItem(VIEW_STORAGE_KEY);
+        let stored = null;
+        try {
+            stored = browser.localStorage.getItem(VIEW_STORAGE_KEY);
+        } catch {
+            stored = null;      // 瀏覽器不給用儲存空間：用預設的看法
+        }
         return VIEW_OPTIONS.some((option) => option.key === stored) ? stored : VIEW_RATIO;
     }
 
     setView(key) {
         this.state.view = key;
-        browser.localStorage.setItem(VIEW_STORAGE_KEY, key);
+        try {
+            browser.localStorage.setItem(VIEW_STORAGE_KEY, key);
+        } catch {
+            // 記不住只影響下次打開的預設，這一次照樣切換
+        }
     }
 
     // ── 篩選與分頁 ──────────────────────────────────────────────────────

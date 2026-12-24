@@ -9,6 +9,7 @@ import io
 import os
 import re
 from datetime import date
+from unittest.mock import patch
 
 from freezegun import freeze_time
 from pptx import Presentation
@@ -24,6 +25,7 @@ from odoo.tests.common import BaseCase
 from odoo.addons.construction_company_dashboard.tests.test_dashboard_indicators import FROZEN_NOW, TODAY, DashIndicatorCase
 
 from ..models.briefing_chart import MAX_CHARTS_PER_PROJECT
+from ..models.project_briefing import RADAR_MIN_CATEGORIES
 from ..utils import pptx_charts
 from ..utils.pptx_fill import EXTRA_CHART_SLOT, fill_presentation, scan_template
 from .common import BLANK_LAYOUT, ENDING_TEXT, _add_chart, _save, make_stage_template, make_template
@@ -92,6 +94,10 @@ def _tables(slide):
 
 
 VALUES = {'project.name': '甲工程', 'rain.total': '3'}
+SCHEDULE_EXTRA = {'title': '施工進度表', 'subtitle': '算到 115.11.05', 'type': 'schedule', 'data': {
+    'bars': [{'key': 'elapsed', 'label': '已過工期', 'value': 19.0}, {'key': 'planned', 'label': '預定進度', 'value': 12.0},
+             {'key': 'actual', 'label': '實際進度', 'value': 5.0}, {'key': 'estimate', 'label': '已估驗', 'value': 110.0}],
+    'rows': [('工期', '第 4／21 工作天，剩 17 工作天'), ('進度', '落後 7.0%'), ('估驗', '累計估驗 1,100 元，占契約金額 110.0%（共 2 期）')]}}
 RAIN = {'rain_monthly': {'categories': ['115/11'], 'series': [('降雨天數', [3])]}}
 
 
@@ -111,6 +117,23 @@ class TestExtraChartSlides(BaseCase):
         self.assertEqual(_texts(slides[3]), [ENDING_TEXT], '結尾頁還是最後一張')
         self.assertEqual(slides[1].slide_layout.name, slides[0].slide_layout.name, '版面配置（底圖、頁首）跟底版一樣')
         self.assertNotIn(EXTRA_CHART_SLOT, [shape.name for slide in slides for shape in slide.shapes])
+
+    def test_grouped_chart_is_not_borrowed(self):
+        """底版把圖表群組起來：借頁時整個群組不帶（修前複製出沒有內容的圖表，PowerPoint 說檔案要修復）。"""
+        presentation = Presentation(io.BytesIO(make_deck_with_chart_page()))
+        slide = presentation.slides[0]
+        frame = next(shape for shape in slide.shapes if getattr(shape, 'has_chart', False) and shape.has_chart)
+        group = slide.shapes.add_group_shape()
+        group.name = '圖表群組'
+        group._element.append(frame._element)
+        content, report = fill_presentation(_save(presentation), VALUES, charts=RAIN, extras=[_pie()])
+        self.assertEqual(report['extras'], 1)
+        slides = _read(content)
+        for page in slides:
+            rids = {rel.rId for rel in page.part.rels.values()}
+            used = {node.get(qn('r:id')) for node in page.shapes._spTree.iter(qn('c:chart'))}
+            self.assertLessEqual(used, rids, '每一張圖都找得到它的內容')
+        self.assertEqual(sum(len(_charts(page)) for page in slides), 1, '加放的那一張畫得出來')
 
     def test_no_extras_means_no_extra_page(self):
         content, report = fill_presentation(make_deck_with_chart_page(), VALUES, charts=RAIN)
@@ -169,7 +192,7 @@ class TestExtraChartSlides(BaseCase):
         """圖跟表都不超出底版畫的方框（類別很多、名稱很長也一樣）。"""
         many = {'unit': '件', 'categories': [{'key': str(n), 'label': '名稱很長的檢查類型第 %d 種' % n, 'role': 'series'} for n in range(9)],
                 'series': [{'key': 'count', 'label': '件數', 'values': [9 - n for n in range(9)]}]}
-        for extra in (_pie(data=many), _bar(10, '名稱很長的類別%d'), dict(_bar(4), type='radar')):
+        for extra in (_pie(data=many), _bar(10, '名稱很長的類別%d'), dict(_bar(4), type='radar'), SCHEDULE_EXTRA):
             slide = _read(fill_presentation(make_deck_with_slot(), VALUES, extras=[extra])[0])[0]
             for shape in slide.shapes:
                 if shape.has_text_frame:
@@ -177,6 +200,22 @@ class TestExtraChartSlides(BaseCase):
                 self.assertGreaterEqual((shape.left, shape.top), (Inches(1), Inches(1.5)), shape.name)
                 self.assertLessEqual(shape.left + shape.width, Inches(9), shape.name)
                 self.assertLessEqual(shape.top + shape.height, Inches(6.5), shape.name)
+
+    def test_schedule_slide_is_native_on_a_fixed_percent_scale(self):
+        """施工進度表那一張：原生橫條圖，尺固定從 0 開始、至少到 100%（30% 看起來就是三成），旁邊是沒有框線的數字表。"""
+        slide = _read(fill_presentation(make_deck_with_slot(), VALUES, extras=[SCHEDULE_EXTRA])[0])[0]
+        self.assertEqual(_texts(slide)[0], '統計：施工進度表')
+        chart, = _charts(slide)
+        self.assertEqual(chart.chart_type, XL_CHART_TYPE.BAR_CLUSTERED)
+        self.assertEqual(list(chart.plots[0].categories), ['已過工期', '預定進度', '實際進度', '已估驗'])
+        self.assertEqual(list(chart.plots[0].series[0].values), [19.0, 12.0, 5.0, 110.0])
+        self.assertEqual((chart.value_axis.minimum_scale, chart.value_axis.maximum_scale), (0, 125), '超過 100 的往上加一格')
+        small = dict(SCHEDULE_EXTRA, data=dict(SCHEDULE_EXTRA['data'], bars=SCHEDULE_EXTRA['data']['bars'][:2]))
+        slide = _read(fill_presentation(make_deck_with_slot(), VALUES, extras=[small])[0])[0]
+        self.assertEqual(_charts(slide)[0].value_axis.maximum_scale, 100)
+        table, = _tables(slide)
+        self.assertEqual([[cell.text for cell in row.cells] for row in table.rows], [list(row) for row in SCHEDULE_EXTRA['data']['rows']])
+        self.assertEqual(table._tbl.tblPr.find(qn('a:tableStyleId')).text, NO_STYLE)
 
     def test_pie_merges_small_slices_like_the_dashboard(self):
         categories = [{'key': str(n), 'label': '類%d' % n, 'role': 'series'} for n in range(8)]
@@ -201,6 +240,7 @@ class TestExtraChartSlides(BaseCase):
         self.assertEqual(dict(re.findall(r'(\w+): "#([0-9a-f]{6})"', roles)), pptx_charts.ROLE_COLORS)
         for name in ('PIE_MAX_SLICES', 'HORIZONTAL_LABEL_LENGTH', 'HORIZONTAL_CATEGORY_COUNT'):
             self.assertEqual(int(re.search(r'const %s = (\d+);' % name, script).group(1)), getattr(pptx_charts, name), name)
+        self.assertEqual(int(re.search(r'const RADAR_MIN_CATEGORIES = (\d+);', script).group(1)), RADAR_MIN_CATEGORIES)
 
 
 @tagged('post_install', '-at_install', 'construction_briefing')
@@ -247,6 +287,45 @@ class TestBriefingCharts(DashIndicatorCase):
         self.assertEqual(len(self._wizard(self.staff).chart_ids), 1)
 
     @freeze_time(FROZEN_NOW)
+    def test_schedule_slide_has_only_this_project(self):
+        """施工進度表放進簡報：只有這個工程的工期與進度，數字跟施工進度表頁（儀表板欄位）同一份、算到資料截止日。"""
+        result = self._add(self.staff, 'schedule', 'bar')
+        self.assertEqual((result['added'], result['name']), (True, '施工進度表（到資料截止日）'))
+        self.assertFalse(self._add(self.staff, 'schedule', 'bar')['added'], '同一個工程只放一張')
+        wizard = self._wizard(self.staff)
+        wizard.action_export()
+        slides = _read(base64.b64decode(wizard.with_context(bin_size=False).output_file))
+        page = next(slide for slide in slides if _texts(slide)[:1] == ['施工進度表'])
+        project = self._as(self.staff, self.pa)
+        values = dict(zip(_charts(page)[0].plots[0].categories, _charts(page)[0].plots[0].series[0].values))
+        self.assertEqual((project.dash_workday_elapsed, project.dash_workday_total), (4, 21), '前提')
+        self.assertEqual(values['已過工期'], 19.0)
+        self.assertEqual((values['預定進度'], values['實際進度']), (project.dash_progress_planned, project.dash_progress_actual))
+        rows = dict([cell.text for cell in row.cells] for row in _tables(page)[0].rows)
+        self.assertEqual(rows['工期'], '第 4／21 工作天，剩 17 工作天')
+        self.assertEqual(rows['契約工期'], '115.11.02 ～ 115.11.30')
+        text = ''.join(_texts(page)) + ''.join(rows.values())
+        self.assertIn('算到 115.11.05', text)
+        for other in (self.pb, self.ps):
+            self.assertNotIn(other.name, text, '不列別的工程')
+        # 截止日往前一天：工作天也只算到那一天
+        extra = project._briefing_schedule_extra(date(2026, 11, 4))
+        self.assertEqual(extra['data']['rows'][0][1], '第 3／21 工作天，剩 18 工作天')
+
+    @freeze_time(FROZEN_NOW)
+    def test_schedule_slide_skips_what_cannot_be_computed(self):
+        """沒有進度表、沒有估驗的：那一條不畫，表裡寫原因，不用 0% 冒充；全部都沒有就講清楚，不出一張空白的。"""
+        bare = self.env['project.project'].create({
+            'name': 'BRIEF6 空工程', 'code': 'BRIEF6-0', 'project_type': 'general', 'state': 'construction', 'company_id': self.co_s.id,
+            'contract_start_date': date(2026, 11, 2), 'contract_end_date': date(2026, 11, 30)})
+        extra = self._as(self.manager, bare)._briefing_schedule_extra(TODAY)
+        self.assertEqual([item['key'] for item in extra['data']['bars']], ['elapsed'])
+        self.assertEqual(dict(extra['data']['rows'])['進度'], '未建進度表')
+        bare.write({'contract_start_date': False, 'contract_end_date': False})
+        with self.assertRaisesRegex(UserError, '施工進度表'):
+            self._as(self.manager, bare)._briefing_schedule_extra(TODAY)
+
+    @freeze_time(FROZEN_NOW)
     def test_period_never_passes_the_cutoff(self):
         """選的期間超過資料截止日：只算到截止日（同一份簡報的數字要算到同一天）；整段都在截止日之後就講清楚是哪一張。"""
         project = self._as(self.manager, self.pa)
@@ -262,6 +341,50 @@ class TestBriefingCharts(DashIndicatorCase):
         empty = Chart.create({'project_id': self.pa.id, 'dataset': 'defect_state', 'chart_type': 'bar', 'date_to': date(2000, 1, 1)})
         with self.assertRaisesRegex(UserError, '沒有資料'):
             project._briefing_extra_charts(empty, TODAY)
+
+    def _extra(self, dataset, chart_type='bar', **vals):
+        chart = self.env[CHART].create(dict({'project_id': self.pa.id, 'dataset': dataset, 'chart_type': chart_type}, **vals))
+        extra, = self._as(self.manager, self.pa)._briefing_extra_charts(chart, TODAY)
+        return extra
+
+    @freeze_time(FROZEN_NOW)
+    def test_whole_period_counts_records_without_a_date(self):
+        """「全部期間」：沒填日期的也算，跟統計圖表頁同一個數字（修前會漏，全部都沒填時整份簡報產不出來）。
+        有選期間的照舊只算有日期的；截止日之後的不算。"""
+        Test = self.env['supervision.test.record']
+        Test.search([('project_id', '=', self.pa.id)]).unlink()
+        standard = self.env['supervision.test.standard'].create({'name': 'BRIEF6 試驗', 'material': 'BRIEF6', 'project_id': self.pa.id})
+        for _index in range(2):
+            Test.create({'project_id': self.pa.id, 'standard_id': standard.id, 'in_site_date': False})
+        self.assertEqual(self._extra('test_result')['data']['total'], 2, '全部都沒填進場日')
+        Test.create({'project_id': self.pa.id, 'standard_id': standard.id, 'in_site_date': TODAY})
+        Test.create({'project_id': self.pa.id, 'standard_id': standard.id, 'in_site_date': date(2027, 1, 1)})
+        self.assertEqual(self._extra('test_result')['data']['total'], 3, '資料截止日之後的不算')
+        self.assertEqual(self._extra('test_result', date_from=date(2026, 1, 1))['data']['total'], 1, '有選開始日：沒日期的不算')
+        self.assertEqual(self._extra('test_result', date_to=TODAY)['data']['total'], 1, '有選結束日：沒日期的不算')
+
+    @freeze_time(FROZEN_NOW)
+    def test_monthly_subtitle_shows_the_months_really_counted(self):
+        """每月件數最多列 12 個月：副標題寫實際算的起迄，不寫選的期間（修前寫「最早」或選的開始日）。"""
+        for vals in ({}, {'date_from': date(2020, 1, 1)}):
+            extra = self._extra('monthly', **vals)
+            self.assertEqual(len(extra['data']['categories']), 12)
+            self.assertIn('114.12.01 ～ 115.11.05', extra['subtitle'], vals)
+
+    @freeze_time(FROZEN_NOW)
+    def test_zero_progress_is_a_number_and_small_radar_becomes_bar(self):
+        """進度 0% 是有意義的值，照畫；類別不到 3 個的雷達圖退回柱狀圖（都跟統計圖表頁一樣）。"""
+        Project = type(self.env['project.project'])
+        data = {'status': 'ok', 'message': False, 'label': '各工程進度（預定／實際）', 'unit': '%', 'date_label': False, 'total': None,
+                'date_from': False, 'date_to': False, 'categories': [{'key': '1', 'label': '甲', 'role': 'series'}],
+                'series': [{'key': 'planned', 'label': '預定進度', 'values': [0]}, {'key': 'actual', 'label': '實際進度', 'values': [0]}]}
+        with patch.object(Project, 'get_dash_chart_data', lambda *args, **kwargs: data):
+            self.assertEqual(self._extra('progress', 'radar')['type'], 'bar')
+            data['categories'] = data['categories'] * RADAR_MIN_CATEGORIES
+            self.assertEqual(self._extra('progress', 'radar')['type'], 'radar')
+            data['unit'] = '件'
+            with self.assertRaisesRegex(UserError, '沒有資料'):
+                self._extra('progress', 'bar')
 
     @freeze_time(FROZEN_NOW)
     def test_who_can_add_and_see(self):

@@ -20,6 +20,7 @@ except ImportError:
     MSO_ANCHOR = PP_ALIGN = parse_xml = nsdecls = qn = Pt = None
 
 CHART_BAR, CHART_PIE, CHART_RADAR = 'bar', 'pie', 'radar'
+CHART_SCHEDULE = 'schedule'                 # 施工進度表：這個工程的工期、進度、估驗，同一把 0～100% 的尺
 # 顏色與幾個門檻要跟 charts.js 一樣（tests/test_briefing_charts.py 逐項比對）
 SERIES_COLORS = ('2a78d6', 'eb6834', '1baf7a', 'eda100', 'e87ba4', '008300')
 ROLE_COLORS = {'good': '0ca30c', 'warning': 'fab219', 'critical': 'd03b3b', 'neutral': '9aa3ad'}
@@ -40,6 +41,13 @@ PIE_TABLE_GAP = 0.03
 PIE_TABLE_COLUMNS = (0.07, 0.49, 0.22, 0.22)    # 色塊、名稱、數量、占比各佔表寬多少
 PIE_TABLE_ROW_POINTS = 34
 SWATCH = '■'
+# 施工進度表：左邊橫條、右邊數字表。顏色跟施工進度表頁同一個意思（已過工期、實際＝綠，預定＝橘，已估驗＝紫）
+SCHEDULE_COLORS = {'elapsed': '1baf7a', 'planned': 'eda100', 'actual': '008300', 'estimate': '7b5ea7'}
+SCHEDULE_CHART_SHARE = 0.56
+SCHEDULE_TABLE_COLUMNS = (0.24, 0.76)
+SCHEDULE_TABLE_FONT = 14
+SCHEDULE_ROW_POINTS = 40
+SCHEDULE_AXIS_STEP = 25
 NO_STYLE_NO_GRID = '{2D5ABB26-0587-4C30-8999-92F81FD0307C}'     # PowerPoint 內建的「無樣式、無格線」
 
 
@@ -222,7 +230,58 @@ def _draw_radar(slide, box, data, name):
         chart.has_legend = False
 
 
-DRAWERS = {CHART_PIE: _draw_pie, CHART_BAR: _draw_bar, CHART_RADAR: _draw_radar}
+def _draw_schedule(slide, box, data, name):
+    """施工進度表：data＝{'bars': [{'key', 'label', 'value'（%）}], 'rows': [(名稱, 文字)]}。圖和表都是 PowerPoint 原生的。"""
+    left, top, width, height = box
+    bars = data['bars']
+    chart_width = int(width * SCHEDULE_CHART_SHARE)
+    chart = _add_chart(slide, XL_CHART_TYPE.BAR_CLUSTERED, (left, top, chart_width, height), [item['label'] for item in bars],
+                       [('%', [item['value'] for item in bars])], '0.0"%"', name)
+    chart.has_legend = False
+    plot = chart.plots[0]
+    plot.gap_width = BAR_GAP_WIDTH
+    plot.has_data_labels = True
+    plot.data_labels.show_value = True
+    plot.data_labels.number_format, plot.data_labels.number_format_is_linked = '0.0"%"', False
+    plot.data_labels.position = XL_LABEL_POSITION.OUTSIDE_END
+    _font(plot.data_labels.font, LABEL_FONT, bold=True)
+    chart.category_axis.reverse_order = True            # 由上到下照清單順序
+    # 固定 0～100% 的尺（超過 100 的往上加一格），不讓 PowerPoint 照最大值縮放：30% 就要看起來是三成
+    axis = chart.value_axis
+    top_value = max([100] + [item['value'] for item in bars])
+    axis.minimum_scale, axis.maximum_scale = 0, -(-top_value // SCHEDULE_AXIS_STEP) * SCHEDULE_AXIS_STEP
+    axis.major_unit = SCHEDULE_AXIS_STEP
+    axis.tick_labels.number_format, axis.tick_labels.number_format_is_linked = '0"%"', False
+    axis.has_major_gridlines = True
+    axis.major_gridlines.format.line.color.rgb = RGBColor.from_string('E6E8EB')
+    for index, item in enumerate(bars):
+        _paint(plot.series[0].points[index].format, SCHEDULE_COLORS[item['key']])
+    rows = data['rows']
+    table_left = left + chart_width + int(width * PIE_TABLE_GAP)
+    table_width = left + width - table_left
+    row_height = min(Pt(SCHEDULE_ROW_POINTS), height // len(rows))
+    table_top = top + max((height - row_height * len(rows)) // 2, 0)
+    frame = slide.shapes.add_table(len(rows), 2, table_left, table_top, table_width, row_height * len(rows))
+    frame.name = TABLE_NAME % name
+    table = frame.table
+    for flag in ('firstRow', 'bandRow'):
+        table._tbl.tblPr.set(flag, '0')
+    table._tbl.tblPr.find(qn('a:tableStyleId')).text = NO_STYLE_NO_GRID
+    for index, ratio in enumerate(SCHEDULE_TABLE_COLUMNS):
+        table.columns[index].width = int(table_width * ratio)
+    for row_index, texts in enumerate(rows):
+        table.rows[row_index].height = row_height
+        for column, text in enumerate(texts):
+            cell = table.cell(row_index, column)
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            cell.margin_left = cell.margin_right = Pt(4)
+            cell.margin_top = cell.margin_bottom = Pt(1)
+            run = cell.text_frame.paragraphs[0].add_run()
+            run.text = text
+            _font(run.font, SCHEDULE_TABLE_FONT, MUTE if column == 0 else INK)
+
+
+DRAWERS = {CHART_PIE: _draw_pie, CHART_BAR: _draw_bar, CHART_RADAR: _draw_radar, CHART_SCHEDULE: _draw_schedule}
 
 
 def draw_statistics_chart(slide, box, chart_type, data, name):
