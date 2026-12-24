@@ -970,3 +970,34 @@ class TestPortalSkinStatic(TransactionCase):
         self.assertTrue(padding and margin, '上下的內距要用負的外距抵掉')
         self.assertEqual(padding.group(1), margin.group(1))
         self.assertIn('box-sizing: content-box', rule.group(1))
+
+    def test_empty_chart_words_are_not_crossed_by_chart_lines(self):
+        """水位歷程圖沒有資料時，說明（兩行字＋「改看最近 7 天」）是疊在圖上的透明層；圖照樣畫格線與警戒線，線會從字的後面穿過去。
+        2026-12-24 電腦寬度量到「改看最近 7 天」剛好壓在一條格線上，卡片藍只剩 4.36。
+        三段字都要墊一塊實色的底，顏色跟所在的卡片一樣（平常看不出來），而且不可以因此改變排版。"""
+        css = self._css('skin_base.css')
+        words = ('.wl-chart-empty-title', '.wl-chart-empty-sub', '.wl-chart-empty-cta')
+        covered = set()
+        for selector, body in re.findall(r'(?m)^html\[data-skin\] ([^{\n]+) \{([^}]*)\}', css):
+            if re.search(r'(?<![\w-])background:\s*var\(--wb-bg2\)', body):
+                covered.update(word for word in words if re.search(re.escape(word) + r'(?![\w-])', selector))
+        self.assertEqual(covered, set(words), '空圖說明的三段字都要墊卡片色的底')
+        # 墊的底要是實色：每一款、亮色與深色的 --wb-bg2 都是六碼色（半透明的話線還是透得過來）
+        for name in ('skin_base.css', 'skin_card.css', 'skin_glass.css', 'skin_widget.css', 'skin_today.css'):
+            values = re.findall(r'--wb-bg2:\s*([^;]+);', self._css(name))
+            for value in values:
+                self.assertRegex(value.strip(), r'^#[0-9A-Fa-f]{6}$', '%s 的 --wb-bg2 不是實色' % name)
+        self.assertTrue(re.findall(r'--wb-bg2:', self._css('skin_base.css')), '共用檔要有 --wb-bg2')
+        # 兩行字用外擴的影子墊寬，不加內距、不加邊框（會讓長的說明提早換行、把按鈕往下推）
+        halo = re.search(r'(?m)^html\[data-skin\] :is\(\.wl-chart-empty-title, \.wl-chart-empty-sub\) \{([^}]*)\}', css)
+        self.assertTrue(halo, '兩行說明外擴墊底的那條不見了')
+        self.assertRegex(halo.group(1), r'box-shadow:\s*0 0 0 \d+px var\(--wb-bg2\)')
+        for prop in ('padding', 'margin', 'border:', 'border-width'):
+            self.assertNotIn(prop, halo.group(1))
+        # 卡片的底色寫在別的模組（water_level_core）：它換了顏色，這裡墊的顏色要跟著換
+        core = MODULE_DIR.parent / 'water_level_core' / 'static' / 'src' / 'css' / 'water_level_frontend.css'
+        if core.exists():
+            self.assertRegex(core.read_text(encoding='utf-8'), r'(?m)^\.wl-card \{[^}]*background:\s*var\(--wb-bg2\)')
+        views = (MODULE_DIR / 'views' / 'portal_water_level_templates.xml').read_text(encoding='utf-8')
+        for word in words:
+            self.assertIn('class="%s"' % word[1:], views)

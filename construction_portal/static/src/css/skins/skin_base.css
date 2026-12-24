@@ -833,6 +833,12 @@ html[data-skin] .wl-replay-step { width: 44px; height: 44px; }
 html[data-skin] .wl-replay-range { min-height: 44px; }
 /* 圖上沒有資料時的「改看最近 7 天」（32px 高、12px 字） */
 html[data-skin] .wl-chart-empty-cta { min-height: 44px; padding: 0 16px; font-size: 14px; }
+/* 空圖的說明（兩行字＋上面這顆按鈕）是疊在圖上的透明層，圖照樣畫格線（淡灰）與警戒線，線會從字的後面穿過去。
+   2026-12-24 電腦寬度量到「改看最近 7 天」剛好壓在一條格線上：卡片藍的字色對白底 5.2，壓到格線只剩 4.36
+   （線落在哪裡跟寬度、資料有關，手機寬度剛好沒壓到）。→ 三段字各墊一塊跟卡片同色的實色底（水位頁的卡片是 --wb-bg2）：
+   線到字的後面就斷開；沒有線經過的時候是同色蓋同色，看不出來。兩行字用外擴的影子墊寬，不加內距（加了，長的說明會提早換行）。 */
+html[data-skin] :is(.wl-chart-empty-title, .wl-chart-empty-sub, .wl-chart-empty-cta) { background: var(--wb-bg2); }
+html[data-skin] :is(.wl-chart-empty-title, .wl-chart-empty-sub) { border-radius: 2px; box-shadow: 0 0 0 3px var(--wb-bg2); }
 /* 卡片標題列的小鈕（匯出圖、匯出表 30px；「水位歷程資料」22px）：看起來一樣大，可以點的範圍往上下撐開 */
 html[data-skin] :is(.wl-export-btn, .wl-table-toggle) { position: relative; }
 html[data-skin] :is(.wl-export-btn, .wl-table-toggle)::after { content: ""; position: absolute; inset: -11px 0; }
