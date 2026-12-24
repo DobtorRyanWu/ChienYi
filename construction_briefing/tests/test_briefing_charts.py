@@ -19,7 +19,7 @@ from pptx.util import Inches
 
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.modules.module import get_module_path
-from odoo.tests import tagged
+from odoo.tests import Form, tagged
 from odoo.tests.common import BaseCase
 
 from odoo.addons.construction_company_dashboard.tests.test_dashboard_indicators import FROZEN_NOW, TODAY, DashIndicatorCase
@@ -433,6 +433,19 @@ class TestBriefingCharts(DashIndicatorCase):
         action = self._as(self.staff, self.pa).action_open_briefing_wizard()
         self.assertEqual(action['views'], [(False, 'form')])
         self.assertEqual(action['context']['default_project_id'], self.pa.id)
+
+    @freeze_time(FROZEN_NOW)
+    def test_remove_works_without_a_template(self):
+        """還沒選底版也能按「拿掉」（修前底版是必填，畫面按鈕會先存檔，跳「無效欄位：底版」拿不掉）；產出時才要求選底版。"""
+        self._add(self.staff, 'schedule', 'bar')
+        with Form(self.env[WIZARD].with_user(self.staff).with_context(default_project_id=self.pa.id)) as form:
+            form.template_id = self.env[TEMPLATE]
+        wizard = form.record
+        self.assertFalse(wizard.template_id)
+        with self.assertRaisesRegex(UserError, '請先選底版'):
+            wizard.action_export()
+        wizard.chart_ids.action_remove()
+        self.assertFalse(self.env[CHART].search([('project_id', '=', self.pa.id)]))
 
     def test_chart_type_shows_its_name(self):
         """畫面上「圖型」要有字（修前選項寫成 tuple，中文介面讀到的選項是空的，那一欄空白）。"""

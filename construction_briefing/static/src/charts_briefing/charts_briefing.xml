@@ -12,7 +12,7 @@
     <!-- 施工進度表（百分比看法）：每個工程名稱下面一顆，只放那個工程的 -->
     <t t-inherit="construction_company_dashboard.TimelinePage" t-inherit-mode="extension">
         <xpath expr="//div[hasclass('o_dash_ratio_name')]/div[hasclass('o_cy_tl_sub')]" position="after">
-            <button t-if="briefing.allowed" type="button" class="btn btn-sm btn-link p-0 o_dash_schedule_to_briefing"
+            <button t-if="briefing.allowed" type="button" class="btn btn-sm btn-link p-0 o_dash_schedule_to_briefing" style="font-size: inherit;"
                     t-att-disabled="briefing.busy" title="產出這個工程的查核簡報時，多一張施工進度表（只有這個工程的工期與進度）"
                     t-on-click="() => this.onScheduleToBriefing(row)">
                 <i class="fa fa-file-powerpoint-o me-1"/>放進查核簡報

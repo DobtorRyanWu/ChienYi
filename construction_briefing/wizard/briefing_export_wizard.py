@@ -24,8 +24,9 @@ class ConstructionBriefingExportWizard(models.TransientModel):
 
     project_id = fields.Many2one('project.project', string='工程', required=True, readonly=True)
     company_id = fields.Many2one('res.company', string='工程所屬公司', compute='_compute_company_id')
+    # 不設必填：畫面上任何按鈕（例：清單的「拿掉」）都會先存檔，底版空著時會被必填擋下。產出時才檢查（action_export）
     template_id = fields.Many2one(
-        'construction.briefing.template', string='底版', required=True,
+        'construction.briefing.template', string='底版',
         domain="[('company_id', '=', company_id)]",
         default=lambda self: self._default_template_id())
     date_to = fields.Date(
@@ -72,6 +73,8 @@ class ConstructionBriefingExportWizard(models.TransientModel):
         project = self.project_id
         project._briefing_check_user()
         template = self.template_id
+        if not template:
+            raise UserError(_('請先選底版。這家公司還沒有底版時，請系統管理員到 系統設定 → 樣板設定 → 查核簡報底版 上傳。'))
         if template.company_id != self.company_id:
             raise UserError(_('這份底版不是工程所屬公司的，請換一份。'))
         charts = self.chart_ids.sorted(lambda chart: (chart.sequence, chart.id))

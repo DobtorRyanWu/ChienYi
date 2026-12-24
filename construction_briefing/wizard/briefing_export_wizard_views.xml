@@ -28,7 +28,7 @@
                         </list>
                     </field>
                     <div class="text-muted" colspan="2">
-                        要多放圖：到公司儀表板的「統計圖表」選這個工程，看到要用的圖按「放進查核簡報」。
+                        要多放圖：到公司儀表板的「統計圖表」選這個工程，看到要用的圖按「放進查核簡報」；「施工進度表」在那個工程的列上按。
                     </div>
                 </group>
                 <div class="alert alert-warning" role="alert" invisible="not template_problem">
