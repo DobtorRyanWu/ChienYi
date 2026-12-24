@@ -176,7 +176,7 @@ FEATURES = (
        addons=('qy_planning', 'qy_planning_attendance', 'qy_planning_field_service',
                'qy_planning_field_service_worksheet')),
     _f('b.booking', _B, '其他', '預約與會議室', partner=PARTNER_LOCKED,
-       addons=('resource_booking', 'qy_resource_booking', 'qy_room')),
+       addons=('qy_booking', 'resource_booking', 'qy_resource_booking', 'qy_room')),
     # ════ 手機 ════（路由 → 功能 的對照在 construction_portal/controllers/access_map.py）
     _f('p.project', _P, '工程', '工程（首頁、工程資料、建工程）', (OP_READ, OP_CREATE, OP_WRITE), read_locked=True),
     _f('p.dashboard', _P, '工程', '儀表板', READ_ONLY),
