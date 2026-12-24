@@ -341,7 +341,7 @@
                 <t t-set="_detail_switch_projects"
                    t-value="request.env['project.project'].search(_detail_switch_domain, order='create_date desc', limit=30)"/>
                 <div class="cy-hud">
-                    <div class="cy-hud-top">
+                    <div class="cy-hud-top" t-att-data-day-wide="day_count and len(str(day_count)) &gt; 3 and '1' or None">
                         <div class="cy-hud-left">
                             <div class="cy-hud-day">
                                 <div>
@@ -584,7 +584,7 @@
                                     <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px;">
                                         <div>
                                             <div style="font-size: 1rem; font-weight: 700;"><t t-esc="slip.name or ('第' + str(slip.slip_no) + '次通報單')"/></div>
-                                            <div style="font-size: 0.9rem; color: var(--wb-t2); margin-top: 4px;"><span data-ic="pin">📍</span> <t t-esc="slip.location or ''"/></div>
+                                            <div style="font-size: 0.9rem; color: var(--wb-t2); margin-top: 4px;" data-ic-lead="pin|📍"><span t-if="cy_skin" data-ic="pin" data-ic-w="1">📍</span><t t-else="">📍</t> <t t-esc="slip.location or ''"/></div>
                                         </div>
                                         <span t-attf-class="cy-slip-state #{slip.state}">
                                             <t t-esc="dict(slip._fields['state'].selection).get(slip.state, slip.state)"/>
@@ -600,8 +600,8 @@
                                         <span><t t-esc="len(slip.detail_line_ids)"/> 工項</span>
                                     </div>
                                     <div style="display: flex; gap: 12px; margin-top: 8px; font-size: 0.85rem; color: var(--wb-t3);">
-                                        <span><span data-ic="check">🔍</span> <t t-esc="slip.self_inspection_count"/> 檢查</span>
-                                        <span><span data-ic="alert">⚠</span> <t t-esc="slip.defect_improvement_count"/> 缺失</span>
+                                        <span data-ic-lead="check|🔍"><span t-if="cy_skin" data-ic="check" data-ic-w="1">🔍</span><t t-else="">🔍</t> <t t-esc="slip.self_inspection_count"/> 檢查</span>
+                                        <span data-ic-lead="alert|⚠"><span t-if="cy_skin" data-ic="alert" data-ic-w="1">⚠</span><t t-else="">⚠</t> <t t-esc="slip.defect_improvement_count"/> 缺失</span>
                                         <t t-if="slip.estimated_amount">
                                             <span>· NT$ <t t-esc="'{:,.0f}'.format(slip.estimated_amount)"/></span>
                                         </t>
@@ -858,7 +858,7 @@
         <t t-if="project" t-set="_switch_projects"
            t-value="request.env['project.project'].search(_switch_domain, order='create_date desc', limit=30)"/>
         <div class="cy-hud" style="padding-bottom: 0;">
-            <div class="cy-hud-top">
+            <div class="cy-hud-top" t-att-data-day-wide="day_count and len(str(day_count)) &gt; 3 and '1' or None">
                 <div class="cy-hud-left">
                     <div class="cy-hud-day">
                         <div>

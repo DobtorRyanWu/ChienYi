@@ -52,6 +52,7 @@
   /* 以下是 2026-12-23 把寫死在各處的顏色收成變數（值＝原本的顏色，原版畫面不變），給皮膚換色用。
      -rgb 結尾的是「r, g, b」三個數字，用在 rgba(var(--wb-…-rgb), 透明度) */
   --wb-brand-rgb: 118, 159, 205;
+  --wb-hud-day4-w: 76px;      /* 頂列「天數」到四位數時佔的寬度（32px 粗體四個數字約 72px）加一點餘裕 */
   --wb-blue-rgb: 59, 141, 224;
   --wb-red-rgb: 232, 54, 79;
   --wb-green-rgb: 34, 179, 87;
@@ -608,9 +609,6 @@
   color: #000;
 }
 
-/* 夾在文字裡的小圖示外面那層 span 是給皮膚換圖示用的（data-ic）；原版當它不存在，排版跟沒有這層一樣 */
-:where(span[data-ic]:not([class]):not([style])) { display: contents; }
-
 /* === Nav emoji === */
 .cy-nav-emoji {
   font-size: 1.4rem;
@@ -944,6 +942,10 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 .cy-slip-banner-cancelled .cy-event-icon, .cy-slip-banner-cancelled .cy-event-title { color: var(--wb-t3); }
 /* .cy-event-desc 預設單行截斷；停工原因、併入哪一通、退單說明在手機上要看得完整 */
 .cy-slip-banner-suspended .cy-event-desc, .cy-slip-banner-cancelled .cy-event-desc { white-space: normal; overflow: visible; }
+/* 2026-12-24：說明用的提示框（.cy-event-info）也要看得完整。原本跟首頁的待辦列一樣只留一行，
+   「選擇檢查類型後自動載入檢查項目，可直接填寫各項結果。」「施工項目編輯請至後台操作。本頁可修改…」在手機上只看得到前半句。
+   一行放得下的訊息，樣子跟原本一模一樣。 */
+.cy-event-info .cy-event-desc { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 
 .cy-slip-meta {
   font-size: 0.8rem;
@@ -2212,6 +2214,12 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
 .cy-lightbox-next:hover {
   background: rgba(255, 255, 255, 0.28);
 }
+/* 2026-12-24：關閉、上一張原本排在照片那層（.cy-lightbox-stage）前面，被它蓋住：
+   「上一張」看不到也按不到（按下去變成關閉）。三顆按鈕和張數一律疊在照片上面。 */
+.cy-lightbox-close,
+.cy-lightbox-prev,
+.cy-lightbox-next,
+.cy-lightbox-counter { z-index: 2; }
 .cy-lightbox-close { top: 16px; right: 16px; font-size: 28px; }
 .cy-lightbox-prev { left: 12px; top: 50%; transform: translateY(-50%); }
 .cy-lightbox-next { right: 12px; top: 50%; transform: translateY(-50%); }
@@ -2453,6 +2461,48 @@ a.cy-dl-row[href]:hover { background: var(--wb-bg3); }
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
+}
+/* 2026-12-24 原版頂列的四個老問題（加皮膚之前就有，皮膚那邊是另一種排法、不走這裡）：
+   1. 切換工程的清單長在 .cy-hud-project 裡面，被它的 overflow: hidden 整個裁掉，點了名稱什麼都不出現
+      → 外層不裁（名稱太長的「…」是 .cy-switcher-name 自己截的，不受影響）
+   2. 清單要蓋在下面那排方塊與麵包屑上面 → 切換器給 z-index
+   3. 名稱置中最寬 65%，長名稱會壓在深淺色鈕上，按不到 → 右邊的按鈕一律疊在名稱上面；
+      深淺色鈕補一個跟頂列同色的底、外面一圈同色的暈（box-shadow）：名稱在鈕的左邊淡出，
+      鈕跟鈴鐺中間那條縫也不會露出半個字。底下沒有字的時候是同色蓋同色，跟以前一個像素都不差
+   4. 天數到四位數（1000 天以上）時，窄螢幕上名稱的第一個字會撞到天數
+      → 樣板在天數四位數以上時給 data-day-wide，這時名稱的寬度再讓一點
+   滑鼠移上去的淡藍底原本是 0.2 秒淡入：底改成不透明之後照樣淡入，但換深淺色的那一下不可以跟著慢慢變色，
+   所以不讓 background 走 transition，改成讓「淡藍佔幾成」這個數字走（@property；不支援的瀏覽器就是直接變色） */
+@property --wb-toggle-tint { syntax: "<number>"; inherits: false; initial-value: 0; }
+html:not([data-skin]) .cy-hud-top .cy-hud-project.cy-switcher { overflow: visible; z-index: 1; }
+html:not([data-skin]) .cy-hud-top[data-day-wide] .cy-hud-project { max-width: min(65%, calc(100% - 2 * var(--wb-hud-day4-w))); }
+html:not([data-skin]) .cy-hud-top > :is(.cy-theme-toggle--inhud, .cy-hud-avatar) { position: relative; z-index: 2; }
+html:not([data-skin]) .cy-hud-top > .cy-theme-toggle--inhud {
+  background: var(--wb-bg2);
+  background: color-mix(in srgb, rgb(var(--wb-brand-rgb)) calc(var(--wb-toggle-tint, 0) * 8%), var(--wb-bg2));
+  box-shadow: 0 0 0 4px var(--wb-bg2), 12px 0 0 2px var(--wb-bg2), -10px 0 12px 0 var(--wb-bg2);
+  transition: --wb-toggle-tint 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+html:not([data-skin]) .cy-hud-top > .cy-theme-toggle--inhud:hover { --wb-toggle-tint: 1; }
+/* 深色時這顆鈕的框線是半透明的（上面 [data-theme="dark"] .cy-theme-toggle--inhud 那一條：rgba(143, 182, 220, 0.25)）。
+   鈕有了不透明的底之後，瀏覽器畫「半透明框線＋不透明底」的圓邊會差一點點；把框線換成「同一個顏色疊在頂列底色上」的實色，
+   看起來一樣，圓邊也跟以前一個像素都不差。滑鼠移上去的框線顏色不動 */
+html:not([data-skin])[data-theme="dark"] .cy-hud-top > .cy-theme-toggle--inhud:not(:hover) {
+  border-color: color-mix(in srgb, rgb(143, 182, 220) 25%, var(--wb-bg2));
+}
+/* 2026-12-24 原版首頁「本週進度」的三個數字：螢幕寬度不到 360（舊款小手機）時，「-93.6%」這種寬度會把整頁撐寬、可以左右滑
+   → 這種寬度下數字小一級、間距減半。360 以上不變。行內樣式寫死了大小，所以要 !important */
+@media (max-width: 359.98px) {
+  html:not([data-skin]) .cy-week-nums { gap: 8px !important; }
+  html:not([data-skin]) .cy-week-nums > div > div:last-child { font-size: 1.4rem !important; }
+}
+/* 2026-12-24：同樣是窄螢幕（寬度不到 360）。公司儀表板的金額上億就有 12 個字，方塊放不下會從數字中間折成兩行
+   （「$632,072,8」「76」），容易讀錯。字級改成跟著方塊寬度縮、不折行；360 以上照舊。樣式本體在 construction_company_dashboard。 */
+@media (max-width: 359.98px) {
+  @supports (font-size: 1cqi) {
+    html:not([data-skin]) .cy-dash .cy-dash-kpi { container-type: inline-size; }
+    html:not([data-skin]) .cy-dash .cy-dash-kpi-value { font-size: min(1.2rem, 13.5cqi); white-space: nowrap; }
+  }
 }
 .cy-switcher-btn {
   display: inline-flex;

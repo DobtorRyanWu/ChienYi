@@ -79,15 +79,15 @@
                             <div class="cy-defect-card-desc">
                                 <t t-esc="d.defect_description or ''"/>
                             </div>
-                            <div class="cy-defect-card-meta">
-                                <t t-if="d.defect_location"><span data-ic="pin">📍</span> <t t-esc="d.defect_location"/></t>
+                            <div class="cy-defect-card-meta" data-ic-lead="pin|📍">
+                                <t t-if="d.defect_location"><span t-if="cy_skin" data-ic="pin" data-ic-w="1">📍</span><t t-else="">📍</t> <t t-esc="d.defect_location"/></t>
                                 <t t-if="d.found_date"> · <t t-esc="d.found_date"/></t>
                                 <t t-if="d._name == 'reservation.defect.improvement'">
                                     <t t-if="d.is_whole_site"> · 全工區</t>
                                     <t t-elif="d.slip_id"> · <t t-esc="d.slip_id.slip_number or d.slip_id.name"/></t>
                                 </t>
                                 <t t-if="d.is_overdue">
-                                    <span style="color: var(--wb-red); font-weight: 700;"> · <span data-ic="alert">⚠</span> 逾期 <t t-esc="d.overdue_days"/> 天</span>
+                                    <span style="color: var(--wb-red); font-weight: 700;" data-ic-lead="alert|⚠"> · <span t-if="cy_skin" data-ic="alert" data-ic-w="1">⚠</span><t t-else="">⚠</t> 逾期 <t t-esc="d.overdue_days"/> 天</span>
                                 </t>
                             </div>
                         </a>

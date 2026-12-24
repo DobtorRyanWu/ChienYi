@@ -31,7 +31,7 @@
                             <div class="cy-alert-box-title blue"
                                  style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;"
                                  data-collapse-toggle="alert_weekly_goal">
-                                <span><span data-ic="log">📋</span> 本週施工目標</span>
+                                <span data-ic-lead="log|📋"><span t-if="cy_skin" data-ic="log" data-ic-w="1">📋</span><t t-else="">📋</t> 本週施工目標</span>
                                 <i class="fa fa-chevron-down" style="font-size: 0.8rem;"/>
                             </div>
                             <div id="alert_weekly_goal" style="display: none;">
@@ -48,7 +48,7 @@
                             <div class="cy-alert-box-title red"
                                  style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;"
                                  data-collapse-toggle="alert_open_defects">
-                                <span><span data-ic="alert">⚠</span> 待處理缺失 <t t-esc="len(open_defects)"/> 件</span>
+                                <span data-ic-lead="alert|⚠"><span t-if="cy_skin" data-ic="alert" data-ic-w="1">⚠</span><t t-else="">⚠</t> 待處理缺失 <t t-esc="len(open_defects)"/> 件</span>
                                 <i class="fa fa-chevron-down" style="font-size: 0.8rem;"/>
                             </div>
                             <div id="alert_open_defects" style="display: none;">
@@ -69,7 +69,7 @@
                             <div class="cy-alert-box-title amber"
                                  style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;"
                                  data-collapse-toggle="alert_draft_inspections">
-                                <span><span data-ic="check">🔍</span> 待完成檢查 <t t-esc="len(draft_inspections)"/> 件</span>
+                                <span data-ic-lead="check|🔍"><span t-if="cy_skin" data-ic="check" data-ic-w="1">🔍</span><t t-else="">🔍</t> 待完成檢查 <t t-esc="len(draft_inspections)"/> 件</span>
                                 <i class="fa fa-chevron-down" style="font-size: 0.8rem;"/>
                             </div>
                             <div id="alert_draft_inspections" style="display: none;">
@@ -301,20 +301,20 @@
                                             </span>
                                         </div>
                                         <t t-if="line.is_over_contract">
-                                            <div style="background: rgba(var(--wb-red-rgb),0.08); border-radius: 6px; padding: 6px 10px; font-size: 0.8rem; color: var(--wb-red); font-weight: 600;">
-                                                <span data-ic="alert">⚠️</span> 超出契約數量
+                                            <div style="background: rgba(var(--wb-red-rgb),0.08); border-radius: 6px; padding: 6px 10px; font-size: 0.8rem; color: var(--wb-red); font-weight: 600;" data-ic-lead="alert|⚠️">
+                                                <span t-if="cy_skin" data-ic="alert" data-ic-w="1">⚠️</span><t t-else="">⚠️</t> 超出契約數量
                                             </div>
                                         </t>
                                     </t>
                                     <t t-if="line.location">
-                                        <div style="font-size: 0.85rem; color: var(--wb-t2); margin-top: 4px;"><span data-ic="pin">📍</span> <t t-esc="line.location"/></div>
+                                        <div style="font-size: 0.85rem; color: var(--wb-t2); margin-top: 4px;" data-ic-lead="pin|📍"><span t-if="cy_skin" data-ic="pin" data-ic-w="1">📍</span><t t-else="">📍</t> <t t-esc="line.location"/></div>
                                     </t>
                                     <t t-if="line.work_description">
                                         <div style="font-size: 0.85rem; color: var(--wb-t2); margin-top: 4px;"><t t-esc="line.work_description"/></div>
                                     </t>
                                     <t t-if="line.has_issue">
                                         <div style="background: rgba(var(--wb-red-rgb),0.08); border-radius: 6px; padding: 8px 10px; margin-top: 6px;">
-                                            <div style="font-size: 0.8rem; font-weight: 700; color: var(--wb-red); margin-bottom: 2px;"><span data-ic="alert">🚨</span> 問題回報</div>
+                                            <div style="font-size: 0.8rem; font-weight: 700; color: var(--wb-red); margin-bottom: 2px;" data-ic-lead="alert|🚨"><span t-if="cy_skin" data-ic="alert" data-ic-w="1">🚨</span><t t-else="">🚨</t> 問題回報</div>
                                             <div style="font-size: 0.85rem; color: var(--wb-t1);"><t t-esc="line.issue_description or '無說明'"/></div>
                                         </div>
                                     </t>

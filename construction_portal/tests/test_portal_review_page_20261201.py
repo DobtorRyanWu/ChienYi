@@ -15,7 +15,7 @@ from odoo.tests.common import TransactionCase, tagged
 from odoo.addons.construction_portal.controllers.portal import ConstructionPortal
 from odoo.addons.construction_portal.tests.dash_fixtures import (
     contractor_project_vals, contractor_user_vals, make_contractor)
-from odoo.addons.construction_supervision_base.utils.local_date import local_today
+from odoo.addons.construction_supervision_base.utils.local_date import LOCAL_TZ_NAME, local_today
 
 FIELD = 'construction_supervision_base.group_portal_user'
 REVIEW_MODEL = 'supervision.review.application'   # construction_review（選裝）
@@ -40,8 +40,10 @@ class TestPortalReviewPage(TransactionCase):
                 'company_id': env.company.id, **contractor_project_vals(cls.contractor)})
         cls.project = project('PM-REVIEWPAGE')
         cls.other_project = project('PM-REVIEWPAGE2')
+        # 時區要給：送審的「逾期幾天」是照登入者的時區算今天（construction_review 用 context_today），
+        # 沒設時區會退回 UTC，台灣 00:00–07:59 跑這支測試就會少一天（2026-12-24 01:04 實際失敗過）。
         cls.worker = env['res.users'].create({
-            'name': 'reviewpage_worker', 'login': 'reviewpage_worker',
+            'name': 'reviewpage_worker', 'login': 'reviewpage_worker', 'tz': LOCAL_TZ_NAME,
             'groups_id': [(6, 0, [env.ref(FIELD).id])], **contractor_user_vals(cls.contractor)})
         env['supervision.project.member'].create({'project_id': cls.project.id, 'user_id': cls.worker.id})
         cls.plain = env['res.users'].with_context(no_reset_password=True).create({

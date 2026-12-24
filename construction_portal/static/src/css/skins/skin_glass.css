@@ -1,6 +1,12 @@
 /* 皮膚「玻璃」（glass，設計稿長相二）：整片淡藍的天空底、幾條等高線，內容是浮在上面的半透明片；重要數字又大又細。
    底是固定不動的一層漸層，卡片只用半透明白、不做毛玻璃：底本來就是平滑的，糊不糊看起來一樣，長清單捲動才不會卡。
-   毛玻璃只用在內容會從後面捲過去的地方：頂欄、底部導覽。 */
+   毛玻璃只用在內容會從後面捲過去的地方：頂欄、底部導覽。
+
+   天空不跟著內容捲，所以每一段字都可能捲到天空最深（亮色）或最亮（深色）的那一塊上面。字色是照那個最不利的位置配的
+   （2026-12-24 量：亮色最深約 #B1CAE6、深色最亮約 #365071，含等高線；卡片下緣的陰影還會再壓暗一點）：
+   ・亮色：左邊那朵雲不可以再加深、卡片陰影不可以再加重；直接寫在天空上的字用 --wb-t1～t3 與下面這幾個重點色都夠 4.5。
+   ・深色：兩團光不可以再加亮；卡片是「比天空亮一點的深藍片」，自己就夠實，字的對比不靠後面的天空剛好是暗的。
+   動到 --wb-sk-sky、--wb-sk-card、--wb-sk-shadow 或文字色，要重新用最不利的天空量一次（做法寫在模組 README「皮膚」那一段）。 */
 html[data-skin="glass"] {
   --wb-bg0: #C9DCEF;
   --wb-bg2: #FFFFFF;
@@ -19,20 +25,20 @@ html[data-skin="glass"] {
   --wb-brand-soft2: #D3E2F1;
   --wb-brand-border: #5E8ABB;
   --wb-amber: #234B77;
-  --wb-blue: #1F578F;
+  --wb-blue: #1A4E83;
   --wb-red: #96142B;
   --wb-green: #0F5A2B;
   --wb-warn: #6B3F00;
-  --wb-orange: #853B00;
+  --wb-orange: #7E3800;
   --wb-teal: #0B5650;
-  --wb-notice: #1F578F;
+  --wb-notice: #1A4E83;
   --wb-surface-hover: #E6EEF7;
   --wb-nav-h: 92px;
   --wb-radius: 24px;
   --wb-sk-bg: #C4D9EE;
   --wb-sk-card: rgba(255, 255, 255, 0.66);
   --wb-sk-card-line: rgba(255, 255, 255, 0.75);
-  --wb-sk-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 14px 28px -20px rgba(28, 58, 98, 0.5);
+  --wb-sk-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 14px 28px -20px rgba(28, 58, 98, 0.4);
   --wb-sk-hair: rgba(20, 35, 58, 0.13);
   --wb-sk-field: rgba(255, 255, 255, 0.86);
   --wb-sk-field-line: rgba(20, 35, 58, 0.34);
@@ -45,9 +51,9 @@ html[data-skin="glass"] {
   --wb-sk-seg-on: #FFFFFF;
   --wb-sk-sky:
     radial-gradient(120% 55% at 88% -8%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 62%),
-    radial-gradient(95% 48% at -12% 30%, rgba(118, 159, 205, 0.5) 0%, rgba(118, 159, 205, 0) 70%),
+    radial-gradient(95% 48% at -12% 30%, rgba(118, 159, 205, 0.22) 0%, rgba(118, 159, 205, 0) 70%),
     radial-gradient(85% 42% at 112% 66%, rgba(141, 178, 218, 0.45) 0%, rgba(141, 178, 218, 0) 70%),
-    linear-gradient(180deg, #AFCAE7 0%, #C6DAEE 42%, #DEEAF5 80%, #E9F1F9 100%);
+    linear-gradient(180deg, #B2CCE8 0%, #C6DAEE 42%, #DEEAF5 80%, #E9F1F9 100%);
   --wb-sk-lines: rgba(255, 255, 255, 0.42);
 }
 html[data-skin="glass"][data-theme="dark"] {
@@ -68,16 +74,16 @@ html[data-skin="glass"][data-theme="dark"] {
   --wb-brand-soft2: #2B4260;
   --wb-brand-border: #6F9BCB;
   --wb-amber: #B4D3F2;
-  --wb-blue: #A8CEF6;
+  --wb-blue: #B5D6F8;
   --wb-red: #FFBAC2;
   --wb-green: #93E3B2;
   --wb-warn: #F5C987;
   --wb-orange: #F9BD8C;
   --wb-teal: #8CE0D8;
-  --wb-notice: #A8CEF6;
+  --wb-notice: #B5D6F8;
   --wb-surface-hover: #2B4059;
   --wb-sk-bg: #0E1C2F;
-  --wb-sk-card: rgba(150, 185, 230, 0.13);
+  --wb-sk-card: rgba(41, 59, 83, 0.65);
   --wb-sk-card-line: rgba(205, 225, 250, 0.16);
   --wb-sk-shadow: inset 0 0 0 1px rgba(205, 225, 250, 0.13), inset 0 1px 0 rgba(225, 238, 255, 0.16);
   --wb-sk-hair: rgba(205, 225, 250, 0.14);
@@ -86,17 +92,25 @@ html[data-skin="glass"][data-theme="dark"] {
   --wb-sk-bar: rgba(19, 36, 58, 0.92);
   --wb-sk-nav: rgba(37, 57, 82, 0.92);
   --wb-sk-btn2: rgba(165, 200, 240, 0.13);
+  --wb-sk-btn2-ink: #D6E6F8;
   --wb-sk-seg: rgba(150, 185, 230, 0.16);
   --wb-sk-seg-on: rgba(165, 200, 240, 0.34);
   --wb-sk-sky:
-    radial-gradient(110% 50% at 90% -6%, rgba(98, 144, 200, 0.55) 0%, rgba(98, 144, 200, 0) 65%),
-    radial-gradient(90% 46% at -14% 38%, rgba(58, 100, 152, 0.5) 0%, rgba(58, 100, 152, 0) 70%),
+    radial-gradient(110% 50% at 90% -6%, rgba(98, 144, 200, 0.3) 0%, rgba(98, 144, 200, 0) 65%),
+    radial-gradient(90% 46% at -14% 38%, rgba(58, 100, 152, 0.3) 0%, rgba(58, 100, 152, 0) 70%),
     linear-gradient(180deg, #1A3352 0%, #12243C 45%, #0C1828 100%);
   --wb-sk-lines: rgba(190, 215, 245, 0.13);
 }
 
-/* ── 天空底：固定的一層，內容在上面捲動 ── */
-html[data-skin="glass"] .cy-v10-app { position: relative; isolation: isolate; background: none; }
+/* ── 天空底：固定的一層，內容在上面捲動 ──
+   這一層排在「所有內容的後面」：負的 z-index，而且 .cy-v10-app 不自己另開一層
+   （不可以加 isolation、z-index、transform、filter、opacity、will-change、contain）。
+   另開一層的話，天空會連同整個 .cy-v10-app 疊到它前面的兄弟元素上——公告模組掛在 <main> 前面的維護預告橫幅
+   就整條被蓋住（2026-12-24 tools/layer_ab.py 量到；改成這樣之後看得到，平常的畫面只差合成時進位的 1 階）。
+   所以外層 #wrapwrap、main 在這一款不可以有自己的底色：它們的底色會畫在天空上面。 */
+html[data-skin="glass"] #wrapwrap:has(.cy-v10-app),
+html[data-skin="glass"] #wrapwrap:has(.cy-v10-app) > main { background: none; }
+html[data-skin="glass"] .cy-v10-app { position: relative; background: none; }
 html[data-skin="glass"] .cy-v10-app::before { content: ""; position: fixed; inset: 0; z-index: -2; background: var(--wb-sk-sky); }
 html[data-skin="glass"] .cy-v10-app::after {
   content: "";
@@ -112,9 +126,19 @@ html[data-skin="glass"] .cy-v10-app::after {
 /* 標籤：底下是天空，淡色底疊上去字會不夠清楚，改用白底 */
 html[data-skin="glass"]:not([data-theme="dark"]) :is(.cy-badge, .cy-slip-state, .cy-log-day-badge, .cy-task-badge, .cy-dl-chip) { background: rgba(255, 255, 255, 0.74); }
 html[data-skin="glass"]:not([data-theme="dark"]) .cy-alert-box { background: rgba(255, 255, 255, 0.7); }
-/* ── 頂欄：不畫底線，下緣用漸層收掉 ── */
+/* 內容區最外層、模板用行內樣式寫的淡色框：「工程資訊已儲存」「儲存失敗」這類提示條（網址帶 ?message=／?error= 才出現）、
+   匯入頁的「匯入結果」與說明框。它們直接放在天空上，底比白卡片暗，紅字綠字只剩 4.0～4.3（2026-12-24 tools/banner_sweep.py 量到）。
+   墊一層半透明白；multiply 讓原本那層淡色留在最上面——算出來等於「淡色疊在半透明白上」，哪一種顏色都適用，不必一色一條。 */
+html[data-skin="glass"]:not([data-theme="dark"]) .cy-content > div[style*="background: rgba(var(--wb-"] { background-image: linear-gradient(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.7)) !important; background-blend-mode: multiply; }
+/* 行內樣式上色的標籤（自主檢查的「✓ 合格 5／✗ 缺失 0」那一排）：同一個做法。上面那條「標籤改用白底」蓋不過行內樣式。 */
+html[data-skin="glass"]:not([data-theme="dark"]) .cy-badge[style*="background: rgba(var(--wb-"] { background-image: linear-gradient(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.7)) !important; background-blend-mode: multiply; }
+/* ── 頂欄：不畫底線，下緣用漸層收掉 ──
+   2026-12-24：漸層原本畫在頂欄裡面（下面三成慢慢變透明），「開工第 N 天」那一行剛好落在變透明的地方，
+   內容捲上來會跟它疊在一起。改成頂欄整塊是實的（照舊有毛玻璃），漸層另外掛在頂欄下面那 14px。 */
 html[data-skin="glass"] .cy-v10-app:not(.cy-home) .cy-hud,
-html[data-skin="glass"] .cy-home .cy-hud-top { background: linear-gradient(180deg, var(--wb-sk-bar) 0%, var(--wb-sk-bar) 70%, transparent 100%); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-skin="glass"] .cy-home .cy-hud-top { box-shadow: none; }
+html[data-skin="glass"] .cy-v10-app:not(.cy-home) .cy-hud::after,
+html[data-skin="glass"] .cy-home .cy-hud-top::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 14px; background: linear-gradient(180deg, var(--wb-sk-bar), transparent); pointer-events: none; }
 html[data-skin="glass"] .cy-hud :is(.cy-hud-back, .cy-theme-toggle, .cy-hud-avatar):active { background: var(--wb-sk-btn2); }
 
 /* ── 首頁：進度是最大的數字，置中；快速新增一片玻璃裡一排圓鈕；待改缺失一整排 ── */

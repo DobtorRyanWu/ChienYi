@@ -64,7 +64,7 @@
                            style="text-decoration:none;">專案 <t t-esc="count_project"/></a>
                         <t t-if="can_create">
                             <a href="/construction/inspection-types/new"
-                               style="margin-left:auto;background:var(--wb-brand);color:var(--wb-on-brand);border-radius:10px;padding:8px 14px;font-size:.88rem;font-weight:700;text-decoration:none;"><span data-ic="plus">➕</span> 新增樣板</a>
+                               style="margin-left:auto;background:var(--wb-brand);color:var(--wb-on-brand);border-radius:10px;padding:8px 14px;font-size:.88rem;font-weight:700;text-decoration:none;" data-ic-lead="plus|➕"><span t-if="cy_skin" data-ic="plus" data-ic-w="1">➕</span><t t-else="">➕</t> 新增樣板</a>
                         </t>
                     </div>
 
@@ -110,7 +110,7 @@
                                         <span>· <t t-esc="len(t.default_item_ids)"/> 個項目</span>
                                         <span t-if="t.project_id">· <t t-esc="t.project_id.name"/></span>
                                         <span t-else="">· 全域</span>
-                                        <span t-if="t.template_file" style="color:var(--wb-brand);">· <span data-ic="link">📎</span> 含 docx</span>
+                                        <span t-if="t.template_file" style="color:var(--wb-brand);" data-ic-lead="link|📎">· <span t-if="cy_skin" data-ic="link" data-ic-w="1">📎</span><t t-else="">📎</t> 含 docx</span>
                                     </div>
                                 </div>
                                 <span style="color:var(--wb-t3);font-size:1.1rem;">›</span>
@@ -157,8 +157,8 @@
                         <!-- docx 下載 -->
                         <t t-if="rec.template_file">
                             <a t-attf-href="/construction/inspection-types/#{rec.id}/template/download"
-                               style="display:inline-flex;align-items:center;gap:6px;margin-top:12px;background:var(--wb-bg2);color:var(--wb-brand);border-radius:10px;padding:8px 14px;font-size:.85rem;font-weight:700;text-decoration:none;">
-                                <span data-ic="link">📎</span> 下載樣板 docx
+                               style="display:inline-flex;align-items:center;gap:6px;margin-top:12px;background:var(--wb-bg2);color:var(--wb-brand);border-radius:10px;padding:8px 14px;font-size:.85rem;font-weight:700;text-decoration:none;" data-ic-lead="link|📎">
+                                <span t-if="cy_skin" data-ic="link" data-ic-w="1">📎</span><t t-else="">📎</t> 下載樣板 docx
                             </a>
                         </t>
                     </div>
@@ -167,7 +167,7 @@
                     <t t-if="can_write or can_unlink">
                         <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
                             <a t-if="can_write" t-attf-href="/construction/inspection-types/#{rec.id}/edit"
-                               style="flex:1;text-align:center;background:var(--wb-brand);color:var(--wb-on-brand);border-radius:10px;padding:10px;font-size:.88rem;font-weight:700;text-decoration:none;min-width:90px;"><span data-ic="edit">✏</span> 編輯</a>
+                               style="flex:1;text-align:center;background:var(--wb-brand);color:var(--wb-on-brand);border-radius:10px;padding:10px;font-size:.88rem;font-weight:700;text-decoration:none;min-width:90px;" data-ic-lead="edit|✏"><span t-if="cy_skin" data-ic="edit" data-ic-w="1">✏</span><t t-else="">✏</t> 編輯</a>
                             <form t-if="can_write" t-attf-action="/construction/inspection-types/#{rec.id}/toggle" method="post" style="flex:1;min-width:90px;">
                                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                                 <button type="submit" style="width:100%;background:var(--wb-bg2);color:var(--wb-t1);border:none;border-radius:10px;padding:10px;font-size:.88rem;font-weight:700;min-height:42px;">
@@ -260,7 +260,7 @@
                         <t t-if="request.env.user._is_backend_staff()">
                             <label class="cyf-label">樣板 docx（選填，上傳即取代原檔）</label>
                             <t t-if="rec and rec.template_filename">
-                                <div style="font-size:.8rem;color:var(--wb-t3);margin-bottom:6px;">目前：<span data-ic="link">📎</span> <t t-esc="rec.template_filename"/></div>
+                                <div style="font-size:.8rem;color:var(--wb-t3);margin-bottom:6px;" data-ic-lead="link|📎">目前：<span t-if="cy_skin" data-ic="link" data-ic-w="1">📎</span><t t-else="">📎</t> <t t-esc="rec.template_filename"/></div>
                             </t>
                             <input type="file" name="template_file" accept=".docx"
                                    style="font-size:.85rem;width:100%;"/>
@@ -271,8 +271,8 @@
                          故先只收基本欄位，儲存後導向編輯頁再設定項目 -->
                     <t t-if="not rec">
                         <div class="cy-card" style="padding:14px;margin-bottom:14px;">
-                            <div style="font-size:.85rem;color:var(--wb-t2);line-height:1.6;">
-                                <span data-ic="info">💡</span> 儲存後會自動建立「施工前／施工中／施工後」三個查驗段落，
+                            <div style="font-size:.85rem;color:var(--wb-t2);line-height:1.6;" data-ic-lead="info|💡">
+                                <span t-if="cy_skin" data-ic="info" data-ic-w="1">💡</span><t t-else="">💡</t> 儲存後會自動建立「施工前／施工中／施工後」三個查驗段落，
                                 並轉到編輯頁讓你設定檢查項目與調整段落。
                             </div>
                         </div>
@@ -306,7 +306,7 @@
                             </t>
                         </div>
                         <button type="button" id="addItemRow"
-                                style="width:100%;background:var(--wb-bg2);color:var(--wb-brand);border:1px dashed var(--wb-brand);border-radius:10px;padding:9px;font-size:.85rem;font-weight:700;min-height:42px;"><span data-ic="plus">➕</span> 新增項目</button>
+                                style="width:100%;background:var(--wb-bg2);color:var(--wb-brand);border:1px dashed var(--wb-brand);border-radius:10px;padding:9px;font-size:.85rem;font-weight:700;min-height:42px;" data-ic-lead="plus|➕"><span t-if="cy_skin" data-ic="plus" data-ic-w="1">➕</span><t t-else="">➕</t> 新增項目</button>
                     </div>
 
                     <!-- 範本列（JS clone 用，__IDX__ 會被替換） -->

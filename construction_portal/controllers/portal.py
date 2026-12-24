@@ -1718,7 +1718,7 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
                 type='json', auth='user', methods=['POST'], website=True)
     def portal_construction_skin(self, skin='', **kw):
         """換皮膚（主選單「外觀」）：只改登入的人自己的，空字串＝原版。回 {'ok': 有沒有存成功}。"""
-        return {'ok': request.env['construction.portal.skin']._choose(skin or '')}
+        return {'ok': request.env['construction.portal.skin']._choose(skin)}
 
     @http.route(['/construction/switch-project'],
                 type='http', auth='user', website=True)

@@ -83,6 +83,8 @@ html[data-skin="today"] :is(.cy-defect-card-title, .cy-insp-card-title, .cy-slip
 html[data-skin="today"] .cy-photo-card-with-info { border-radius: 14px; box-shadow: inset 0 0 0 1px var(--wb-sk-hair); }
 html[data-skin="today"] .cy-alert-box { border-radius: 14px; }
 html[data-skin="today"] :is(.cy-btn, .cy-btn-gradient-full) { border-radius: 999px; }
+/* 這一款的底是白的：寫死白底的次要按鈕（樣板的「停用」「下載樣板」）會看不出是按鈕，補一圈細線 */
+html[data-skin="today"] .cy-v10-app :is(a, button):is([style*="background:var(--wb-bg2)"], [style*="background: var(--wb-bg2)"]):not([style*="dashed"]):not([style*="border:1px solid"]) { box-shadow: inset 0 0 0 1px var(--wb-sk-field-line); }
 html[data-skin="today"] .cy-drawer { --wb-sk-r: 16px; --wb-sk-shadow: 0 0 0 1px var(--wb-sk-hair); }
 html[data-skin="today"] :is(.cy-dash, .cy-tl) { --wb-sk-r: 14px; --wb-sk-shadow: 0 0 0 1px var(--wb-sk-hair); }
 html[data-skin="today"] .cy-switcher-menu { border-radius: 16px; }

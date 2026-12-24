@@ -58,8 +58,8 @@
                                         </span>
                                     </div>
                                     <div style="display: flex; gap: 12px; font-size: 0.82rem; color: var(--wb-t2); margin-top: 8px; flex-wrap: wrap;">
-                                        <span t-if="test.sample_date"><span data-ic="calendar">📅</span> 抽樣 <t t-esc="test.sample_date"/></span>
-                                        <span t-if="test.related_photo_count"><span data-ic="camera">📷</span> <t t-esc="test.related_photo_count"/></span>
+                                        <span t-if="test.sample_date" data-ic-lead="calendar|📅"><span t-if="cy_skin" data-ic="calendar" data-ic-w="1">📅</span><t t-else="">📅</t> 抽樣 <t t-esc="test.sample_date"/></span>
+                                        <span t-if="test.related_photo_count" data-ic-lead="camera|📷"><span t-if="cy_skin" data-ic="camera" data-ic-w="1">📷</span><t t-else="">📷</t> <t t-esc="test.related_photo_count"/></span>
                                     </div>
                                 </div>
                             </a>

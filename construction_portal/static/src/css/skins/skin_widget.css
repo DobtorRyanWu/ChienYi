@@ -98,6 +98,9 @@ html[data-skin="widget"] .cy-fab-camera-btn { border-radius: 19px; }
 /* 儀表板：數字再大一點 */
 html[data-skin="widget"] .cy-dash .cy-dash-kpi { display: flex; flex-direction: column; min-height: 96px; padding: 14px 16px; }
 html[data-skin="widget"] .cy-dash .cy-dash-kpi-value { margin-top: auto; font-size: 26px; }
+@supports (font-size: 1cqi) {
+  html[data-skin="widget"] .cy-dash .cy-dash-kpi-value { font-size: min(26px, 13cqi); }
+}
 @media (max-width: 359px) {
   html[data-skin="widget"] :is(.cy-res-progress, .cy-res-defect) { min-height: 148px; padding: 12px; }
   html[data-skin="widget"] .cy-res-progress::before { width: 118px; height: 118px; margin: -59px 0 0 -59px; }

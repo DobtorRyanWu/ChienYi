@@ -666,6 +666,8 @@ class InspectionRoutesMixin:
             'photo_categories': photo_categories,
             'page_name': 'construction_inspection_new',
             'today': local_today().isoformat(),
+            # 頂列的「開工第幾天」：這一頁以前漏了，頂列只剩「DAY」沒有數字（2026-12-24）
+            'day_count': self._get_project_day_count(project),
         }
 
         return request.render('construction_portal.portal_construction_inspection_form', values)

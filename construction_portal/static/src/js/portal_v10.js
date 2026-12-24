@@ -8,9 +8,73 @@
 (function () {
     'use strict';
 
+    // === 外觀：按「上一頁／下一頁」回來的畫面是瀏覽器暫存的舊畫面（不會再問伺服器），皮膚可能還停在切換前那一款（2026-12-24）===
+    // 伺服器在皮膚管得到的頁寫 <html data-skin-scope="1">。這種頁正常載入時，把伺服器給的皮膚記下來；
+    // 用上一頁／下一頁回來（或整頁從暫存還原）時，記下的跟畫面上的不一樣＝這一頁是舊的 → 重新抓一次。
+    // 重新抓用 GET（location.replace），不用 reload()：上一頁如果是表單送出的結果，reload 會跳「要不要重送表單」。
+    // 剛重新抓過的那一頁不再比（SKIN_REFETCH 記著它的網址），所以不管瀏覽器怎麼回報載入方式都不會一直重載。
+    // 「目前是哪一款」記在 localStorage：同一個瀏覽器的每個分頁共用，在別的分頁換了皮膚，這個分頁按上一頁也知道。
+    // 「剛重新抓過」的記號記在 sessionStorage：只管這個分頁。
+    var SKIN_KEY = 'cy_skin_now';
+    var SKIN_REFETCH = 'cy_skin_refetch';
+    // 太舊的瀏覽器不套皮膚（2026-12-24）：五款皮膚的樣式用到 :has()（iOS 15.4、Chrome 105 以後才認得）。
+    // 不認得的瀏覽器只會套到一半，所以一律當作原版：<head> 裡那一小段（views/portal_skin_templates.xml）已經在畫面出來之前
+    // 把 data-skin 拿掉，這裡是同一個判斷——保險再拿一次，並給主選單「外觀」用（不給選、只說明原因）。帳號裡存的那一款不動。
+    function skinsSupported() {
+        try { return !!(window.CSS && CSS.supports && CSS.supports('selector(:has(*))')); } catch (e) { return false; }
+    }
+    if (!skinsSupported()) document.documentElement.removeAttribute('data-skin');
+    function skinStore(box, key, value) {
+        try {
+            var store = window[box];
+            if (value === undefined) return store.getItem(key);
+            if (value === null) { store.removeItem(key); } else { store.setItem(key, value); }
+        } catch (e) { /* 存不了（無痕模式的限制等）就不比 */ }
+        return null;
+    }
+    function rememberSkin(code) { skinStore('localStorage', SKIN_KEY, code || ''); }
+    (function keepSkinInStep() {
+        var root = document.documentElement;
+        if (!root.hasAttribute('data-skin-scope')) return;
+        var here = window.location.pathname + window.location.search;
+        function shown() { return root.getAttribute('data-skin') || ''; }
+        function refetchIfStale() {
+            var want = skinStore('localStorage', SKIN_KEY);
+            if (want === null || want === shown()) return;
+            skinStore('sessionStorage', SKIN_REFETCH, here);
+            window.location.replace(here);
+        }
+        var navType = 'navigate';
+        try {
+            var entry = performance.getEntriesByType('navigation')[0];
+            if (entry && entry.type) navType = entry.type;
+        } catch (e) { /* 不支援就當作正常載入 */ }
+        var justRefetched = skinStore('sessionStorage', SKIN_REFETCH) === here;
+        skinStore('sessionStorage', SKIN_REFETCH, null);
+        if (navType === 'back_forward' && !justRefetched) {
+            refetchIfStale();
+        } else {
+            rememberSkin(shown());           // 正常載入：伺服器給的才是準的
+        }
+        window.addEventListener('pageshow', function (e) {
+            if (e.persisted) refetchIfStale();
+        });
+    })();
+
     function initPortalV10() {
-        // 只在 v10 app 頁面執行
-        if (!document.querySelector('.cy-v10-app')) return;
+        // 只在 v10 app 頁面執行。
+        // 例外（2026-12-24）：有皮膚的 Odoo 原生版面頁（工程列表、定位、帳號、連線及保安）也要跟著深色偏好——
+        // 皮膚的深色有畫這幾頁（skins/skin_base.css 最後一段）；原版這幾頁本來就沒有深色，維持不套。
+        if (!document.querySelector('.cy-v10-app')) {
+            if (document.documentElement.hasAttribute('data-skin')) {
+                try {
+                    if (localStorage.getItem('cy_theme') === 'dark') {
+                        document.documentElement.setAttribute('data-theme', 'dark');
+                    }
+                } catch (e) { /* 讀不到偏好就維持亮色 */ }
+            }
+            return;
+        }
 
     // === Splash 顯示控制 ===
     // 顯示時機：
@@ -1560,9 +1624,48 @@
         var saved = root.getAttribute('data-skin') || '';
         var wanted = saved;
         var queue = Promise.resolve();
+        // 太舊的瀏覽器（檔案最上面的 skinsSupported）：六張預覽收起來，只留一句說明
+        var tooOld = !skinsSupported();
+        if (tooOld) {
+            var grid = box.querySelector('.cy-skin-grid');
+            if (grid) grid.hidden = true;
+            if (status) status.textContent = '這個瀏覽器的版本比較舊，只能用原版的外觀。';
+        }
+
+        // 夾在句子裡的表情符號：原版不包 span（多一層，後面的字會位移不到一像素），有皮膚才包一層給樣式換成線條圖示。
+        // 伺服器照「載入當時」的皮膚輸出；當場切換時由這裡補包或拆掉，結果跟重新整理後的結構一樣。
+        // 父層記號 data-ic-lead="圖示代號|表情符號" 寫在 views/ 裡。
+        function leadIcons(on) {
+            Array.prototype.forEach.call(document.querySelectorAll('[data-ic-lead]'), function (p) {
+                var spec = (p.getAttribute('data-ic-lead') || '').split('|');
+                var old = null, n;
+                for (n = p.firstChild; n; n = n.nextSibling) {
+                    if (n.nodeType === 1 && n.hasAttribute('data-ic-w')) { old = n; break; }
+                }
+                if (on && !old && spec[1]) {
+                    for (n = p.firstChild; n; n = n.nextSibling) {
+                        if (n.nodeType !== 3) continue;
+                        var at = n.nodeValue.indexOf(spec[1]);
+                        if (at < 0) continue;
+                        var rest = n.splitText(at);
+                        rest.nodeValue = rest.nodeValue.slice(spec[1].length);
+                        var sp = document.createElement('span');
+                        sp.setAttribute('data-ic', spec[0]);
+                        sp.setAttribute('data-ic-w', '1');
+                        sp.textContent = spec[1];
+                        p.insertBefore(sp, rest);
+                        break;
+                    }
+                } else if (!on && old) {
+                    p.replaceChild(document.createTextNode(old.textContent), old);
+                    p.normalize();
+                }
+            });
+        }
 
         function show(code) {
             if (code) { root.setAttribute('data-skin', code); } else { root.removeAttribute('data-skin'); }
+            leadIcons(!!code);
             opts.forEach(function (o) {
                 var on = o.getAttribute('data-skin-code') === code;
                 o.setAttribute('aria-checked', on ? 'true' : 'false');
@@ -1578,9 +1681,11 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { skin: code } }),
+                keepalive: true,            // 保險：點完馬上換頁（訊號慢的工地）也要存到——離開這一頁時還沒送出的請求可能被瀏覽器取消
             }).then(function (res) { return res.json(); }).then(function (data) {
                 if (!data.result || !data.result.ok) throw new Error('not saved');
                 saved = code;
+                if (wanted === code) rememberSkin(code);   // 之後按上一頁回到舊畫面，要跟上這一款
                 if (status && wanted === code) status.textContent = '已換好，下次登入也是這個外觀';
                 // 水位圖的顏色是載入時畫死在畫布上的：存好之後重開這一頁
                 if (wanted === code && document.querySelector('.cy-v10-app canvas')) window.location.reload();
@@ -1588,14 +1693,16 @@
                 if (wanted !== code) return;          // 後面又點了別款，看那一款的結果
                 wanted = saved;
                 show(saved);
+                rememberSkin(saved);
                 if (status) status.textContent = '沒有存成功，已換回原來的外觀，請再試一次';
             });
         }
 
         function choose(code) {
-            if (code === wanted) return;
+            if (tooOld || code === wanted) return;
             wanted = code;
             show(code);
+            rememberSkin(code);             // 先記：還沒存完就按上一頁，回去的那一頁也要跟上
             if (status) status.textContent = '儲存中…';
             queue = queue.then(function () { return save(code); });
         }

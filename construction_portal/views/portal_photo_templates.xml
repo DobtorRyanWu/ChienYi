@@ -148,7 +148,7 @@
                                             <t t-if="project.year">民國<t t-esc="project.year"/>年 · </t>
                                             <t t-esc="project.name"/>
                                         </div>
-                                        <div class="cy-photo-card-loc" t-if="photo.location_description"><span data-ic="pin">📍</span> <t t-esc="photo.location_description"/></div>
+                                        <div class="cy-photo-card-loc" t-if="photo.location_description" data-ic-lead="pin|📍"><span t-if="cy_skin" data-ic="pin" data-ic-w="1">📍</span><t t-else="">📍</t> <t t-esc="photo.location_description"/></div>
                                     </div>
                                 </a>
                             </t>

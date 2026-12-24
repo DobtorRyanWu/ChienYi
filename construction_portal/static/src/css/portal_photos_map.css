@@ -487,7 +487,8 @@
 /* === 篩選 Modal === */
 .cy-filter-modal {
     position: fixed; inset: 0;
-    z-index: 900;
+    /* 2026-12-24：原本 900，比底部導覽（1030）低，「清除」「套用」被導覽蓋住按不到 */
+    z-index: 1040;
     display: none;
 }
 .cy-filter-modal.open { display: block; }
@@ -606,7 +607,8 @@
 /* === Lightbox === */
 .cy-lightbox {
     position: fixed; inset: 0;
-    z-index: 1000;
+    /* 2026-12-24：原本 1000，比底部導覽（1030）低，照片名稱那一塊被導覽蓋住；改回跟 portal_mobile.css 同一個值 */
+    z-index: 9999;
     background: rgba(0,0,0,0.96);
     display: none;
     flex-direction: column;
@@ -614,6 +616,15 @@
 }
 .cy-lightbox.open { display: flex; }
 body.lightbox-open { overflow: hidden; }
+/* 2026-12-24：portal_mobile.css 有一組同名的 .cy-lightbox（缺失頁看大圖用），它的規則會漏到這裡：
+   「第幾張」被定位到最下面正中間，剛好壓在照片說明上；說明那一塊也被擠成置中的一小塊。
+   以前整塊被底部導覽蓋住所以看不出來。這裡指名地圖頁這一個：張數放到左上角（跟右邊兩顆按鈕同一排），
+   說明照原本的設計橫向鋪滿。關閉與「查看來源」兩顆按鈕的位置不動。 */
+#photoLightbox .cy-lightbox-counter {
+    top: calc(18px + env(safe-area-inset-top, 0px)); bottom: auto;
+    left: 16px; transform: none;
+}
+#photoLightbox .cy-lightbox-caption { align-self: stretch; }
 
 .cy-lightbox-topbar {
     display: flex; align-items: center; justify-content: space-between;

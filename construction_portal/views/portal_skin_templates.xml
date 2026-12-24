@@ -2,18 +2,57 @@
 <odoo>
     <!-- 皮膚（外觀，2026-12-23）
          1. <html data-skin="代號">：由伺服器寫上，頁面一打開就是選好的樣子，不會先閃一下原版。
-            沒登入、沒選過＝沒有這個屬性＝原版（_current 回 False，QWeb 就不輸出屬性）。
+            沒登入、沒選過＝沒有這個屬性＝原版（_page_skin 回 False，QWeb 就不輸出屬性）。
+            只寫在手機前台（/construction…）與它連得到的工程列表、帳號、連線及保安；別的前台網頁沒有逐頁看過，一律原版
+            （範圍在 models/portal_skin.py 的 skin_applies_to）。
+         1b. <html data-skin-scope="1">：皮膚管得到、而且是 GET 來的頁都有（不管這個人選了沒）。樣式不可以用它；只給前端判斷
+            「按上一頁回來的舊畫面，皮膚是不是還停在切換前那一款」，是的話用 GET 重新抓一次（portal_v10.js keepSkinInStep）。
+            表單送出後直接畫出來的頁（POST）沒有這個記號：重新抓會變成別的頁、或洗掉剛填的內容（_page_refetchable）。
+         1c. <head> 裡一小段程式：畫面畫出來之前就套上深色偏好、太舊的瀏覽器先退回原版（見下面的註解）。
          2. 主選單「系統」裡的「外觀」：點了展開六張小預覽，點哪張立刻換（static/src/js/portal_v10.js setupSkinPicker）。
-         要加一款或收掉一款：models/portal_skin.py 的 SKINS。 -->
+         要加一款或收掉一款：models/portal_skin.py 的 SKINS。
+         這裡每一處都先看 'construction.portal.skin' in env：換版出狀況退回舊程式、資料庫裡還留著這兩個模板的那段時間，
+         舊程式沒有這個模型，不擋的話全站前台都會 500；擋了就只是沒有皮膚、沒有「外觀」這一項。 -->
     <template id="frontend_layout_portal_skin" inherit_id="web.frontend_layout" name="前台：皮膚">
         <xpath expr="//html" position="attributes">
-            <attribute name="t-att-data-skin">request.env['construction.portal.skin']._current()</attribute>
+            <attribute name="t-att-data-skin">'construction.portal.skin' in env and env['construction.portal.skin']._page_skin() or None</attribute>
+            <attribute name="t-att-data-skin-scope">'construction.portal.skin' in env and env['construction.portal.skin']._page_refetchable() and '1' or None</attribute>
+        </xpath>
+        <!-- 深色偏好要在畫面畫出來之前就套上（2026-12-24 量到：portal_v10.js 啟動時才套，瀏覽器已經先畫出一格亮色，
+             深色模式每次換頁都會閃一下）。有皮膚的頁：馬上套。原版：只有手機外殼（.cy-v10-app）的頁有深色，
+             所以外殼一出現就套；沒有外殼的頁（工程列表、帳號…）照舊不套。只放在手機前台這一帶的網址。
+             同一段也管「太舊的瀏覽器」：五款皮膚的樣式用到 :has()（iOS 15.4、Chrome 105 以後才認得），不認得的瀏覽器只會套到一半、
+             有些地方深色底配深色字。所以這種瀏覽器在畫面出來之前就把 data-skin 拿掉＝整頁是原版；帳號裡存的那一款不動。
+             主選單「外觀」在這種瀏覽器上不給選、只說明原因（portal_v10.js 的 skinsSupported，兩邊是同一個判斷）。
+             這段程式裡不可以出現小於、大於、and 這三個符號：XML 會把它們寫成轉義的字，瀏覽器在 script 裡不會還原（測試會查）。 -->
+        <xpath expr="//head" position="inside">
+            <script type="text/javascript" id="cy_theme_early" t-if="'construction.portal.skin' in env and env['construction.portal.skin']._page_is_portal()">(function () {
+    var root = document.documentElement;
+    try {
+        if (root.hasAttribute('data-skin')) {
+            var fits = false;
+            if (window.CSS) { if (CSS.supports) { fits = CSS.supports('selector(:has(*))'); } }
+            if (!fits) { root.removeAttribute('data-skin'); }
+        }
+    } catch (e) { root.removeAttribute('data-skin'); }
+    try {
+        if (localStorage.getItem('cy_theme') !== 'dark') { return; }
+        if (root.hasAttribute('data-skin')) { root.setAttribute('data-theme', 'dark'); return; }
+        var shell = document.getElementsByClassName('cy-v10-app');
+        var watch = new MutationObserver(function () {
+            if (shell.length) { root.setAttribute('data-theme', 'dark'); watch.disconnect(); }
+        });
+        watch.observe(root, { childList: true, subtree: true });
+        document.addEventListener('DOMContentLoaded', function () { watch.disconnect(); });
+    } catch (e) { /* 讀不到偏好：照舊由 portal_v10.js 啟動時處理 */ }
+})();</script>
         </xpath>
     </template>
 
     <template id="portal_skin_picker" name="主選單：外觀">
-        <t t-set="_skin_now" t-value="request.env['construction.portal.skin']._current() or ''"/>
-        <t t-set="_skin_choices" t-value="request.env['construction.portal.skin']._choices()"/>
+      <t t-if="'construction.portal.skin' in env">
+        <t t-set="_skin_now" t-value="env['construction.portal.skin']._current() or ''"/>
+        <t t-set="_skin_choices" t-value="env['construction.portal.skin']._choices()"/>
         <button type="button" class="cy-drawer-item cy-skin-toggle" id="cySkinToggle"
                 aria-expanded="false" aria-controls="cySkinPicker">
             <span class="cy-drawer-item-icon" data-ic="palette">🎨</span>
@@ -38,5 +77,6 @@
             </div>
             <div class="cy-skin-status" id="cySkinStatus" role="status"/>
         </div>
+      </t>
     </template>
 </odoo>

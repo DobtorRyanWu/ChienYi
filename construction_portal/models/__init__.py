@@ -13,3 +13,4 @@ from . import deadline_reminder  # 期限提醒：每日排程、提醒紀錄（
 from . import project_timeline  # 單一工程的時程彙整：工期、進度表、通報單、缺失、送審、檢試驗、驗收保固、行事曆（甘特圖第二段）
 from . import ir_http  # 手機路由的統一入口：照權限開關表放行或拒絕（權限開關表段 2）
 from . import portal_skin  # 手機前台的皮膚：每個帳號自己選（2026-12-23）
+from . import ir_qweb  # 前台樣板變數 cy_skin：有選皮膚才多包圖示那層 span（2026-12-24）

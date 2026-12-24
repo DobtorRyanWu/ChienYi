@@ -52,6 +52,10 @@ html[data-skin] {
   --wb-ghost-rgb: 90, 110, 135;
   --wb-shade-rgb: 118, 150, 185;
   --wb-on-brand: #FFFFFF;
+  --wb-sk-danger: var(--wb-red);   /* 整塊紅色的底（Odoo 原生頁的紅按鈕、紅色視窗標題列） */
+  --wb-sk-on-danger: #FFFFFF;
+  --wb-sk-dialog: #FFFFFF;         /* Odoo 自己跳出來的視窗：亮色、深色都維持核心的白底深字（深色那一段不改這兩個） */
+  --wb-sk-dialog-ink: #212529;
   --wb-surface: #FFFFFF;
   --wb-surface-97: rgba(255, 255, 255, 0.97);
   --wb-surface-hover: #EEF3F8;
@@ -123,6 +127,8 @@ html[data-skin][data-theme="dark"] {
   --wb-ghost-rgb: 160, 180, 205;
   --wb-shade-rgb: 130, 165, 205;
   --wb-on-brand: #0F1B2A;
+  --wb-sk-danger: #B52E44;
+  --wb-sk-on-danger: #FFFFFF;
   --wb-surface: #1C2838;
   --wb-surface-97: rgba(28, 40, 56, 0.97);
   --wb-surface-hover: #26354A;
@@ -176,7 +182,6 @@ html[data-skin] [data-ic]::before {
   mask: var(--wb-ic) center / contain no-repeat;
 }
 /* 夾在文字裡的小圖示 */
-html[data-skin] :where(span[data-ic]:not([class]):not([style])) { display: inline; }
 html[data-skin] :where(span[data-ic]:not([class]):not([style])) { --wb-ic-size: 17px; --wb-ic-va: -3px; }
 /* 別的模組加進主選單的項目（那邊的模板沒有代號），用網址對圖示 */
 html[data-skin] .cy-drawer-item[href*="/calendar"] .cy-drawer-item-icon { --wb-ic: var(--wb-ic-calendar); }
@@ -280,6 +285,10 @@ html[data-skin] .cy-switcher-item-current { background: var(--wb-brand-soft); }
 html[data-skin] .cy-switcher-item-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 html[data-skin] :is(.cy-switcher-item-state, .cy-switcher-item-badge) { font-size: 13px; font-weight: 600; }
 html[data-skin][data-theme="dark"] .cy-switcher-item-state { background: var(--wb-bg3); color: var(--wb-t1); }
+/* 選單開著的時候，頂列（選單在它的層裡）要排到底部導覽（1030）上面、主選單的遮罩（1040）下面。
+   手機橫放時畫面只有三百多 px 高，選單的下緣會伸到導覽後面，最後一項被蓋住點不到（2026-12-24 用 844×390 量到）。
+   首頁的頂列是 .cy-hud-top 自己固定在上面（.cy-hud 攤平了），其他頁是 .cy-hud，兩個都要寫。 */
+html[data-skin] :is(.cy-hud, .cy-home .cy-hud-top):has(.cy-switcher-menu:not([hidden])) { z-index: 1035; }
 
 html[data-skin] .cy-hud-back {
   width: 44px;
@@ -451,16 +460,29 @@ html[data-skin] :is(.cy-btn-amber, .cy-btn-primary),
 html[data-skin] .cy-btn-gradient-full,
 html[data-skin] .cy-btn-gradient-full.amber { background: var(--wb-sk-metal); color: var(--wb-sk-metal-ink); box-shadow: var(--wb-sk-metal-edge); }
 html[data-skin] .cy-btn-gradient-full { border-radius: 14px; font-size: 17px; }
+/* 表單最下面並排的「取消」是寫死圓角 10px 的連結，跟旁邊的主要按鈕不一樣圓：跟著主要按鈕走 */
+html[data-skin] .cy-v10-app a.cy-btn[style*="border-radius: 10px"] { border-radius: 14px !important; }
+html[data-skin]:is([data-skin="glass"], [data-skin="today"]) .cy-v10-app a.cy-btn[style*="border-radius: 10px"] { border-radius: 999px !important; }
 html[data-skin] :is(.cy-btn-danger, .cy-btn-gradient-full.red) { background: var(--wb-red); color: var(--wb-on-brand); box-shadow: none; }
 /* 只有一個圖示的小按鈕（刪除工項）：看起來一樣大，可以點的範圍撐到 44 */
 html[data-skin] .cy-v10-app .btn-remove-line { display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -10px -12px -10px 0; padding: 0 !important; }
 /* 樣板庫的按鈕與欄位、改工程編號的筆：尺寸寫在 style 裡，都差一點點不到 44 */
 html[data-skin] .cy-v10-app a[style*="border-radius:10px"][style*="font-weight:700"] { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
-html[data-skin] .cy-v10-app [style*="min-height:42px"] { min-width: 44px; min-height: 44px !important; }
+html[data-skin] .cy-v10-app :is([style*="min-height:42px"], [style*="min-height: 42px"]) { min-width: 44px; min-height: 44px !important; }
 html[data-skin] .cy-v10-app input:not([class]) { color: var(--wb-t1); }
 html[data-skin] .cy-v10-app input:not([class])::placeholder { color: var(--wb-t3); opacity: 1; }
 html[data-skin] .cy-v10-app .cy-code-edit-btn { position: relative; }
 html[data-skin] .cy-v10-app .cy-code-edit-btn::after { content: ""; position: absolute; inset: -10px; }
+/* 按了筆才出現的那一組（欄位 31px 高、白底黑字，「儲存」「取消」28px）：補到 44px、顏色跟著皮膚走；
+   三樣東西在「工程編號」右邊那六成寬裡排不下，編輯的時候改成自己佔一整排（欄位在左、兩顆按鈕在右）。
+   程式是把 style 寫成 display: inline-flex 來打開它的，所以用這幾個字認「正在編輯」。 */
+html[data-skin] .cy-v10-app .cy-info-row:has(> .cy-info-value > .cy-code-edit[style*="inline-flex"]) { flex-wrap: wrap; }
+html[data-skin] .cy-v10-app .cy-info-row:has(> .cy-info-value > .cy-code-edit[style*="inline-flex"]) > .cy-info-value { flex: 1 1 100%; max-width: none; min-width: 0; }
+html[data-skin] .cy-v10-app .cy-code-edit[style*="inline-flex"] { display: flex !important; margin-top: 8px; min-width: 0; }
+html[data-skin] .cy-v10-app .cy-code-edit[style*="inline-flex"] > .cy-code-input { flex: 1 1 0; width: 0 !important; min-width: 0; }
+html[data-skin] .cy-v10-app .cy-code-input { min-height: 44px; padding: 4px 12px !important; border-color: var(--wb-sk-field-line) !important; border-radius: var(--wb-sk-rc) !important; background: var(--wb-sk-field); color: var(--wb-t1); }
+html[data-skin] .cy-v10-app :is(.cy-code-save-btn, .cy-code-cancel-btn) { flex: none; min-width: 64px; min-height: 44px; border-radius: var(--wb-sk-rc) !important; font-size: 15px !important; }
+html[data-skin] .cy-v10-app .cy-code-cancel-btn { border-color: var(--wb-sk-field-line) !important; color: var(--wb-t2) !important; }
 /* 夾在標題旁的小字按鈕：可以點的範圍往上、左右撐大（往下會蓋到欄位） */
 html[data-skin] .cy-v10-app .toggle-input-mode { position: relative; font-size: 14px !important; }
 html[data-skin] .cy-v10-app .toggle-input-mode::after { content: ""; position: absolute; inset: -18px -8px -7px; }
@@ -489,7 +511,17 @@ html[data-skin] .cy-v10-app [style*="color: #64748b"] { color: var(--wb-t2) !imp
 html[data-skin] .cy-v10-app [style*="background: #22c55e"] { background: var(--wb-green) !important; color: var(--wb-on-brand) !important; }
 html[data-skin] .cy-v10-app [style*="color: #f97316"] { color: var(--wb-orange) !important; border-color: var(--wb-orange) !important; }
 html[data-skin] .modal-content { background: var(--wb-bg2); color: var(--wb-t1); }
+/* Odoo 自己跳出來的視窗（資訊安全控制、兩步驟驗證的精靈、錯誤訊息…，掛在 #wrapwrap 外面）：裡面的東西千變萬化
+   （輸入框、連結、QR 碼、錯誤明細），都是核心寫死的顏色。整個視窗照核心的白底深字，不跟皮膚、不跟深色——
+   只換底色的話，深色模式會出現深底配深字（返回箭頭、「忘記密碼？」看不到，2026-12-24 量到對比 2.0） */
+html[data-skin] .o_dialog .modal-content { background: var(--wb-sk-dialog); color: var(--wb-sk-dialog-ink); }
 html[data-skin] .modal-content [style*="color: #64748b"] { color: var(--wb-t2) !important; }
+/* 公告模組的「系統更新公告」跳窗（發布新版後每個人第一次開頁會跳一次；掛在 <main> 後面，不在 .cy-v10-app 裡）。
+   有外殼的頁面上，下面「原生頁」那組按鈕樣式對不到它：「知道了」是核心的紫色、68×35（2026-12-24 tools/release_states.py 量到）。
+   原生頁上它本來就跟著那一組；這裡寫成一樣的，兩種頁面長得相同。 */
+html[data-skin] #cyReleaseAnnouncement .btn { min-width: 88px; min-height: 44px; padding-top: 9px; padding-bottom: 9px; border-radius: var(--wb-sk-rc); }
+html[data-skin] #cyReleaseAnnouncement .btn-primary { border-color: transparent; background: var(--wb-amber); color: var(--wb-on-brand); }
+html[data-skin] #cyReleaseAnnouncement .btn:active { transform: scale(0.97); }
 /* 沒有 class 的文字連結：原版是核心的紫色，換成主色 */
 html[data-skin] .cy-v10-app a:not([class]):not([style*="color:"]) { color: var(--wb-amber); }
 html[data-skin] .cy-v10-app a:not([class]):not([style*="padding"]) { position: relative; }
@@ -531,12 +563,40 @@ html[data-skin] .cy-v10-app select:is(.form-select, .cyf-input):not([multiple]) 
 html[data-skin] .cy-v10-app :is(.form-control, .form-select, .cyf-input):focus { border-color: var(--wb-blue); box-shadow: 0 0 0 3px rgba(var(--wb-blue-rgb), 0.28); }
 html[data-skin] .cy-v10-app :is(.form-control, .form-select):disabled { background-color: var(--wb-bg3); color: var(--wb-t2); }
 html[data-skin] .cy-v10-app :is(.form-control, .cyf-input)::placeholder { color: var(--wb-t3); opacity: 1; }
+/* 提示字比欄位長：用「…」收尾，不要切掉半個字 */
+html[data-skin] .cy-v10-app input:is(.form-control, .cyf-input) { text-overflow: ellipsis; }
+/* 樣板的檢查項目：原版是「段落｜項目＋管理標準｜刪除」擠在同一列，項目名稱只看得到八九個字。
+   改成上面一排放段落與刪除，項目名稱、管理標準各佔一整排（欄位、順序、送出的資料都一樣）。 */
+html[data-skin] .cy-v10-app .cyf-item-row { flex-wrap: wrap; gap: 8px !important; margin-bottom: 14px !important; padding-bottom: 14px; border-bottom: 1px solid var(--wb-sk-hair); }
+html[data-skin] .cy-v10-app .cyf-item-row:last-child { margin-bottom: 8px !important; }
+html[data-skin] .cy-v10-app .cyf-item-row > select.cyf-input { order: 1; flex: 0 1 150px; width: auto !important; }
+html[data-skin] .cy-v10-app .cyf-item-row > .cyf-del-row { order: 2; margin-left: auto; }
+html[data-skin] .cy-v10-app .cyf-item-row > div { order: 3; flex: 1 1 100% !important; }
+html[data-skin] .cy-v10-app .cyf-item-row > div > .cyf-input:first-child { margin-bottom: 8px !important; }
 html[data-skin] .cy-v10-app .form-control::file-selector-button { background: var(--wb-sk-btn2); color: var(--wb-sk-btn2-ink); }
 html[data-skin] .cy-v10-app input[type="file"]:not(.form-control) { max-width: 100%; font-size: 15px; }
 html[data-skin] .cy-v10-app input[type="file"]:not(.form-control)::file-selector-button { min-height: 44px; margin-right: 10px; padding: 0 16px; border: 0; border-radius: var(--wb-sk-rc); background: var(--wb-sk-btn2); color: var(--wb-sk-btn2-ink); font: inherit; font-weight: 600; }
 html[data-skin] .cy-v10-app input:is([type="checkbox"], [type="radio"]) { accent-color: var(--wb-amber); }
 html[data-skin] :is(.insp-check-btn, .cy-yesno-btn) { min-height: 44px; border: 1px solid var(--wb-sk-field-line); border-radius: var(--wb-sk-rc); background: var(--wb-sk-field); color: var(--wb-t2); font-size: 15px; }
 html[data-skin] :is(.insp-check-btn, .cy-yesno-btn).active { box-shadow: inset 0 0 0 1px currentColor; font-weight: 700; }
+/* 欄位的字級寫死在標籤上、又小於 16px 的（樣板庫的搜尋、改工程編號、程式組出來的檢查表欄位）：
+   iPhone 點進小於 16px 的欄位會把整頁放大，而且不會自己縮回來。 */
+html[data-skin] .cy-v10-app :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]), select, textarea)[style*="font-size"] { font-size: 16px !important; }
+
+/* ───────────── 操作之後才長出來的東西（程式組的，尺寸寫死在標籤上） ─────────────
+   逐頁檢查只看得到「一打開」的樣子；這些要選了檢查類型、選了照片才出現（2026-12-24 用實際操作量到）。
+   每一條都只把可以點的範圍撐到 44px、把字放大，欄位名稱與送出的資料不變。 */
+/* 檢查表每一項的「實際檢查情形」：寫死 40px 高 */
+html[data-skin] .cy-v10-app .form-control[style*="min-height: 40px"] { min-height: 44px !important; }
+/* 量測區塊：句子中間的空格（寫死 66×28）、「移除」（只有兩個字大）、「＋新增一列」 */
+html[data-skin] .cy-v10-app .measure-val { width: 76px !important; height: 44px !important; min-height: 44px; padding: 0 8px !important; text-align: center; }
+html[data-skin] .cy-v10-app .measure-del { min-width: 44px; min-height: 44px; margin: -8px -8px -8px 0; font-size: 14px !important; color: var(--wb-t2) !important; }
+html[data-skin] .cy-v10-app .measure-add { min-height: 44px; padding: 0 16px !important; border-radius: var(--wb-sk-rc) !important; font-size: 15px !important; }
+/* 批次上傳的預覽：右上角的「×」只有 28px。可以點的範圍放大到 44px，看得到的黑圓還是 28px（用漸層畫在同一個位置） */
+html[data-skin] .batch-photo-remove { top: 0; right: 0; width: 44px; height: 44px; padding: 0 0 8px 8px; border-radius: 0; background: radial-gradient(circle at 26px 18px, rgba(0, 0, 0, 0.6) 13.5px, transparent 14.5px); line-height: 36px; }
+html[data-skin] .batch-photo-remove:active { background: radial-gradient(circle at 26px 18px, rgba(0, 0, 0, 0.82) 13.5px, transparent 14.5px); }
+html[data-skin] .batch-photo-name,
+html[data-skin] .batch-photo-item > div[style*="font-size: 0.7rem"] { font-size: 12px !important; }
 
 /* ───────────── 期限待辦 ───────────── */
 html[data-skin] .cy-dl-list,
@@ -548,6 +608,8 @@ html[data-skin] a.cy-dl-row[href]:active { background: var(--wb-bg3); }
 html[data-skin] .cy-dl-when { flex-basis: 92px; font-size: 15px; font-weight: 600; }
 html[data-skin] .cy-dl-when small { color: var(--wb-t3); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
 html[data-skin] .cy-dl-more { margin: 8px 4px 0; }
+/* 工程列表頁：期限待辦下面直接接「我的工程案件」這個標題（沒有 class 的 h4），中間要留一段，不然黏在一起 */
+html[data-skin] .cy-content > :is(.cy-dl-more, .cy-dl-list, .cy-dl-summary) + h4 { margin-top: 24px; }
 
 /* ───────────── 首頁：缺失逾期、待完成的自主檢查 ───────────── */
 html[data-skin] .cy-home-events .cy-event-card { align-items: center; gap: 12px; min-height: 64px; margin: 0; padding: 10px 12px 10px 16px; border: 0; border-radius: 0; background: none; }
@@ -691,6 +753,8 @@ html[data-skin] :is(.cy-map-back, .cy-map-view-toggle) { width: 44px; height: 44
 html[data-skin] .cy-map-search { height: 44px; background: var(--wb-bg3); }
 html[data-skin] .cy-map-search:focus-within { background: var(--wb-sk-field); box-shadow: 0 0 0 2px var(--wb-blue); }
 html[data-skin] .cy-map-search-input { font-size: 16px; }
+/* 搜尋列右邊的「清除」（打了字才出現）：圖示 14px、可以點的範圍只有 22px。撐到 44px，貼齊搜尋列的右緣 */
+html[data-skin] .cy-map-search-clear { min-width: 44px; min-height: 44px; margin-right: -14px; font-size: 16px; }
 html[data-skin] :is(.cy-pill, .cy-radius-btn, .cy-filter-opt) { min-height: 44px; border: 0; background: var(--wb-sk-seg); color: var(--wb-t1); font-size: 14px; }
 html[data-skin] :is(.cy-pill, .cy-radius-btn, .cy-filter-opt).active { background: var(--wb-amber); color: var(--wb-on-brand); }
 html[data-skin] .cy-pill-reset { width: 44px; }
@@ -698,12 +762,21 @@ html[data-skin] .cy-map-fab { color: var(--wb-t1); }
 html[data-skin] .cy-map-fab-primary { background: var(--wb-sk-metal); color: var(--wb-sk-metal-ink); }
 html[data-skin] .cy-legend-toggle { width: 44px; height: 44px; color: var(--wb-t1); }
 html[data-skin] .cy-legend-body { font-size: 13px; }
+/* 手機橫放（畫面高度不到 480）：地圖只剩一百多 px 高。右下那兩顆圓鈕直排要 106px，會往上疊到右上的圖例鈕（圖例點不到，
+   原版也是），再矮一點上面那顆還會被篩選列蓋住。這時候圓鈕改成橫排；圖例鈕往左讓出那兩顆（靠右 14px、各寬 48px、間隔 10px）；
+   圖例內容改成橫排、放在鈕的左邊（往下排會伸到資訊欄後面）。直的手機最矮也有 568，不會進到這一段。 */
+@media (max-height: 480px) {
+  html[data-skin] .cy-map-fab-group { flex-direction: row; }
+  html[data-skin] .cy-map-legend-chip { right: calc(14px + 48px + 10px + 48px + 10px); display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 6px; }
+  html[data-skin] .cy-map-legend-chip.open .cy-legend-body { display: grid; grid-template-columns: repeat(4, auto); column-gap: 14px; margin-top: 0; }
+}
 html[data-skin] .cy-map-sheet { background: var(--wb-bg2); }
 html[data-skin] .cy-sheet-segment { background: var(--wb-sk-seg); }
 html[data-skin] .cy-seg-btn { min-height: 44px; color: var(--wb-t2); font-size: 14px; }
 html[data-skin] .cy-seg-btn.active { background: var(--wb-sk-seg-on); color: var(--wb-t1); }
 html[data-skin] .cy-sheet-handle-label { opacity: 1; font-size: 13px; color: var(--wb-t2); }
-html[data-skin] .cy-sheet-collapse { border: 0; background: var(--wb-bg3); }
+/* 收合鈕原本 36px：資訊欄要拉開才看得到它，逐頁檢查沒量到 */
+html[data-skin] .cy-sheet-collapse { top: 0; right: 6px; width: 44px; height: 44px; border: 0; background: var(--wb-bg3); }
 html[data-skin] :is(.cy-sheet-stat, .cy-filter-chip, .cy-filter-empty, .cy-radius-label, .cy-sheet-hint, .cy-photo-group-title, .cy-map-stat) { font-size: 14px; }
 /* 篩選視窗要蓋過底部導覽（原版的層級比導覽低，「清除」「套用」被導覽蓋住按不到） */
 html[data-skin] .cy-filter-modal { z-index: 1040; }
@@ -721,6 +794,12 @@ html[data-skin] .cy-dash .cy-dash-kpi { padding: 12px 14px; }
 html[data-skin] .cy-dash .cy-dash-kpi-off { box-shadow: inset 0 0 0 1.500px var(--wb-sk-field-line); }
 html[data-skin] .cy-dash .cy-dash-kpi-label { font-size: 14px; font-weight: 400; color: var(--wb-t2); }
 html[data-skin] .cy-dash .cy-dash-kpi-value { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+/* 金額上億就有 12 個字，方塊放不下會從數字中間折成兩行（容易讀錯）：字級跟著方塊寬度縮，不折行。
+   同一排的數字一樣大；方塊夠寬（平板、電腦）才會放到最大。不認得 cqi 的舊瀏覽器照上面那一行。 */
+@supports (font-size: 1cqi) {
+  html[data-skin] .cy-dash .cy-dash-kpi { container-type: inline-size; }
+  html[data-skin] .cy-dash .cy-dash-kpi-value { font-size: min(22px, 13cqi); white-space: nowrap; }
+}
 html[data-skin] .cy-dash :is(.cy-dash-kpi-sub, .cy-dash-asof, .cy-dash-note, .cy-dash-card-code, .cy-dash-total) { font-size: 13px; }
 html[data-skin] .cy-dash .cy-dash-filters a { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: var(--wb-sk-seg); color: var(--wb-t1); font-size: 15px; font-weight: 500; }
 html[data-skin] .cy-dash .cy-dash-filters a.cy-chip-on { background: var(--wb-amber); color: var(--wb-on-brand); font-weight: 600; }
@@ -735,25 +814,95 @@ html[data-skin] .cy-dash .cy-dash-progress-nums { font-size: 15px; }
 html[data-skin] .cy-dash .cy-dash-pager a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; }
 html[data-skin] .cy-tl-scroll { border: 0; border-radius: var(--wb-sk-r); box-shadow: var(--wb-sk-shadow); }
 html[data-skin] :is(.cy-tl-sub, .cy-tl-lane-note, .cy-tl-badge, .cy-tl-axis, .cy-tl-today-tag, .cy-tl-legend) { font-size: 13px; }
+/* 點橫條的日期框：右上角的「×」是 44px 見方，框至少要一樣高，「×」才不會露到框外 */
+html[data-skin] .cy-tl-tip { min-height: 44px; }
 
 /* ───────────── 水位監測 ───────────── */
 /* 警戒色同時當小字：亮色加深、深色加亮；上面的白字跟著 --wb-on-brand 走 */
-html[data-skin]:not([data-theme="dark"]) { --wb-wl-water: #4F7FB3; --wb-wl-normal: #177A41; --wb-wl-lv3: #8F5600; --wb-wl-lv2: #B04500; --wb-wl-lv1: #BF2840; --wb-wl-offline: #5F6778; --wb-wl-pump-start: #0B6E6A; --wb-wl-pump-stop: #536173; }
+html[data-skin]:not([data-theme="dark"]) { --wb-wl-water: #4F7FB3; --wb-wl-normal: #177A41; --wb-wl-lv3: #8F5600; --wb-wl-lv2: #B04500; --wb-wl-lv1: #BF2840; --wb-wl-offline: #5F6778; --wb-wl-low3: #8C6A0A; --wb-wl-low2: #A85A10; --wb-wl-pump-start: #0B6E6A; --wb-wl-pump-stop: #536173; }
 html[data-skin][data-theme="dark"] { --wb-wl-water: #7FA9D3; --wb-wl-normal: #6BD698; --wb-wl-lv3: #F0BA6B; --wb-wl-lv2: #F9A66C; --wb-wl-lv1: #FF97A3; --wb-wl-offline: #A5B0C0; --wb-wl-pump-start: #6FD6D0; --wb-wl-pump-stop: #B4C0CF; }
 html[data-skin] :is(.wl-status, .wl-chip, .wl-ov-tag, .wl-marker, .wl-custom-apply, .wl-replay-exit, .wl-range.is-active, .wl-map-mode.is-active) { color: var(--wb-on-brand); }
+/* 回看時「那個時段沒有讀值」是一塊淡灰（#b6bac4，深色 #4d5262）：上面的白字只有 1.9（深色 2.2）。
+   淡灰＝沒有資料的意思不變，字改用一般的文字色。 */
+html[data-skin] :is(.wl-marker.is-nodata, .wl-ov-tag.is-nodata, .wl-status.is-nodata, .wl-chip-nodata) { color: var(--wb-t1); }
+/* 按得到的東西補到 44px（2026-12-24 補量；逐頁檢查原本把 wl- 開頭的元件跳過了）：24 小時／7 天／30 天與自訂區間 37～38px、
+   地圖的顯示切換與「回到現在」36px、回看的 ‹ › 36px、拉桿 16px、自訂區間裡的日期與時 34～36px（字 13px，iPhone 點了會放大整頁）。 */
+html[data-skin] :is(.wl-range, .wl-custom-toggle, .wl-custom-apply, .wl-custom-clear, .wl-map-mode, .wl-replay-exit) { min-height: 44px; }
+html[data-skin] :is(.wl-custom-date, .wl-custom-hour) { min-height: 44px; font-size: 16px; }
+html[data-skin] .wl-replay-step { width: 44px; height: 44px; }
+html[data-skin] .wl-replay-range { min-height: 44px; }
+/* 圖上沒有資料時的「改看最近 7 天」（32px 高、12px 字） */
+html[data-skin] .wl-chart-empty-cta { min-height: 44px; padding: 0 16px; font-size: 14px; }
+/* 卡片標題列的小鈕（匯出圖、匯出表 30px；「水位歷程資料」22px）：看起來一樣大，可以點的範圍往上下撐開 */
+html[data-skin] :is(.wl-export-btn, .wl-table-toggle) { position: relative; }
+html[data-skin] :is(.wl-export-btn, .wl-table-toggle)::after { content: ""; position: absolute; inset: -11px 0; }
 
-/* ───────────── 沒有外殼的頁（工程列表、定位、帳號）：Odoo 自己的頂欄 ───────────── */
+/* ───────────── 沒有外殼的頁（工程列表、定位、帳號、連線及保安）：Odoo 自己的頂欄與表單 ─────────────
+   這幾頁的結構是 Odoo 原生的，原版也長這樣；這裡只換顏色、圓角、可點範圍，讓每一款的亮色、深色都看得清楚。
+   原版的深色不會套到帳號、保安這兩頁；皮膚的深色會，所以欄位、按鈕、提示框都要跟著換（2026-12-24 補齊）。 */
 html[data-skin] #wrapwrap > header .navbar { background: var(--wb-sk-bar) !important; }
 html[data-skin][data-theme="dark"] #wrapwrap > header .navbar :is(a, button, span) { color: var(--wb-t1) !important; }
+/* 公司標誌多半是深色字配透明底（原版的頂欄是淺灰）：深色模式墊一塊淺底才看得到。
+   墊的那一圈上下各 4px 用負的外距抵掉，頂欄才不會比亮色高 8px（切深色時整頁往下跳）。 */
+html[data-skin][data-theme="dark"] #wrapwrap > header .navbar-brand.logo img { box-sizing: content-box; margin: -4px 0; padding: 4px 8px; border-radius: 8px; background: #E6ECF3; }
 html[data-skin] #wrapwrap main > #wrap { background: none; }
 html[data-skin] #wrapwrap > footer { background: none !important; }
+html[data-skin] #wrapwrap > footer :is(.text-muted, .o_footer_copyright_name, .o_brand_promotion, .btn) { color: var(--wb-t2) !important; }
+/* 按鈕加高到 44：用上下留白撐（字才會在正中間），不改 display——核心有些按鈕是靠 display 藏起來的 */
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .btn { min-height: 44px; padding-top: 9px; padding-bottom: 9px; border-radius: var(--wb-sk-rc); }
 html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .btn-primary { border-color: transparent; background: var(--wb-amber); color: var(--wb-on-brand); }
-html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) :is(.form-control, .form-select) { min-height: 44px; border-color: var(--wb-sk-field-line); border-radius: var(--wb-sk-rc); font-size: 16px; }
-html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .btn { min-height: 44px; border-radius: var(--wb-sk-rc); }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) :is(.btn-light, .btn-secondary) { border: 1px solid var(--wb-sk-field-line); background: var(--wb-sk-btn2); color: var(--wb-sk-btn2-ink); }
+/* 按下去要有反應：上面幾條的底色帶著 #wrapwrap，核心「按住變深」的樣子被蓋掉了 */
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .btn:active { transform: scale(0.97); }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) :is(.form-control, .form-select) { min-height: 44px; border-color: var(--wb-sk-field-line); border-radius: var(--wb-sk-rc); background-color: var(--wb-sk-field); color: var(--wb-t1); font-size: 16px; }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) :is(.form-control, .form-select):focus { border-color: var(--wb-blue); box-shadow: 0 0 0 3px rgba(var(--wb-blue-rgb), 0.28); }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .form-control::placeholder { color: var(--wb-t3); opacity: 1; }
+/* 有錯的欄位：上面那條的框線顏色帶著 #wrapwrap，會蓋掉核心 .is-invalid 的紅框，錯誤只剩欄位下面一行小字——補回來 */
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) :is(.form-control, .form-select).is-invalid { border-color: var(--wb-red); }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) :is(.form-control, .form-select).is-invalid:focus { border-color: var(--wb-red); box-shadow: 0 0 0 3px rgba(var(--wb-red-rgb), 0.28); }
+/* 不能改的欄位（帳號頁的公司名稱、統一編號，Odoo 鎖住的）：同一條也把核心的灰底蓋掉了，看起來像可以填——補回來 */
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) :is(.form-control, .form-select):disabled { background-color: var(--wb-bg3); color: var(--wb-t2); }
+/* 下拉的箭頭是深色的圖：深色模式換一張淺的 */
+html[data-skin][data-theme="dark"] #wrapwrap:not(:has(.cy-v10-app)) .form-select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23C9D6E4' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3E%3C/svg%3E"); }
+/* Bootstrap 的提示框（帳號、保安頁送出後的錯誤訊息；意見回饋的「已送出」）：核心是寫死的淺色底，深色時是一塊亮的。
+   一般的用中性底；錯誤、成功、提醒要分得出來——淡色疊在卡片色上（實心的，放在玻璃款的天空上也清楚），字用紅、綠、棕。 */
+html[data-skin] :is(.cy-v10-app, #wrapwrap:not(:has(.cy-v10-app)) main) .alert { border: 0; border-radius: var(--wb-sk-rc); background: var(--wb-bg3); color: var(--wb-t1); }
+html[data-skin] :is(.cy-v10-app, #wrapwrap:not(:has(.cy-v10-app)) main) .alert-danger { background: linear-gradient(rgba(var(--wb-red-rgb), 0.12), rgba(var(--wb-red-rgb), 0.12)), var(--wb-bg2); color: var(--wb-red); }
+html[data-skin] :is(.cy-v10-app, #wrapwrap:not(:has(.cy-v10-app)) main) .alert-success { background: linear-gradient(rgba(var(--wb-green-rgb), 0.12), rgba(var(--wb-green-rgb), 0.12)), var(--wb-bg2); color: var(--wb-green); }
+html[data-skin] :is(.cy-v10-app, #wrapwrap:not(:has(.cy-v10-app)) main) .alert-warning { background: linear-gradient(rgba(var(--wb-warn-rgb), 0.16), rgba(var(--wb-warn-rgb), 0.16)), var(--wb-bg2); color: var(--wb-warn); }
+/* 連結（麵包屑的首頁、說明的小圖示）：核心的紫色在深色底看不清楚。工程列表頁的卡片（.cy-content 裡的）不動 */
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) main a:not(.btn):not(.cy-content a) { color: var(--wb-blue); }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) main :is(.breadcrumb-item, .breadcrumb-item::before) { color: var(--wb-t2); }
+/* ── 這幾頁有皮膚時會跟著深色偏好（portal_v10.js），點開的東西也要看得清楚（2026-12-24，量過對比） ── */
+/* 灰字：核心的 .text-muted 是寫死的深灰（帶 !important），深色底看不到 */
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .text-muted { color: var(--wb-t2) !important; }
+/* 沒有指定樣式的按鈕（刪除帳戶視窗的「取消」）：字跟著皮膚 */
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .btn:not([class*="btn-"]) { color: var(--wb-t1); }
+/* 紅色的按鈕與視窗標題列：核心的紅配白字對比不到 4.5 */
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .btn-danger { border-color: transparent; background: var(--wb-sk-danger); color: var(--wb-sk-on-danger); }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .modal-header.bg-danger { background-color: var(--wb-sk-danger) !important; }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .modal-header.bg-danger .modal-title { color: var(--wb-sk-on-danger); }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .invalid-feedback { color: var(--wb-red); }
+/* 下拉選單（頂欄的使用者選單、頁尾的語言）：底、字、分隔線跟著皮膚；每一項加高到 44。
+   滑過／按住的顏色也要蓋掉：核心是淺灰底，配上深色模式的淺色字會看不到 */
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .dropdown-menu { border: 0; border-radius: var(--wb-sk-rc); background: var(--wb-bg2); color: var(--wb-t1); box-shadow: 0 0 0 1px var(--wb-sk-card-line), 0 18px 40px -12px rgba(15, 30, 50, 0.45); }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .dropdown-item { padding-top: 10px; padding-bottom: 10px; color: var(--wb-t1); }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .dropdown-item:is(:hover, :focus) { background: var(--wb-bg3); }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .dropdown-item:is(.active, :active) { background: var(--wb-amber); color: var(--wb-on-brand) !important; }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .dropdown-item:not(.active) i { color: var(--wb-blue) !important; }
+html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .dropdown-divider { border-color: var(--wb-sk-hair); }
+/* 404 的插圖是深色線條：深色模式反白 */
+html[data-skin][data-theme="dark"] #wrapwrap:not(:has(.cy-v10-app)) img[src*="/http_routing/404.svg"] { filter: invert(1) hue-rotate(180deg); opacity: 0.85; }
 
 @media (prefers-reduced-motion: reduce) {
   html[data-skin] :is(.cy-v10-app, .cy-drawer) * { transition-duration: 0.01ms !important; }
   html[data-skin] :is(.cy-v10-app, .cy-drawer) *:active { transform: none !important; }
+  html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .btn:active { transform: none !important; }
+  /* 縮放拿掉之後改用變淡當回饋，不然按了沒有任何反應（分開寫：併進同一個 :is() 會讓每一項都變成帶 id 的權重） */
+  html[data-skin] :is(.cy-btn, .cy-btn-gradient-full, .cy-taskrow-action, .cy-event-go, .cy-event-action, .insp-check-btn, .cy-yesno-btn, .cy-filter-pill, .cy-quick-add-item):active { opacity: 0.82; }
+  html[data-skin] .cy-fab-camera:active .cy-fab-camera-btn { opacity: 0.82; }
+  html[data-skin] a:is(.cy-slip-card, .cy-slip-home-card, .cy-defect-card, .cy-insp-card, .cy-project-list-card, .cy-week-progress-card, .cy-dash-card, .cy-task-row):active { opacity: 0.9; }
+  html[data-skin] #wrapwrap:not(:has(.cy-v10-app)) .btn:active { opacity: 0.82; }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   html[data-skin] { --wb-sk-bar: var(--wb-bg0); --wb-sk-nav: var(--wb-bg2); }

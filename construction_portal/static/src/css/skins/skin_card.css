@@ -131,7 +131,8 @@ html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-quick-add-item {
   align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
-  width: 116px;
+  /* 一次露出三張多一點：第四張露出一截，才看得出右邊還有、可以滑（原本 116px 在寬 390 的手機剛好排滿三張，看不出還有） */
+  width: calc((100% - 30px) / 3.4);
   min-height: 98px;
   padding: 12px;
   border-radius: var(--wb-sk-r);
@@ -140,4 +141,10 @@ html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-quick-add-item {
   font-weight: 600;
 }
 html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-quick-add-item > [data-ic] { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 12px; background: var(--wb-brand-soft); color: var(--wb-brand-dark); }
+/* 只有三項以內就平分整排，不留空 */
+html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-quick-add-menu:not(:has(> .cy-quick-add-item:nth-of-type(4))) .cy-quick-add-item { flex: 1 1 0; width: auto; }
+/* 窄螢幕一張放不下四個字：改成露出兩張多一點 */
+@media (max-width: 359.98px) {
+  html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-quick-add-item { width: calc((100% - 20px) / 2.4); }
+}
 html[data-skin]:is([data-skin="card"], [data-skin="titan"]) .cy-home .cy-content { padding-top: 6px !important; }
