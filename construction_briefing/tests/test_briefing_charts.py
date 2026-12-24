@@ -156,6 +156,15 @@ class TestExtraChartSlides(BaseCase):
         self.assertEqual([pptx_charts.share_text(*pair) for pair in ((61, 80), (1, 3), (5, 5), (3, 0))],
                          ['76.3%', '33.3%', '100.0%', ''])
 
+    def test_pie_leaves_room_for_the_shares(self):
+        """圓餅四周留位置寫占比（修前沒設繪圖區，真資料 6 塊時左右兩側的占比壓在圓上）。"""
+        slide = _read(fill_presentation(make_deck_with_slot(), VALUES, extras=[_pie()])[0])[0]
+        layouts = _charts(slide)[0]._chartSpace.chart.plotArea.findall(qn('c:layout'))
+        self.assertEqual(len(layouts), 1)
+        values = [float(layouts[0].find('.//' + qn('c:' + key)).get('val')) for key in ('x', 'y', 'w', 'h')]
+        self.assertEqual(tuple(values), pptx_charts.PIE_PLOT_AREA)
+        self.assertGreaterEqual(min(values[0], 1 - values[0] - values[2]), 0.15, '左右各留 15% 以上')
+
     def test_shapes_stay_inside_the_slot(self):
         """圖跟表都不超出底版畫的方框（類別很多、名稱很長也一樣）。"""
         many = {'unit': '件', 'categories': [{'key': str(n), 'label': '名稱很長的檢查類型第 %d 種' % n, 'role': 'series'} for n in range(9)],
@@ -286,6 +295,14 @@ class TestBriefingCharts(DashIndicatorCase):
         wizard.sudo().chart_ids = other
         with self.assertRaisesRegex(UserError, '別的工程'):
             wizard.action_export()
+
+    @freeze_time(FROZEN_NOW)
+    def test_long_name_moves_its_note_to_the_subtitle(self):
+        """「自主檢查次數（依檢查類型）」：標題只寫括號前面，括號裡的寫到下一行（修前標題折兩行、上半截跑出投影片）。"""
+        chart = self.env[CHART].create({'project_id': self.pa.id, 'dataset': 'inspection_type', 'chart_type': 'bar'})
+        extra, = self._as(self.manager, self.pa)._briefing_extra_charts(chart, TODAY)
+        self.assertEqual(extra['title'], '自主檢查次數')
+        self.assertTrue(extra['subtitle'].startswith('依檢查類型　'), extra['subtitle'])
 
     def test_wizard_action_opens_from_the_charts_page(self):
         """統計圖表頁的「產出查核簡報」用 orm.call 拿動作再 doAction：要自己帶 views（修前瀏覽器跳「哎唷！」）。"""

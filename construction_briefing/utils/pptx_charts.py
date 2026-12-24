@@ -11,12 +11,13 @@ try:
     from pptx.dml.color import RGBColor
     from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION
     from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
-    from pptx.oxml.ns import qn
+    from pptx.oxml import parse_xml
+    from pptx.oxml.ns import nsdecls, qn
     from pptx.util import Pt
 except ImportError:
     # 少了 python-pptx 時整個模組照樣載入（原因見 pptx_fill.py）；真的要畫圖以前，fill_presentation 就會報錯
     CategoryChartData = RGBColor = XL_CHART_TYPE = XL_LABEL_POSITION = XL_LEGEND_POSITION = None
-    MSO_ANCHOR = PP_ALIGN = qn = Pt = None
+    MSO_ANCHOR = PP_ALIGN = parse_xml = nsdecls = qn = Pt = None
 
 CHART_BAR, CHART_PIE, CHART_RADAR = 'bar', 'pie', 'radar'
 # 顏色與幾個門檻要跟 charts.js 一樣（tests/test_briefing_charts.py 逐項比對）
@@ -33,6 +34,8 @@ TABLE_NAME = '統計表 %s'
 AXIS_FONT, LABEL_FONT, TABLE_FONT, TABLE_HEAD_FONT = 14, 16, 18, 14     # 級數：投影看得清楚
 BAR_GAP_WIDTH = 60                          # 柱子之間的空隙（柱寬的百分之幾）
 PIE_SHARE_OF_BOX = 0.46                     # 圓餅佔方框左邊多寬，其餘給表
+# 圓餅（不含外側的占比）佔左半邊的範圍：左、上、寬、高的比例。不設的話 PowerPoint 會把圓餅撐到最寬，左右兩側的占比壓在圓上
+PIE_PLOT_AREA = (0.16, 0.12, 0.68, 0.76)
 PIE_TABLE_GAP = 0.03
 PIE_TABLE_COLUMNS = (0.07, 0.49, 0.22, 0.22)    # 色塊、名稱、數量、占比各佔表寬多少
 PIE_TABLE_ROW_POINTS = 34
@@ -98,6 +101,17 @@ def _add_chart(slide, chart_type, box, categories, series, number_format, name):
     return frame.chart
 
 
+def _fix_plot_area(chart, area):
+    """把繪圖區固定在圖表框裡的某一塊（左、上、寬、高的比例，不含資料標籤）。"""
+    plot_area = chart._chartSpace.chart.plotArea
+    for old in plot_area.findall(qn('c:layout')):
+        plot_area.remove(old)
+    values = ''.join('<c:%s val="%s"/>' % pair for pair in zip(('x', 'y', 'w', 'h'), area))
+    plot_area.insert(0, parse_xml(
+        '<c:layout %s><c:manualLayout><c:layoutTarget val="inner"/><c:xMode val="edge"/><c:yMode val="edge"/>%s'
+        '</c:manualLayout></c:layout>' % (nsdecls('c'), values)))
+
+
 def _draw_pie(slide, box, data, name):
     left, top, width, height = box
     slices = pie_slices(data['categories'], data['series'][0]['values'])
@@ -108,6 +122,7 @@ def _draw_pie(slide, box, data, name):
                        [item['label'] for item in slices], [(data['series'][0]['label'], [item['value'] for item in slices])],
                        'General', name)
     chart.has_legend = False
+    _fix_plot_area(chart, PIE_PLOT_AREA)
     plot = chart.plots[0]
     plot.has_data_labels = True
     labels = plot.data_labels

@@ -443,7 +443,11 @@ class ProjectProjectBriefing(models.Model):
                 period = _('今日的數字')
             total = _('　合計 %(total)s %(unit)s') % {
                 'total': '{:,.0f}'.format(data['total']), 'unit': data['unit']} if data['total'] is not None else ''
-            extras.append({'title': data['label'], 'subtitle': period + total, 'type': chart.chart_type, 'data': data})
+            # 圖名括號裡的說明（例：自主檢查次數（依檢查類型））移到下面那一行：標題太長會折成兩行、上半截跑出投影片
+            title, _mark, detail = data['label'].partition('（')
+            if detail:
+                period = '%s　%s' % (detail.rstrip('）'), period)
+            extras.append({'title': title, 'subtitle': period + total, 'type': chart.chart_type, 'data': data})
         return extras
 
     def _briefing_cover_values(self):
