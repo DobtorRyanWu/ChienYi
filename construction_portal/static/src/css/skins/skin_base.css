@@ -636,7 +636,6 @@ html[data-skin] .cy-week-nums > div > div:last-child { font-size: 24px !importan
 html[data-skin] .cy-week-foot { min-height: 44px; margin: 12px 0 -8px !important; padding-top: 6px !important; border-top-color: var(--wb-sk-hair) !important; }
 html[data-skin] .cy-week-foot > span:first-child { font-size: 15px !important; color: var(--wb-t1) !important; }
 html[data-skin] .cy-home-tasks > div { padding: 6px 16px !important; background: none !important; border-bottom: 0 !important; }
-html[data-skin] .cy-home-tasks > div > div:first-child { padding: 8px 0 2px !important; font-size: 14px !important; font-weight: 600 !important; color: var(--wb-t2) !important; }
 html[data-skin] .cy-taskrow { min-height: 56px; padding: 6px 0; border-bottom-color: var(--wb-sk-hair); }
 html[data-skin] .cy-taskrow-check { width: 26px; height: 26px; border-radius: 50%; border-color: var(--wb-sk-field-line); font-size: 14px; }
 html[data-skin] .cy-taskrow-name.done { color: var(--wb-t3); opacity: 1; }

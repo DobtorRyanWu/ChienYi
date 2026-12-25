@@ -740,12 +740,6 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
         except Exception:
             pass
 
-        # 今日照片數
-        today_photo_count = request.env['supervision.photo'].search_count([
-            ('project_id', '=', project.id),
-            ('shot_date', '=', today),
-        ])
-
         # 計數
         inspection_count = request.env['general.self.inspection'].search_count([
             ('project_id', '=', project.id),
@@ -822,7 +816,6 @@ class ConstructionPortal(DefectRoutesMixin, InspectionRoutesMixin, PhotoRoutesMi
             'weekly_lines': weekly_lines,
             # 任務狀態
             'today_log': today_log,
-            'today_photo_count': today_photo_count,
             'log_days': log_days,
             # 計數
             'inspection_count': inspection_count,

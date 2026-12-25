@@ -517,46 +517,6 @@
                     <div class="cy-sec-divider"><span>每日任務</span></div>
                     <div class="cy-card cy-home-tasks" style="overflow: hidden;">
                         <div style="padding: 16px; background: linear-gradient(135deg, rgba(var(--wb-brand-rgb),0.08), transparent); border-bottom: 1px solid var(--wb-bdr);">
-                            <div style="padding: 10px 10px 4px; font-size: 0.85rem; font-weight: 700; color: var(--wb-t3);">例行任務</div>
-
-                            <!-- 登入系統 -->
-                            <div class="cy-taskrow">
-                                <div class="cy-taskrow-check done">✓</div>
-                                <div style="flex: 1;">
-                                    <div class="cy-taskrow-name done">登入系統</div>
-                                </div>
-                            </div>
-
-                            <!-- 上傳照片 ≥3張 -->
-                            <div class="cy-taskrow">
-                                <div t-attf-class="cy-taskrow-check #{today_photo_count >= 3 and 'done' or ''}">
-                                    <t t-if="today_photo_count >= 3">✓</t>
-                                </div>
-                                <div style="flex: 1;">
-                                    <div t-attf-class="cy-taskrow-name #{today_photo_count >= 3 and 'done' or ''}">
-                                        上傳施工照片 ≥3張
-                                    </div>
-                                </div>
-                                <t t-if="today_photo_count &lt; 3 and request.env.user._phone_can('p.photo', 'create')">
-                                    <a t-attf-href="/construction/#{project.id}/photo/upload" class="cy-taskrow-action">前往 →</a>
-                                </t>
-                            </div>
-
-                            <!-- 上傳照片達 5 張 -->
-                            <div class="cy-taskrow">
-                                <div t-attf-class="cy-taskrow-check #{today_photo_count >= 5 and 'done' or ''}">
-                                    <t t-if="today_photo_count >= 5">✓</t>
-                                </div>
-                                <div style="flex: 1;">
-                                    <div t-attf-class="cy-taskrow-name #{today_photo_count >= 5 and 'done' or ''}">
-                                        上傳照片達 5 張
-                                    </div>
-                                </div>
-                                <t t-if="today_photo_count &lt; 5 and request.env.user._phone_can('p.photo', 'create')">
-                                    <a t-attf-href="/construction/#{project.id}/photo/upload" class="cy-taskrow-action">前往 →</a>
-                                </t>
-                            </div>
-
                             <!-- 填寫今日施工日誌 -->
                             <div class="cy-taskrow">
                                 <div t-attf-class="cy-taskrow-check #{today_log and 'done' or ''}">

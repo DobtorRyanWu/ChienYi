@@ -252,7 +252,7 @@ HUD（固定頂部）：
 
 事件通知卡片：controller 查 defects(is_overdue + state=open) 和 inspections(state=draft)
 本週進度：從 construction.weekly.schedule 查當週排程
-每日任務：4 項日常（controller 從當天記錄算狀態）
+每日任務：只有「填寫今日施工日誌」一項（controller 從當天記錄算狀態）
 通報單區塊：t-if project_type=='reservation'
 
 底部導航 5 tabs（<a href> 整頁跳轉）

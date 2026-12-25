@@ -174,6 +174,24 @@ class TestPortalManualFixes(TransactionCase):
         self.assertIsNotNone(vals, html)
         self.assertIn('MF 本週目標工項', vals['week_target'])
 
+    def test_home_daily_task_only_asks_for_todays_log(self):
+        """「每日任務」只剩「填寫今日施工日誌」：沒填給入口，填了打勾、入口消失。"""
+        def block():
+            vals, html = self._drive(self.worker, self.ctrl.portal_construction_project_detail, self.project.id)
+            self.assertIsNotNone(vals, html)
+            return html.split('<span>每日任務</span>')[1].split('cy-fab-camera')[0]
+        before = block()
+        self.assertEqual(before.count('class="cy-taskrow"'), 1)
+        self.assertIn('填寫今日施工日誌', before)
+        self.assertIn('/construction/%s/daily-log/new' % self.project.id, before)
+        for gone in ('例行任務', '登入系統', '上傳施工照片', '上傳照片達'):
+            self.assertNotIn(gone, before)
+        self.env['daily.log.sheet'].create({
+            'supervision_project_id': self.project.id, 'log_date': local_today(), 'employee_id': self.employee.id})
+        after = block()
+        self.assertIn('cy-taskrow-check done', after)
+        self.assertNotIn('cy-taskrow-action', after)
+
     def test_reminder_link_shows_the_coming_week(self):
         """施工排程的提醒前一天就發：點進來要看到即將開始的那一週，平常打開還是本週。"""
         current = self._make_schedule()
