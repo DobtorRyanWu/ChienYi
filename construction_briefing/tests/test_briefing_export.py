@@ -577,6 +577,13 @@ class TestBriefingStageEdition(DashIndicatorCase):
         return self._as(self.manager, self.pa)._briefing_data(cutoff, wanted=wanted)
 
     @freeze_time(FROZEN_NOW)
+    def test_review_status_values_match_the_chart(self):
+        data = self._data()
+        values = data['values']
+        keys = ('passed', 'conditional', 'rejected', 'pending', 'unsent')
+        self.assertEqual([int(values['review.%s' % key]) for key in keys], data['charts']['review_status']['series'][0][1])
+
+    @freeze_time(FROZEN_NOW)
     def test_review_status_chart_adds_up_to_total(self):
         data = self._data()
         chart = data['charts']['review_status']
