@@ -452,6 +452,47 @@ class TestPortalSkinStatic(TransactionCase):
         for needle in ('rememberSkin(code);', 'rememberSkin(saved);'):
             self.assertIn(needle, js, '換皮膚、存失敗換回來，都要記下目前是哪一款')
 
+    def test_back_navigation_keeps_unsent_input(self):
+        """2026-12-25 審查重現：換了皮膚再按上一頁，瀏覽器暫存還原的舊畫面本來連內容一起留著，
+        重新抓會把填到一半的表單、待上傳的照片清掉。有還沒送出的內容就不重新抓（那一頁先停在切換前那一款）。
+        真的行為由瀏覽器重現腳本驗（交接檔的 back_keep.py）；這裡守住「先看有沒有內容、再決定要不要抓」的順序。"""
+        js = (MODULE_DIR / 'static' / 'src' / 'js' / 'portal_v10.js').read_text(encoding='utf-8')
+        block = re.search(r'\(function keepSkinInStep\(\) \{(.*?)\n    \}\)\(\);', js, flags=re.S)
+        self.assertTrue(block, 'keepSkinInStep')
+        refetch = re.search(r'function refetchIfStale\(\) \{(.*?)\n        \}', block.group(1), flags=re.S)
+        self.assertTrue(refetch, 'refetchIfStale')
+        body = refetch.group(1)
+        self.assertIn('if (hasUnsentInput()) return;', body, '有還沒送出的內容就不重新抓')
+        self.assertLess(body.index('hasUnsentInput()'), body.index('window.location.replace'), '要在重新抓之前看')
+        self.assertLess(body.index('hasUnsentInput()'), body.index('SKIN_REFETCH'),
+                        '沒有重新抓就不可以留下「剛重新抓過」的記號：下一次回來會被當成已經抓過')
+        guard = re.search(r'function hasUnsentInput\(\) \{(.*?)\n        \}', block.group(1), flags=re.S)
+        self.assertTrue(guard, 'hasUnsentInput')
+        for needle, why in (
+                ('el.value !== el.defaultValue', '打到一半的字'),
+                ('el.checked !== el.defaultChecked', '勾選、單選'),
+                ('defaultSelected', '下拉選單'),
+                ('el.files && el.files.length', '選好還沒送的檔'),
+                ("getElementById('photo_batch_grid')", '上傳頁待上傳的照片（只存在那一頁的記憶體）'),
+                ("type === 'hidden'", '隱藏欄位由程式填，不算使用者的內容')):
+            self.assertIn(needle, guard.group(1), why)
+        # 複審重現：只按表單裡的按鈕（寫進隱藏欄位）沒打字，逐欄比不出來 → 另外記「在表單裡動過手」
+        self.assertLess(guard.group(1).index('if (touchedForm) return true;'), guard.group(1).index('querySelectorAll'),
+                        '在表單裡動過手就算有內容，要排在逐欄比之前')
+        touch = re.search(r'function noteFormTouch\(e\) \{(.*?)\n        \}', block.group(1), flags=re.S)
+        self.assertTrue(touch, 'noteFormTouch')
+        for needle, why in (
+                ("el.closest('form')", '只看表單裡面的動作'),
+                ("=== 'get'", '查詢用的表單（GET）不算：按一下篩選就再也不跟上新皮膚'),
+                ("el.closest('a[href]')", '表單裡的連結是換頁，不算'),
+                ('touchedForm = true;', '記下來')):
+            self.assertIn(needle, touch.group(1), why)
+        self.assertIn("['click', 'input', 'change'].forEach(function (name) { "
+                      "document.addEventListener(name, noteFormTouch, true); });", block.group(1),
+                      '要在捕捉階段聽：按鈕自己的處理擋掉事件往上傳的話，往上傳的階段收不到')
+        upload = (MODULE_DIR / 'views' / 'portal_photo_templates.xml').read_text(encoding='utf-8')
+        self.assertIn('id="photo_batch_grid"', upload, '上傳頁的待上傳清單換了 id 的話，上面那個判斷要跟著改')
+
     def test_native_pages_follow_dark_only_with_a_skin(self):
         """Odoo 原生版面的頁（工程列表、定位、帳號、連線及保安）：有皮膚才跟著深色偏好；原版這幾頁維持沒有深色。"""
         js = (MODULE_DIR / 'static' / 'src' / 'js' / 'portal_v10.js').read_text(encoding='utf-8')

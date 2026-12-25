@@ -38,9 +38,52 @@
         if (!root.hasAttribute('data-skin-scope')) return;
         var here = window.location.pathname + window.location.search;
         function shown() { return root.getAttribute('data-skin') || ''; }
+        // 這一頁上有還沒送出的東西（打到一半的字、改過的選項、選好的檔、待上傳的照片）就不重新抓（2026-12-25 審查重現）：
+        // 瀏覽器暫存還原的舊畫面是連內容一起留著的，重新抓會把它們清掉。寧可這一頁先停在切換前那一款、內容留著；
+        // 送出或換頁之後，下一次正常載入就會跟上。程式自己預填過的欄位也會被當成「有內容」——只是那一頁不重抓，不會丟東西。
+        // 表單裡的按鈕（有／無、缺失類型、合格／缺失）是把選的東西寫進隱藏欄位，而隱藏欄位的「目前值」跟「預設值」是同一個東西、
+        // 比不出來（2026-12-25 複審重現：只按按鈕沒打字，內容照樣被清掉）。所以另外記「使用者在這一頁的表單裡動過手」。
+        // 查詢用的表單（GET）不算：它的內容都在看得到的欄位裡，下面逐欄比得出來；表單裡的連結也不算（那是換頁）。
+        var touchedForm = false;
+        function noteFormTouch(e) {
+            var el = e.target;
+            if (touchedForm || !el || !el.closest) return;
+            var form = el.closest('form');
+            if (!form || (form.getAttribute('method') || '').toLowerCase() === 'get') return;
+            if (e.type === 'click' && el.closest('a[href]')) return;
+            touchedForm = true;
+        }
+        ['click', 'input', 'change'].forEach(function (name) { document.addEventListener(name, noteFormTouch, true); });
+        function hasUnsentInput() {
+            if (touchedForm) return true;
+            var fields = document.querySelectorAll('input, textarea, select');
+            for (var i = 0; i < fields.length; i++) {
+                var el = fields[i], type = (el.type || '').toLowerCase(), k;
+                if (type === 'hidden' || type === 'submit' || type === 'button' || type === 'reset' || type === 'image') continue;
+                if (type === 'file') {
+                    if (el.files && el.files.length) return true;
+                } else if (type === 'checkbox' || type === 'radio') {
+                    if (el.checked !== el.defaultChecked) return true;
+                } else if (el.tagName === 'SELECT') {
+                    // 沒有任何一項標成預設時，單選的下拉瀏覽器會自己選第一項：那不算使用者改過
+                    var marked = false;
+                    for (k = 0; k < el.options.length; k++) { if (el.options[k].defaultSelected) { marked = true; break; } }
+                    for (k = 0; k < el.options.length; k++) {
+                        var was = marked ? el.options[k].defaultSelected : (!el.multiple && k === 0);
+                        if (el.options[k].selected !== was) return true;
+                    }
+                } else if (el.value !== el.defaultValue) {
+                    return true;
+                }
+            }
+            // 上傳頁的待上傳照片只存在這一頁的記憶體裡（首頁相機鈕帶進來的那張讀過一次就不在了）
+            var grid = document.getElementById('photo_batch_grid');
+            return !!(grid && grid.children.length);
+        }
         function refetchIfStale() {
             var want = skinStore('localStorage', SKIN_KEY);
             if (want === null || want === shown()) return;
+            if (hasUnsentInput()) return;
             skinStore('sessionStorage', SKIN_REFETCH, here);
             window.location.replace(here);
         }
