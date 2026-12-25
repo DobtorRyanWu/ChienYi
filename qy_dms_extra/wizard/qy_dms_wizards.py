@@ -1,6 +1,6 @@
 # Copyright 2026 QYTech
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
-"""文件的小視窗：重新命名、新增資料夾、加入網址、上載新版本、分拆 PDF。全部用使用者身分做，不用 sudo。"""
+"""文件的小視窗：重新命名、新增資料夾、加入網址、上載新版本、分拆 PDF。除了代建最上層資料夾，全部用使用者身分做。"""
 import base64
 from urllib.parse import urlparse
 
@@ -45,8 +45,11 @@ class QyDmsFolderQuick(models.TransientModel):
         if not name:
             raise UserError(_('名稱不能空白。'))
         if not self.parent_id:
-            raise UserError(_('請選擇上層資料夾（最上層資料夾要在資料夾表單建立，因為要選儲存區）。'))
-        directory = self.env['dms.directory'].create({'name': name, 'parent_id': self.parent_id.id})
+            # 沒選上層：建成最上層資料夾。能新增資料夾的人本來就能自己開最上層，這裡只是代填儲存區與存取群組
+            self.env['dms.directory'].check_access('create')
+            directory = self.env.company._qy_dms_create_root(name).with_env(self.env)
+        else:
+            directory = self.env['dms.directory'].create({'name': name, 'parent_id': self.parent_id.id})
         return {'type': 'ir.actions.act_window', 'res_model': 'dms.directory', 'res_id': directory.id,
                 'view_mode': 'form', 'target': 'current'}
 
@@ -57,11 +60,14 @@ class QyDmsUrlAdd(models.TransientModel):
 
     url = fields.Char('網址', required=True)
     name = fields.Char('名稱')
-    directory_id = fields.Many2one('dms.directory', '資料夾', required=True)
+    directory_id = fields.Many2one('dms.directory', '資料夾', help='不選就放進「未分類」。')
 
     def action_confirm(self):
         self.ensure_one()
         url = qy_check_url(self.env, self.url)
+        if not self.directory_id:
+            self.env['dms.file'].check_access('create')
+            self.directory_id = self.env.company._qy_dms_get_inbox()
         name = (self.name or '').strip() or urlparse(url).netloc or URL_DEFAULT_NAME
         names = self.directory_id.sudo().file_ids.mapped('name')    # sudo：只取同層檔名避免重名
         name = unique_name(name, names)

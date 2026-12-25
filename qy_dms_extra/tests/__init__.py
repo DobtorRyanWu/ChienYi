@@ -6,3 +6,4 @@ from . import test_attachment_rule
 from . import test_external_request
 from . import test_actions
 from . import test_record_attachments
+from . import test_upload

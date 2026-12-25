@@ -39,4 +39,24 @@
     <t t-name="qy_dms_extra.ListButtons" t-inherit="dms.ListButtons" t-inherit-mode="extension">
         <xpath expr="//button[hasclass('d-md-inline')]" position="replace" />
     </t>
+    <!-- 檔案頁的預覽鈕：能不能預覽改由我們判斷 -->
+    <t t-name="qy_dms_extra.FilePreviewField" t-inherit="dms.FilePreviewField" t-inherit-mode="extension">
+        <xpath expr="//t[button[hasclass('preview_file')]]" position="attributes">
+            <attribute name="t-if">qyCanPreview</attribute>
+        </xpath>
+    </t>
+    <!-- 上傳進度 -->
+    <t t-name="qy_dms_extra.UploadPanel">
+        <div t-if="state.total" class="o_qy_dms_upload_panel position-fixed bottom-0 end-0 m-3 p-3 bg-view border rounded shadow" style="width: 20rem; max-width: calc(100vw - 2rem); z-index: 1080;" role="status">
+            <div class="d-flex justify-content-between small text-muted mb-1">
+                <span>上傳中 <t t-esc="state.done + 1" /> / <t t-esc="state.total" /></span>
+                <span t-if="state.percent &lt; 100"><t t-esc="state.percent" />%</span>
+                <span t-else="">儲存中…</span>
+            </div>
+            <div class="text-truncate mb-2" t-esc="state.name" />
+            <div class="progress" style="height: 4px;">
+                <div class="progress-bar" t-attf-style="width: {{state.percent}}%" />
+            </div>
+        </div>
+    </t>
 </templates>

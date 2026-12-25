@@ -5,6 +5,9 @@ from . import dms_directory
 from . import dms_file
 from . import qy_dms_file_version
 from . import dms_file_actions
+from . import dms_file_upload
+from . import dms_file_chunk
+from . import qy_dms_inbox
 from . import dms_directory_actions
 from . import qy_dms_file_request
 from . import qy_dms_attachment_rule

@@ -81,3 +81,22 @@ ACTIVITY_DEFAULT_DAYS = 5                          # 資料夾「新檔自動排
 ACTIVITY_MAX_DAYS = 3650
 PANEL_FIELDS = ('name', 'directory_id', 'qy_owner_id', 'qy_partner_id', 'tag_ids', 'res_model', 'res_id',
                 'human_size', 'mimetype', 'qy_url', 'is_locked', 'qy_starred')
+
+# --- 直接上傳（不必先選資料夾）---
+INBOX_NAME = '未分類'                              # 沒選資料夾時檔案放這裡
+INBOX_STORAGE_NAME = '檔案儲存區'                  # 收件資料夾用的儲存區：存在 filestore，不塞進資料庫
+# 內部上傳的預設上限（MB）。檔案切段送，不受 Cloudflare 一次請求 100 MB 的限制；再放大要先想好 NAS 空間與每日備份。
+# 對外公開的上傳連結不跟著放大，仍用 DMS_MAX_MB_DEFAULT。
+INTERNAL_MAX_MB_DEFAULT = 2000
+INTERNAL_MAX_MB_CEILING = 2047                     # 附件的大小欄位是 32 位元整數，2 GB 以上存不進去
+UPLOAD_DIR = 'qy_dms_upload'                       # 還沒傳完的檔案放在 data_dir 底下這個資料夾
+UPLOAD_TOKEN_REGEX = r'[0-9a-f]{32}'
+DIGEST_SUFFIX = '.sha1'                            # 暫存檔旁邊記每一段指紋的檔案
+UPLOAD_STALE_SECONDS = 24 * 3600                   # 傳到一半沒傳完的，一天後清掉
+UPLOAD_MIN_FREE_BYTES = 5 * 1024 * BYTES_PER_MB    # 收完之後硬碟至少要剩這麼多，不夠就不收
+UPLOAD_IN_MEMORY_MAX_BYTES = 20 * BYTES_PER_MB     # 不超過這個大小照原本的方式建檔；更大的直接接進 filestore
+HASH_BLOCK_BYTES = BYTES_PER_MB
+PARSE_MAX_BYTES = 100 * BYTES_PER_MB               # 要整個讀進記憶體才能做的事（縮圖、拆 PDF），超過這個大小就不做
+MIME_HEAD_BYTES = 8192
+THUMBNAIL_SIZE = (1920, 1920)
+THUMBNAIL_MAX_PIXELS = 50_000_000                  # 超過這個像素數、又不能縮著解碼的圖不做縮圖，免得吃光記憶體

@@ -5,7 +5,7 @@
  *  目前選的資料夾會當成預設值。
  *  （12-23 以前看板上是五顆按鈕排成一列，擠成兩行、把標題都蓋掉了。）
  */
-import {Component} from "@odoo/owl";
+import {Component, status} from "@odoo/owl";
 import {Dropdown} from "@web/core/dropdown/dropdown";
 import {DropdownItem} from "@web/core/dropdown/dropdown_item";
 import {FileKanbanView} from "@dms/js/views/file_kanban_view.esm";
@@ -13,6 +13,39 @@ import {FileListView} from "@dms/js/views/file_list_view.esm";
 import {KanbanController} from "@web/views/kanban/kanban_controller";
 import {ListController} from "@web/views/list/list_controller";
 import {useService} from "@web/core/utils/hooks";
+
+/** 目前選的資料夾：先看搜尋條件，再看動作帶進來的預設值；都沒有回傳 false（後端會放進「未分類」）。 */
+export function currentDirectoryId(env, context = {}) {
+    const domain = (env.searchModel && env.searchModel.domain) || [];
+    for (const item of domain) {
+        if (Array.isArray(item) && item[0] === "directory_id" && ["=", "child_of"].includes(item[1])) {
+            return Number.isInteger(item[2]) ? item[2] : false;
+        }
+    }
+    return context.default_directory_id || false;
+}
+
+/** 看板與清單共用：選好檔案（或把檔案拖進來）之後的上傳。 */
+const uploadMixin = (Controller) =>
+    class extends Controller {
+        setup() {
+            super.setup(...arguments);
+            this.qyUpload = useService("qy_dms_upload");
+        }
+
+        async onChangeFileInput() {
+            const input = this.fileInput.el;
+            const files = [...input.files];
+            input.value = ""; // 清掉，才能連續選同一個檔案
+            if (!files.length) {
+                return; // 在畫面裡拖卡片也會走到這裡，沒有檔案就不做事
+            }
+            const directoryId = currentDirectoryId(this.env, this.props.context);
+            if ((await this.qyUpload.upload(files, directoryId)) && status(this) !== "destroyed") {
+                this.env.searchModel.search();
+            }
+        }
+    };
 
 export class QyDmsNewMenu extends Component {
     static template = "qy_dms_extra.NewMenu";
@@ -23,15 +56,8 @@ export class QyDmsNewMenu extends Component {
         this.action = useService("action");
     }
 
-    /** 從搜尋面板目前選的資料夾取得 id；沒選回傳 false。 */
     get directoryId() {
-        const domain = (this.env.searchModel && this.env.searchModel.domain) || [];
-        for (const item of domain) {
-            if (Array.isArray(item) && item[0] === "directory_id" && ["=", "child_of"].includes(item[1])) {
-                return item[2];
-            }
-        }
-        return false;
+        return currentDirectoryId(this.env);
     }
 
     addUrl() {
@@ -54,12 +80,12 @@ export class QyDmsNewMenu extends Component {
     }
 }
 
-export class QyFileKanbanController extends KanbanController {
+export class QyFileKanbanController extends uploadMixin(KanbanController) {
     static template = "qy_dms_extra.FileKanbanController";
     static components = {...KanbanController.components, QyDmsNewMenu};
 }
 
-export class QyFileListController extends ListController {
+export class QyFileListController extends uploadMixin(ListController) {
     static template = "qy_dms_extra.FileListController";
     static components = {...ListController.components, QyDmsNewMenu};
 }

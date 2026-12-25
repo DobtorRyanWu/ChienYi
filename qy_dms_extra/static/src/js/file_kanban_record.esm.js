@@ -7,24 +7,12 @@
  *   3. 卡片可拖曳：拖到左側資料夾樹的節點就搬過去（放開的處理在 search_panel_drop）。
  */
 import {FileKanbanRecord} from "@dms/js/views/file_kanban_record.esm";
+import {DmsViewerFile} from "./viewer_file.esm";
 import {onMounted, onWillUnmount} from "@odoo/owl";
 import {patch} from "@web/core/utils/patch";
 
 export const QY_DMS_DRAG_MIME = "application/x-qy-dms-items";
-const VIDEO_TYPES = ["x-matroska", "mp4", "webm"];
-const AUDIO_TYPES = ["mp3", "ogg", "wav", "aac", "mpa", "flac", "m4a"];
 const SAFE_URL = /^https?:\/\//i;
-
-function previewMimetype(data) {
-    const ext = (data.name || "").split(".").pop();
-    if (VIDEO_TYPES.includes(ext)) {
-        return `video/${ext}`;
-    }
-    if (AUDIO_TYPES.includes(ext)) {
-        return "audio/mpeg";
-    }
-    return data.mimetype;
-}
 
 patch(FileKanbanRecord.prototype, {
     setup() {
@@ -52,20 +40,13 @@ patch(FileKanbanRecord.prototype, {
         });
     },
 
-    /** 把同一頁的檔案轉成預覽器要的附件物件。 */
-    _qyViewerAttachments() {
+    /** 同一頁所有能預覽的檔案。 */
+    _qyViewerFiles() {
         const records = this.props.record.model.root.records || [];
         return records
             .filter((rec) => !rec.data.qy_url)
-            .map((rec) =>
-                this.store.Attachment.insert({
-                    id: rec.data.id,
-                    filename: rec.data.name,
-                    name: rec.data.name,
-                    mimetype: previewMimetype(rec.data),
-                    model_name: rec.resModel,
-                })
-            );
+            .map((rec) => new DmsViewerFile(rec.resId, rec.data.name, rec.data.mimetype))
+            .filter((file) => file.isViewable);
     },
 
     onGlobalClick(ev) {
@@ -77,12 +58,14 @@ patch(FileKanbanRecord.prototype, {
             return;
         }
         if (ev.target.closest(".o_kanban_dms_file_preview")) {
-            const attachments = this._qyViewerAttachments();
-            const current = attachments.find((att) => att.id === data.id);
+            const files = this._qyViewerFiles();
+            const current = files.find((file) => file.id === this.props.record.resId);
             if (current) {
-                this.fileViewer.open(current, attachments);
-                return;
+                this.fileViewer.open(current, files);
+            } else {
+                this.props.openRecord(this.props.record); // 不能預覽的（例如 Word）就開檔案頁，不要點了沒反應
             }
+            return;
         }
         return super.onGlobalClick(ev);
     },

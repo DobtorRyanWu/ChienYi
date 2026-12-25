@@ -34,6 +34,9 @@
                     <field name="qy_version_count" widget="statinfo" string="舊版本" />
                 </button>
             </xpath>
+            <xpath expr="//group[@name='content']//field[@name='content']" position="attributes">
+                <attribute name="widget">preview_binary</attribute>
+            </xpath>
             <xpath expr="//field[@name='category_id']" position="before">
                 <field name="qy_owner_id" options="{'no_create': True}" />
                 <field name="qy_partner_id" />
@@ -307,7 +310,7 @@
                 <group>
                     <field name="url" placeholder="例：https://www.example.com/" />
                     <field name="name" />
-                    <field name="directory_id" options="{'no_create': True}" />
+                    <field name="directory_id" options="{'no_create': True}" placeholder="不選就放進「未分類」" />
                 </group>
                 <footer>
                     <button name="action_confirm" type="object" string="加入" class="btn-primary" data-hotkey="q" />
@@ -329,7 +332,7 @@
             <form>
                 <group>
                     <field name="name" placeholder="例如：財務" />
-                    <field name="parent_id" options="{'no_create': True}" />
+                    <field name="parent_id" options="{'no_create': True}" placeholder="不選就建在最上層，公司內部都能用" />
                 </group>
                 <footer>
                     <button name="action_confirm" type="object" string="儲存" class="btn-primary" data-hotkey="q" />

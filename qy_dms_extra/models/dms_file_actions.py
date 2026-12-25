@@ -17,7 +17,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools.pdf import PdfReader, PdfWriter
 
 from ..constants import (
-    ACTIVITY_MAX_DAYS, LOG_PREFIX, PANEL_FIELDS, PDF_MAX_PAGES, PDF_MIMETYPE, SHORTCUT_NAME_PREFIX,
+    ACTIVITY_MAX_DAYS, BYTES_PER_MB, LOG_PREFIX, PANEL_FIELDS, PARSE_MAX_BYTES, PDF_MAX_PAGES, PDF_MIMETYPE, SHORTCUT_NAME_PREFIX,
     URL_ALLOWED_PREFIXES, URL_MAX_LENGTH,
 )
 
@@ -221,11 +221,7 @@ class DmsFileActions(models.Model):
         if not content_b64:
             raise UserError(_('請選擇要上載的檔案。'))
         self.check_access('write')
-        old_content = self.content
-        self.env['qy.dms.file.version'].create({
-            'file_id': self.id, 'name': self.name, 'content': old_content or base64.b64encode(b''),
-            'mimetype': self.mimetype, 'size': self.size,
-        })
+        self._qy_save_old_version()
         vals = {'content': content_b64}
         if filename and filename != self.name:
             vals['name'] = filename
@@ -251,6 +247,8 @@ class DmsFileActions(models.Model):
         self.ensure_one()
         if self.mimetype != PDF_MIMETYPE:
             raise UserError(_('只有 PDF 檔案可以分拆。'))
+        if self.size > PARSE_MAX_BYTES:
+            raise UserError(_('這份 PDF 太大，超過 %s MB 不能線上分拆。', PARSE_MAX_BYTES // BYTES_PER_MB))
         try:
             reader = PdfReader(io.BytesIO(base64.b64decode(self.content or b'')))
             if reader.is_encrypted:
