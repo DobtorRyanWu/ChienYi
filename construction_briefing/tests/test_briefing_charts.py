@@ -217,6 +217,20 @@ class TestExtraChartSlides(BaseCase):
         self.assertEqual([[cell.text for cell in row.cells] for row in table.rows], [list(row) for row in SCHEDULE_EXTRA['data']['rows']])
         self.assertEqual(table._tbl.tblPr.find(qn('a:tableStyleId')).text, NO_STYLE)
 
+    def test_schedule_scale_leaves_room_for_the_number(self):
+        for value, expected in ((99.1, 125), (123.5, 150), (110.0, 125), (80.0, 100)):
+            bars = [{'key': 'planned', 'label': '預定進度', 'value': value}]
+            extra = dict(SCHEDULE_EXTRA, data=dict(SCHEDULE_EXTRA['data'], bars=bars))
+            slide = _read(fill_presentation(make_deck_with_slot(), VALUES, extras=[extra])[0])[0]
+            self.assertEqual(_charts(slide)[0].value_axis.maximum_scale, expected, value)
+
+    def test_zero_labels_are_hidden_only_with_several_series(self):
+        several = _bar(3)
+        several['data']['series'].append({'key': 'more', 'label': '缺失', 'values': [0, 2, 0]})
+        for extra, expected in ((_bar(3), '#,##0'), (several, '#,##0;-#,##0;;')):
+            slide = _read(fill_presentation(make_deck_with_slot(), VALUES, extras=[extra])[0])[0]
+            self.assertEqual(_charts(slide)[0].plots[0].data_labels.number_format, expected)
+
     def test_pie_merges_small_slices_like_the_dashboard(self):
         categories = [{'key': str(n), 'label': '類%d' % n, 'role': 'series'} for n in range(8)]
         slices = pptx_charts.pie_slices(categories, [8, 7, 6, 5, 4, 3, 2, 1])

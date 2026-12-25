@@ -48,6 +48,8 @@ SCHEDULE_TABLE_COLUMNS = (0.24, 0.76)
 SCHEDULE_TABLE_FONT = 14
 SCHEDULE_ROW_POINTS = 40
 SCHEDULE_AXIS_STEP = 25
+SCHEDULE_LABEL_ROOM = 15                    # 最長那一條右邊至少留幾個百分點寫數字，不夠就把尺再加一格
+HIDE_ZERO_FORMAT = '%s;-%s;;'               # 多條數列時 0 不標字：沒有柱子，只會跟別的 0 疊成一團
 NO_STYLE_NO_GRID = '{2D5ABB26-0587-4C30-8999-92F81FD0307C}'     # PowerPoint 內建的「無樣式、無格線」
 
 
@@ -190,7 +192,8 @@ def _draw_bar(slide, box, data, name):
     plot.gap_width = BAR_GAP_WIDTH
     plot.has_data_labels = True
     plot.data_labels.show_value = True
-    plot.data_labels.number_format, plot.data_labels.number_format_is_linked = number_format, False
+    label_format = number_format if single else HIDE_ZERO_FORMAT % (number_format, number_format)
+    plot.data_labels.number_format, plot.data_labels.number_format_is_linked = label_format, False
     plot.data_labels.position = XL_LABEL_POSITION.OUTSIDE_END
     _font(plot.data_labels.font, AXIS_FONT)
     if horizontal:
@@ -249,7 +252,10 @@ def _draw_schedule(slide, box, data, name):
     # 固定 0～100% 的尺（超過 100 的往上加一格），不讓 PowerPoint 照最大值縮放：30% 就要看起來是三成
     axis = chart.value_axis
     top_value = max([100] + [item['value'] for item in bars])
-    axis.minimum_scale, axis.maximum_scale = 0, -(-top_value // SCHEDULE_AXIS_STEP) * SCHEDULE_AXIS_STEP
+    limit = -(-top_value // SCHEDULE_AXIS_STEP) * SCHEDULE_AXIS_STEP
+    if limit - max(item['value'] for item in bars) < SCHEDULE_LABEL_ROOM:
+        limit += SCHEDULE_AXIS_STEP
+    axis.minimum_scale, axis.maximum_scale = 0, limit
     axis.major_unit = SCHEDULE_AXIS_STEP
     axis.tick_labels.number_format, axis.tick_labels.number_format_is_linked = '0"%"', False
     axis.has_major_gridlines = True
