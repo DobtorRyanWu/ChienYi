@@ -542,7 +542,7 @@ class ConsoleSite(models.Model):
                 continue
             board['sites'].append(row)
             board['counts'][row['overall_level']] += 1
-        # 時間感（第 C 段）：每格連續亮幾天、每站近 7 天／主機近 30 天庫長多少
+        # 時間感（第 C 段）：每格連續亮幾天、每站近 7 天／主機近 30 天庫長多少、觀察期走到哪
         rows = ([board['host']] if board['host'] else []) + board['sites']
         self.env['console.site.day']._console_board_history(source, rows)
         return board
@@ -587,6 +587,7 @@ class ConsoleSite(models.Model):
             'danger_count': levels.count(LEVEL_DANGER),
             'warning_count': levels.count(LEVEL_WARNING),
             'lights': cells,
+            'stale': self.is_stale,
         }
 
     # ── 點小燈：開那一站那一類的明細 ─────────────────────────────────────

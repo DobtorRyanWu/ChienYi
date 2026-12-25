@@ -120,6 +120,7 @@
                                 <span class="o_cb_stamp" t-att-class="'o_cb_s_' + site.overall_level"
                                       t-att-style="stampStyle(site_index)" t-esc="stampText(site)"/>
                                 <span class="o_cb_cnt" t-esc="stampNote(site)"/>
+                                <span t-if="site.phase" class="o_cb_phase" t-att-class="'o_cb_phase_' + site.phase" t-esc="site.phase_text"/>
                             </td>
                         </tr>
                     </tbody>
@@ -134,7 +135,7 @@
                     </span>
                 </t>
                 <span class="o_cb_spacer"/>
-                <span>點格子看那一站那一項的明細</span>
+                <span>紅燈消失後，連續 3 天沒再紅才結束觀察。點格子看明細</span>
             </div>
         </div>
     </t>
@@ -194,7 +195,7 @@
                                t-att-class="'o_cb_dot o_cb_' + cell.level" t-att-title="cellTitle(site, cell)"/>
                         </span>
                         <span class="o_cb_st_nm"><t t-esc="site.name"/><small t-esc="site.subtitle"/></span>
-                        <span class="o_cb_st_ov"><t t-esc="stampNote(site) or site.overall_value"/><small t-esc="site.db_size_text"/><small t-if="site.growth_text" class="o_cb_growth" t-esc="site.growth_text"/></span>
+                        <span class="o_cb_st_ov"><t t-esc="stampNote(site) or site.overall_value"/><small t-esc="site.db_size_text"/><small t-if="site.growth_text" class="o_cb_growth" t-esc="site.growth_text"/><span t-if="site.phase" class="o_cb_phase" t-att-class="'o_cb_phase_' + site.phase" t-esc="site.phase_text"/></span>
                     </div>
                 </div>
             </aside>
@@ -240,7 +241,7 @@
                                 <span t-if="site.growth_text" class="o_cb_growth" t-esc="site.growth_text"/>
                             </p>
                         </div>
-                        <div class="o_cb_ov"><i t-att-class="overallIcon(site.overall_level)"/><t t-esc="stampNote(site) or site.overall_value"/></div>
+                        <div class="o_cb_ov"><i t-att-class="overallIcon(site.overall_level)"/><t t-esc="stampNote(site) or site.overall_value"/><span t-if="site.phase" class="o_cb_phase" t-att-class="'o_cb_phase_' + site.phase" t-esc="site.phase_text"/></div>
                     </header>
                     <div class="o_cb_grid">
                         <button t-foreach="site.lights" t-as="cell" t-key="cell.category" type="button"

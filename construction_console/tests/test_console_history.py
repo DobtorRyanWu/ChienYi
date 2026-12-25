@@ -188,6 +188,32 @@ class TestConsoleHistory(TransactionCase):
         self._run(2, lights={'jt': {'web': ('danger', '回 502')}})
         self.assertEqual(self._cell(self._board(), 'jt', 'web')['streak_days'], 2, '有狀況（黃或紅）連續幾天')
 
+    # ── 觀察期 ───────────────────────────────────────────────────────────
+    def _phase(self, site='jt'):
+        return self._row(self._board(), site)['phase_text']
+
+    def test_phase_needs_three_days_without_red(self):
+        self._run(1, lights={'jt': {'web': ('danger', '回 502')}})
+        self.assertEqual(self._phase(), '待處理')
+        self._run(2, lights={'jt': {'web': ('ok', '正常')}})
+        self.assertEqual(self._phase(), '觀察 1／3 天')
+        self._run(3, lights={'jt': {'web': ('ok', '正常'), 'cron': ('warning', '慢')}})
+        self.assertEqual(self._phase(), '觀察 2／3 天', '黃燈不打斷觀察')
+        self._run(4, lights={'jt': {'web': ('ok', '正常')}})
+        self.assertEqual(self._phase(), '3 天沒紅燈')
+        self._run(5, lights={'jt': {'web': ('danger', '回 502')}})
+        self.assertEqual(self._phase(), '待處理', '又紅了：重算')
+
+    def test_phase_restarts_after_missing_or_unmeasured_day(self):
+        good = {'jt': {'web': ('ok', '正常')}}
+        for day in (1, 2, 3, 5):
+            self._run(day, lights=good)
+        self.assertEqual(self._phase(), '觀察 1／3 天', '11-04 沒量到：從 1 重算')
+        blind = {category: ('muted', '未量') for category in
+                 ('web', 'version', 'data', 'key', 'project', 'backup', 'cert', 'cron', 'error')}
+        self._run(6, lights={'jt': blind})
+        self.assertEqual(self._phase(), '', '整天沒量到：不說好也不說壞')
+
     # ── 庫長多快 ─────────────────────────────────────────────────────────
     def test_growth_site_seven_days_host_thirty_days(self):
         self._run(1, sizes={'jt': 400, HOST: 1000})

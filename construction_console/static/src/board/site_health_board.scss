@@ -92,6 +92,18 @@
 .o_cb_lb .o_cb_streak { display: inline; margin-left: .35rem; }
 .o_cb_band_m .o_cb_growth { font-size: .68rem; }
 
+// 觀察期：待處理 → 觀察 n／3 天 → n 天沒紅燈
+.o_cb_phase {
+    display: block;
+    margin-top: .15rem;
+    font-size: .6rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.o_cb_phase_todo { color: var(--cb-red); }
+.o_cb_phase_watch { color: var(--cb-ochre); }
+.o_cb_phase_stable { color: var(--cb-steel); }
+
 // 記號（○△×／）：形狀＋顏色
 .o_cb_mark {
     width: 1.2rem;

@@ -5,6 +5,7 @@ replace_health 寫完當天的燈號時一併寫這裡（同一天重跑就蓋�
 - 新紅燈：今天紅、上一個有量到的那天不是紅（第一天、或這一站之前沒有紀錄的不算；同一天稍早已經算過的不再算）。
   回給拉資料程式，由 NAS 發 Discord（tools/console_agent/pull_health.py 的 NEW_RED_KEYS 與這裡的鍵相同）。
 - 第 N 天：一格連續幾個日曆天有狀況（黃或紅）；中間有一天沒量到就斷。
+- 觀察期（2026-12-25）：紅燈消失不等於好了，連續 WATCH_DAYS 天都量到、都沒有紅燈才結束觀察；中間有紅或沒量到就重算。
 - 庫長多快：每站近 SITE_GROWTH_DAYS 天、主機（各庫合計）近 HOST_GROWTH_DAYS 天。
 - 換版紀錄：跟同一站上一個有量到的那天比模組版號（使用者 12-11 定「先每天量」：一天只看得到一次，沒有 commit 編號）。
   「落後」＝庫裡的版號跟線上程式不一樣（與「版本」燈、「模組版本對照」的紅格同一條規則）。
@@ -21,13 +22,14 @@ from markupsafe import Markup
 from odoo import _, api, fields, models
 
 from .console_health import (
-    CATEGORY_SELECTION, KIND_CATEGORIES, LEVEL_DANGER, LEVEL_WARNING, MB_PER_GB, MEASURE_SOURCE_CODE,
+    CATEGORY_SELECTION, KIND_CATEGORIES, LEVEL_DANGER, LEVEL_MUTED, LEVEL_WARNING, MB_PER_GB, MEASURE_SOURCE_CODE,
     SITE_KIND_HOST, SITE_KIND_SELECTION,
 )
 from .console_module_version import short_version
 
 DAY_TIMEZONE = 'Asia/Taipei'      # 一天＝台灣的日曆天：正式站、看的人都在台灣，排程 18:30（台灣時間）量
 LIT_LEVELS = (LEVEL_WARNING, LEVEL_DANGER)    # 「有狀況」：第 N 天算的是這兩種連續幾天
+WATCH_DAYS = 3                    # 連續幾天沒有紅燈才結束觀察
 SITE_GROWTH_DAYS = 7              # 站名旁的庫大小：近幾天長多少
 HOST_GROWTH_DAYS = 30             # 主機的資料庫合計：近幾天長多少
 HISTORY_DAYS = 60                 # 換版紀錄列近幾天的事
@@ -177,6 +179,26 @@ class ConsoleSiteDay(models.Model):
                     if now and cell['level'] in LIT_LEVELS else 0
             window = HOST_GROWTH_DAYS if row['kind'] == SITE_KIND_HOST else SITE_GROWTH_DAYS
             row['growth_text'] = self._console_growth_text(history, latest, window) if now else ''
+            fresh = now and row['kind'] != SITE_KIND_HOST and not row['stale']
+            row['phase'], row['phase_text'] = self._console_phase(history, latest) if fresh else ('', '')
+
+    @api.model
+    def _console_phase(self, history, latest):
+        """這一站在哪個階段：(代號, 畫面上的字)。整天都沒量到（全灰）的不算好日子。"""
+        count, day = 0, latest
+        while day in history:
+            levels = set((history[day]['levels'] or {}).values())
+            if LEVEL_DANGER in levels or not levels - {LEVEL_MUTED}:
+                break
+            count += 1
+            day -= timedelta(days=1)
+        if count >= WATCH_DAYS:
+            return 'stable', _('%s 天沒紅燈', count)
+        if count:
+            return 'watch', _('觀察 %(count)s／%(total)s 天', count=count, total=WATCH_DAYS)
+        if LEVEL_DANGER in (history[latest]['levels'] or {}).values():
+            return 'todo', _('待處理')
+        return '', ''
 
     @api.model
     def _console_streak(self, history, latest, category):

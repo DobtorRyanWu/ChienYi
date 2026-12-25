@@ -1,6 +1,6 @@
 {
     "name": "工程監造系統 - 控台（站台健康＋工程總覽快照）",
-    "version": "18.0.1.5.0",
+    "version": "18.0.1.6.0",
     "category": "Construction/Supervision",
     "summary": "千溢控台：各站健康燈號、模組版本對照、各監造公司庫的工程總覽快照（正式站只裝在千溢自己的庫 qy）",
     "description": """
