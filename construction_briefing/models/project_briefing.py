@@ -131,6 +131,8 @@ TEST_RESULT_SERIES_LABEL = '次數'
 TEST_RESULT_CATEGORIES = ('合格', '不合格', '待判定')
 RAIN_SERIES_LABEL = '降雨天數'
 DEFECT_IMPROVING_LABEL = '改善中'
+DEFECT_CLOSED_LABEL = '已結案'
+PHOTO_CAPTION_LIMIT = 10                 # 照片圖說超過這麼多字就截掉（同一行前面還有日期）
 # 封面下方的單位：有填的才列，依序放進 cover.party1～4。系統沒有設計單位的欄位，所以不列（要放請在 PowerPoint 補）
 COVER_PARTY_SLOTS = 4
 COVER_PARTY_FORMAT = '%s　%s'
@@ -730,7 +732,10 @@ class ProjectProjectBriefing(models.Model):
 
         def improved(record):
             day = record.improvement_date or (record.closure_date if record.state == DEFECT_STATE_CLOSED else False)
-            return roc_date_dot(day) if day and day <= cutoff else DEFECT_IMPROVING_LABEL
+            if day:
+                return roc_date_dot(day) if day <= cutoff else DEFECT_IMPROVING_LABEL
+            # 已結案但兩個日期都沒填（舊資料匯入常見）：不能寫「改善中」，會跟上面「已結案 N 件」打架
+            return DEFECT_CLOSED_LABEL if record.state == DEFECT_STATE_CLOSED else DEFECT_IMPROVING_LABEL
         return [{
             'no': str(sequence), 'date': roc_date_dot(record[DEFECT_DATE_FIELD]), 'description': description(record),
             'category': category(record), 'deadline': roc_date_dot(record.deadline), 'improveDate': improved(record),
@@ -957,7 +962,10 @@ class ProjectProjectBriefing(models.Model):
     def _briefing_photo_caption(self, photo):
         """圖說：有填說明用說明；沒有就用名稱，但名稱像檔名（IMG_1234.jpg、舊系統的亂碼檔名）時不印。"""
         text = (photo.description or '').strip() or (photo.name or '').strip()
-        return '' if text.lower().endswith(PHOTO_FILENAME_SUFFIXES) else text
+        if text.lower().endswith(PHOTO_FILENAME_SUFFIXES):
+            return ''
+        text = ' '.join(text.split())       # 圖說只有一行，太長會蓋到隔壁那張照片
+        return text if len(text) <= PHOTO_CAPTION_LIMIT else text[:PHOTO_CAPTION_LIMIT] + ELLIPSIS
 
     def _briefing_photos(self, records):
         """從 records 照順序平均挑 PHOTO_LIMIT 張，讀檔、縮好。打不開的跳過（記在 log），不讓一張壞圖擋住整份簡報。"""

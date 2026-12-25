@@ -721,6 +721,22 @@ class TestBriefingStageEdition(DashIndicatorCase):
         later = self._data(cutoff=AFTER_CUTOFF)['tables']['defect_recent']
         self.assertEqual(later[0]['date'], '115.11.20')
 
+    def test_photo_caption_is_one_short_line(self):
+        Photo = self.env['supervision.photo']
+        caption = self.pa._briefing_photo_caption
+        self.assertEqual(caption(Photo.new({'description': '改善後說明：\n（改善狀況）已重新固定'})), '改善後說明： （改善…')
+        self.assertEqual(caption(Photo.new({'description': '基樁鋼筋籠吊放'})), '基樁鋼筋籠吊放')
+
+    @freeze_time(FROZEN_NOW)
+    def test_defect_recent_closed_without_dates_is_not_improving(self):
+        defect = self._defect(self.pa, 'notified', extra={
+            'found_date': date(2026, 11, 2), 'notification_date': date(2026, 11, 2)})
+        self.env.cr.execute('UPDATE %s SET state = %%s, improvement_date = NULL, closure_date = NULL WHERE id = %%s'
+                            % defect._table, ('closed', defect.id))
+        defect.invalidate_recordset()
+        rows = self._data()['tables']['defect_recent']
+        self.assertEqual((rows[0]['date'], rows[0]['improveDate']), ('115.11.02', '已結案'))
+
     def test_cover_image_is_the_middle_one_of_the_wide_landscape_photos(self):
         Project = self.env['project.project']
 
