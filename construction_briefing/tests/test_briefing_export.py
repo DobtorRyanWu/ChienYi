@@ -387,6 +387,24 @@ class TestBriefingSecondEdition(DashIndicatorCase):
         self.assertEqual(data['values']['works.total'], '4,000')
 
     @freeze_time(FROZEN_NOW)
+    def test_main_items_table_lists_quantities_of_the_biggest_leaf_items(self):
+        """主要工項數量表：最細工項裡契約金額最大的幾個，照標單順序；單位是「式」的、整包費用、不計入契約金額的不列。"""
+        Task = self.env['project.task']
+        Task.search([('project_id', '=', self.pa.id)]).write({'active': False})
+        for number in range(12):
+            Task.create({'name': 'MAIN %02d' % number, 'project_id': self.pa.id, 'item_no': '7.%d' % number, 'unit': 'M2',
+                         'sequence': 100 + number, 'planned_qty': 1234.5, 'unit_price': 10.0 + number})
+        for name, extra in (('MAIN 整包', {'is_lump_sum': True}), ('MAIN 不計入', {'exclude_from_contract_amount': True}),
+                            ('MAIN 一式', {})):
+            Task.create(dict({'name': name, 'project_id': self.pa.id, 'item_no': '8', 'unit': '式', 'planned_qty': 1.0,
+                              'unit_price': 9999999.0}, **extra))
+        rows = self._data()['tables']['main_items']
+        self.assertEqual([row['name'] for row in rows], ['MAIN %02d' % number for number in range(2, 12)], '金額最小的兩項不列')
+        self.assertEqual(rows[0], {'no': '1', 'name': 'MAIN 02', 'unit': 'M2', 'qty': '1,234.5', 'doneQty': '0', 'doneRate': '0.0'})
+        Task.search([('project_id', '=', self.pa.id), ('name', '=', 'MAIN 02')]).name = '長' * 40
+        self.assertEqual(self._data()['tables']['main_items'][0]['name'], '長' * 24 + '…', '太長會撐破表格')
+
+    @freeze_time(FROZEN_NOW)
     def test_plan_table_and_counts(self):
         data = self._data()
         self.assertEqual([row['name'] for row in data['tables']['plan']], ['BRIEF 計畫書 %d' % n for n in (1, 2, 3, 4)],

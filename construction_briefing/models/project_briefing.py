@@ -99,6 +99,7 @@ CHART_SERIES_LABEL = '件數'
 REVIEW_APPROVED_RESULTS = ('pass', 'conditional')
 TABLE_REVIEW = 'review'
 TABLE_WORKS = 'works'
+TABLE_MAIN_ITEMS = 'main_items'
 TABLE_PLAN = 'plan'
 TABLE_INSPECTION = 'inspection'
 TABLE_TEST = 'test'
@@ -117,6 +118,8 @@ PHOTO_CONSTRUCTION = 'construction'
 IMAGE_COVER = 'cover'
 # 摘錄表放幾列：一張投影片放得下、字級還夠投影（13 級以上）的列數。逐筆完整的看各自的管制總表
 EXCERPT_ROWS = 8
+LUMP_SUM_UNIT = '式'
+MAIN_ITEM_ROWS = 10                      # 主要工項數量表列幾項（臺北市的寫法：單位、契約數量、完成數量）
 DEFECT_RECENT_ROWS = 5
 DEFECT_TEXT_LIMIT = 26                   # 缺失事項超過這麼多字就截掉（整張寬的表，一列排一行）
 ELLIPSIS = '…'
@@ -257,6 +260,10 @@ BRIEFING_TABLES.update({
         ('no', '項次'), ('name', '工作項目'), ('amount', '契約金額（元）'), ('weight', '占契約金額合計（%）'),
         ('doneAmount', '已施工金額（元）'), ('doneRate', '已施工占該項（%）'),
     )),
+    TABLE_MAIN_ITEMS: ('主要工項數量表（契約金額最大的 %d 個最細工項，照標單順序）' % MAIN_ITEM_ROWS, (
+        ('no', '項次'), ('name', '工項名稱'), ('unit', '單位'), ('qty', '契約數量'), ('doneQty', '完成數量'),
+        ('doneRate', '完成占契約數量（%）'),
+    )),
     TABLE_PLAN: ('計畫書送審管制總表', (
         ('itemNo', '項次'), ('name', '計畫書名稱'), ('timing', '應送時機'), ('deadline', '預定送審日期'),
         ('firstSubmit', '第一次送審（日期＋文號）'), ('secondSubmit', '第二次送審'), ('supervisorReview', '監造審查'),
@@ -394,6 +401,7 @@ class ProjectProjectBriefing(models.Model):
         values.update(self._briefing_cover_values())
         tables, charts, photos, images = {}, {}, {}, {}
         tables[TABLE_BASICS] = self._briefing_basics(values)
+        tables[TABLE_MAIN_ITEMS] = self._briefing_main_items()
         for key, builder in ((TABLE_WORKS, self._briefing_works), (TABLE_PLAN, self._briefing_plan)):
             tables[key], table_values = builder(cutoff)
             values.update(table_values)
@@ -777,6 +785,29 @@ class ProjectProjectBriefing(models.Model):
             rows.append({'no': '', 'name': TOTAL_LABEL, 'amount': '{:,.0f}'.format(total), 'weight': share(total, total),
                          'doneAmount': '{:,.0f}'.format(done_total), 'doneRate': share(done_total, total)})
         return rows, {'works.total': '{:,.0f}'.format(total), 'works.doneTotal': '{:,.0f}'.format(done_total)}
+
+    def _briefing_main_items(self):
+        """主要工項數量表：契約金額最大的幾個最細工項，照標單順序列單位、契約數量、完成數量。
+
+        單位是「式」的（稅什費、管理費這些）、整包費用項、按比例算的、不計入契約金額的不列：它們沒有「做了多少」可以寫。
+        完成數量是工項現成的欄位（已確認日誌的加總）——是現在的數字，不看截止日（同工作項目表）。
+        """
+        tasks = self.env['project.task'].search(
+            [('project_id', '=', self.id), ('active', '=', True), ('is_summary_item', '=', False), ('is_lump_sum', '=', False),
+             ('tax_misc_rate', '=', 0), ('exclude_from_contract_amount', '=', False), ('planned_qty', '>', 0),
+             ('planned_amount', '>', 0)], order='sequence, id').filtered(lambda task: (task.unit or '').strip() != LUMP_SUM_UNIT)
+        biggest = set(tasks.sorted(lambda task: -task.planned_amount)[:MAIN_ITEM_ROWS].ids)
+
+        def short(name):
+            return name if len(name) <= EXCERPT_NAME_LIMIT else name[:EXCERPT_NAME_LIMIT] + ELLIPSIS
+
+        def quantity(value):
+            return '{:,.2f}'.format(value or 0.0).rstrip('0').rstrip('.')
+        return [{
+            'no': str(number), 'name': short(task.name or ''), 'unit': task.unit or '',
+            'qty': quantity(task.planned_qty), 'doneQty': quantity(task.actual_qty),
+            'doneRate': percent_text((task.actual_qty or 0.0) / task.planned_qty * FULL_PERCENT),
+        } for number, task in enumerate(tasks.filtered(lambda task: task.id in biggest), 1)]
 
     def _briefing_plan(self, cutoff):
         """計畫書送審管制總表：列的內容與順序用印出來的那一支（plan_control._item；只列「計畫書」這一類）。
