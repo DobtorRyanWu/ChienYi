@@ -24,6 +24,9 @@ class MailActivity(models.Model):
         """依契約價金比率：每日違約金＝工程的契約金額 × 每日比率（‰）。沒選工程或沒有契約金額就是 0"""
         by_contract = self.filtered(lambda activity: activity.qy_penalty_basis == PENALTY_CONTRACT)
         for activity in by_contract:
+            if activity._qy_todo_is_frozen():
+                activity.qy_penalty_daily = activity.qy_penalty_daily
+                continue
             project = activity.qy_project_id
             activity.qy_penalty_daily = float_round(
                 project.contract_amount * project.qy_penalty_daily_permille / PERMILLE,

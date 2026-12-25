@@ -83,14 +83,44 @@ class TestQyTodoContractPenalty(TransactionCase):
 
     @freeze_time(NOW_UTC)
     def test_cap_follows_each_contract(self):
-        """上限照每本契約：八里 10%、別的工程維持 20%；改上限，已經算好的跟著變；填 0＝契約沒有上限"""
+        """上限照每本契約：八里 10%、別的工程維持 20%；改上限，已經算好的跟著變"""
         bali = self._todo(self.small, TODAY - timedelta(days=300))
         other = self._todo(self.big, TODAY - timedelta(days=300))
         self.small.write({'qy_penalty_cap_percent': BALI_CAP_PERCENT})
         self.assertEqual(bali.qy_penalty_total, CONTRACT_SMALL * BALI_CAP_PERCENT / 100)
         self.assertEqual(other.qy_penalty_total, CONTRACT_BIG * DEFAULT_PENALTY_CAP_PERCENT / 100)
+
+    def test_finished_todo_keeps_its_numbers(self):
+        """已完成的待辦停在完成那時的數字：之後改契約的比率、上限、金額都不重算；重新開啟才再算。"""
+        names = ('qy_due_bucket', 'qy_overdue_days', 'qy_penalty_daily', 'qy_penalty_total')
+        with freeze_time(NOW_UTC):
+            done, still_open = (self._todo(self.small, TODAY - timedelta(days=150)) for _index in range(2))
+            done.write({'active': False})
+            self.env.flush_all()
+            before = [done[name] for name in names]
+            self.assertEqual(before[1:], [150, DAILY_SMALL, 150 * DAILY_SMALL], '前提')
+        with freeze_time(TODAY + timedelta(days=30)):
+            self.small.write({'qy_penalty_cap_percent': BALI_CAP_PERCENT, 'qy_penalty_daily_permille': DOUBLE_PERMILLE})
+            self.env.flush_all()
+            self.env.invalidate_all()
+            self.assertEqual([done[name] for name in names], before)
+            capped = CONTRACT_SMALL * BALI_CAP_PERCENT / 100
+            self.assertEqual((still_open.qy_penalty_daily, still_open.qy_penalty_total), (DOUBLE_PERMILLE * DAILY_SMALL, capped))
+            done.write({'active': True})
+            self.assertEqual((done.qy_penalty_daily, done.qy_penalty_total), (DOUBLE_PERMILLE * DAILY_SMALL, capped))
+            self.assertGreater(done.qy_overdue_days, 150)
+
+    @freeze_time(NOW_UTC)
+    def test_unusual_terms_warn_but_are_not_blocked(self):
+        """金額由使用的公司自己填：上限 0、比率偏高只提醒，照樣存得進去。"""
+        self.assertFalse(self.small._onchange_qy_penalty_cap_percent())
+        self.assertFalse(self.small._onchange_qy_penalty_daily_permille())
+        todo = self._todo(self.small, TODAY - timedelta(days=300))
         self.small.write({'qy_penalty_cap_percent': 0})
-        self.assertEqual(bali.qy_penalty_total, 300 * DAILY_SMALL)
+        self.assertIn('沒有上限', self.small._onchange_qy_penalty_cap_percent()['warning']['message'])
+        self.assertEqual(todo.qy_penalty_total, 300 * DAILY_SMALL)
+        self.small.write({'qy_penalty_daily_permille': 1000})
+        self.assertIn('打錯', self.small._onchange_qy_penalty_daily_permille()['warning']['message'])
 
     def test_terms_out_of_range_are_rejected(self):
         for vals in ({'qy_penalty_cap_percent': -1}, {'qy_penalty_cap_percent': 101}, {'qy_penalty_daily_permille': -1}):

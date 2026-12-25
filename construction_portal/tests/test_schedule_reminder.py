@@ -143,6 +143,32 @@ class TestScheduleReminder(TransactionCase):
         self.assertNotIn('草稿', body)
 
     @freeze_time(SUNDAY_NOON)
+    def test_inspection_owner_only_when_something_needs_inspection(self):
+        schedule = self._weekly(['SCH 不用檢查'])
+        self._run()
+        self.assertEqual(self._notified(schedule), [(MONDAY, ['sch_field', 'sch_field2'])])
+
+    @freeze_time(SUNDAY_NOON)
+    def test_whoever_runs_it_is_not_the_inspection_owner(self):
+        """負責人都沒填：不能退回通知手動執行排程的人。"""
+        self.project.write({'activity_inspection_user_id': False, 'activity_default_user_id': False,
+                            'supervision_engineer_id': False, 'user_id': False})
+        schedule = self._weekly(['SCH 要檢查'], inspect=('SCH 要檢查',))
+        self.Reminder.with_user(self.boss).sudo()._cron_send_schedule_reminders()
+        self.assertEqual(self._notified(schedule), [(MONDAY, ['sch_field', 'sch_field2'])])
+
+    @freeze_time(SUNDAY_NOON)
+    def test_project_not_running_gets_no_weekly_reminder(self):
+        schedule = self._weekly(['SCH 停了'], inspect=('SCH 停了',))
+        for state in ('draft', 'closed', 'terminated'):
+            self.project.state = state
+            self._run()
+            self.assertFalse(self._rows(schedule), state)
+        self.project.state = 'construction'
+        self._run()
+        self.assertTrue(self._rows(schedule))
+
+    @freeze_time(SUNDAY_NOON)
     def test_draft_is_marked_long_list_is_cut_and_empty_is_skipped(self):
         draft = self._weekly(['SCH 第%s項' % n for n in range(WEEKLY_ITEM_LIMIT + 2)], state='draft')
         other = self.project.copy({'name': 'SCH 工程二', 'code': 'SCH-P2'})
@@ -277,7 +303,7 @@ class TestScheduleReminder(TransactionCase):
         other_company = self.env['res.company'].create({'name': 'SCH 別家公司'})
         self.inspector.write({'company_ids': [(6, 0, other_company.ids)], 'company_id': other_company.id})
         self.company.write({'schedule_remind_days': 4})
-        schedule = self._weekly(['SCH 權限'])
+        schedule = self._weekly(['SCH 權限'], inspect=('SCH 權限',))
         self._run()
         self.assertEqual(self._notified(schedule), [(MONDAY, ['sch_field', 'sch_field2'])])
 

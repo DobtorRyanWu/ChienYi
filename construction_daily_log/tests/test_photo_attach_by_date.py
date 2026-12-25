@@ -178,6 +178,54 @@ class TestPhotoAttachByDate(TransactionCase):
             self._wizard().action_detach()
         self.assertEqual(photo.daily_log_id, self.log_written)
 
+    # ------------------------------------------------------------------ 好幾家營造廠共用的工程
+    def test_shared_project_never_changes_whose_photo_it_is(self):
+        """照片掛上日誌後會跟著日誌的營造廠走：只能掛同一家的，掛上、整批取消之後都還是原本那一家的照片。"""
+        if 'contractor_company_id' not in self.env['supervision.photo']._fields:
+            self.skipTest('沒裝 construction_company_dashboard')
+        a, b = self.env['res.company'].create([
+            {'name': '照片掛日誌－營造甲', 'company_type': 'contractor'}, {'name': '照片掛日誌－營造乙', 'company_type': 'contractor'}])
+        shared = self._project('共用工程', 'PH-SHARE')
+        shared.contractor_company_ids = a | b
+
+        def log(day, contractor, **vals):
+            made = self._log(day, supervision_project_id=shared.id, contractor_company_id=contractor.id, **vals)
+            self.assertEqual(made.contractor_company_id, contractor, '前提')
+            return made
+
+        def photo(day, contractor):
+            made = self._photo(day, project_id=shared.id, contractor_company_id=contractor.id)
+            self.assertEqual(made.contractor_company_id, contractor, '前提')
+            return made
+        nobody = self.env['res.company']
+        log_a, log_b = log(DAY_ONE, a, work_summary='甲寫的'), log(DAY_ONE, b)
+        log(DAY_SUMMARY, a)
+        log_blank = log(DAY_UNCLEAR, nobody)
+        expected = {
+            photo(DAY_ONE, a): log_a,
+            photo(DAY_ONE, b): log_b,                       # 不能因為甲那張有寫摘要就掛過去
+            photo(DAY_ONE, nobody): log_a.browse(),
+            photo(DAY_SUMMARY, b): log_a.browse(),          # 當天只有甲的
+            photo(DAY_SUMMARY, nobody): log_a.browse(),
+            photo(DAY_UNCLEAR, a): log_a.browse(),          # 掛到沒歸屬的日誌會把甲洗掉
+            photo(DAY_UNCLEAR, nobody): log_blank,
+        }
+        owners = {item: item.contractor_company_id for item in expected}
+        wizard = self._wizard(shared)
+        self.assertEqual((wizard.attach_photo_count, wizard.skipped_photo_count), (3, 4))
+        for text in ('照片是「照片掛日誌－營造乙」的，當天沒有這家營造廠的日誌', '還沒標是哪一家的'):
+            self.assertIn(text, str(wizard.skipped_html))
+        wizard.action_attach()
+        self.env.flush_all()
+        self.env.invalidate_all()
+        for item, target in expected.items():
+            self.assertEqual((item.daily_log_id, item.contractor_company_id), (target, owners[item]))
+        self._wizard(shared).action_detach()
+        self.env.flush_all()
+        self.env.invalidate_all()
+        for item, owner in owners.items():
+            self.assertEqual((bool(item.daily_log_id), item.contractor_company_id), (False, owner))
+
     # ------------------------------------------------------------------ 刪日誌、權限、按鈕
     def test_deleting_the_log_keeps_photos(self):
         by_date = self._photo(DAY_ONE)
@@ -190,6 +238,7 @@ class TestPhotoAttachByDate(TransactionCase):
             self.assertTrue(photo.exists(), '刪日誌不能連照片一起刪')
             self.assertTrue(photo.attachment_id.exists())
             self.assertFalse(photo.daily_log_id)
+            self.assertFalse(photo.daily_log_by_date, '不能留下「依日期掛上」的記號')
 
     def test_plain_internal_user_cannot_use_it(self):
         self._photo(DAY_ONE)

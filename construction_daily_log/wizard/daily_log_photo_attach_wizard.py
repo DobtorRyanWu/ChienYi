@@ -7,7 +7,9 @@
 3. 同一天有好幾張日誌（舊資料分批匯入各建了一張）：掛到唯一有寫「工作摘要」的那一張。
 4. 分不出來的不掛，列在畫面上，不自動猜；要掛的話由人選「掛到誰填的那張」
    （磺港溪 C 段延壽橋至三合橋：使用者 12-24 決定掛「舊系統資料遷移」那張）。
-5. 先看張數再按；可以重複按（只補還沒掛的），也可以整批取消（只取消這裡掛上的，
+5. 已經歸屬某一家營造廠的照片，只掛同一家的日誌（掛上去照片會跟著日誌的歸屬走，掛錯就變成別家的照片，
+   取消也還原不了）。好幾家共用的工程，還沒填營造廠的照片也不掛到某一家的日誌。
+6. 先看張數再按；可以重複按（只補還沒掛的），也可以整批取消（只取消這裡掛上的，
    在日誌上直接上傳的照片不動）。
 """
 from markupsafe import Markup
@@ -44,7 +46,7 @@ class DailyLogPhotoAttachWizard(models.TransientModel):
         for wizard in wizards:
             _targets, skipped = wizard._plan()
             fillers = {log.employee_id.id: log.employee_id.name
-                       for _day, _photos, logs in skipped for log in logs if log.employee_id}
+                       for _day, _photos, logs, _reason in skipped for log in logs if log.employee_id}
             self.env['daily.log.photo.attach.filler'].create([
                 {'wizard_id': wizard.id, 'name': name or '沒有填', 'employee_ref': employee_id}
                 for employee_id, name in sorted(fillers.items(), key=lambda f: f[1] or '')])
@@ -84,7 +86,7 @@ class DailyLogPhotoAttachWizard(models.TransientModel):
         return picked if len(picked) == 1 else logs.browse()
 
     def _plan(self, employee_id=None):
-        """回傳（要掛的, 掛不上的）：[(日誌, 照片)]、[(日期, 照片, 當天的日誌)]。"""
+        """回傳（要掛的, 掛不上的）：[(日誌, 照片)]、[(日期, 照片, 可以掛的日誌, 原因)]。"""
         self.ensure_one()
         if not self.project_id:
             return [], []
@@ -94,17 +96,51 @@ class DailyLogPhotoAttachWizard(models.TransientModel):
         logs_by_day = self.env['daily.log.sheet'].sudo().search([
             ('supervision_project_id', '=', self.project_id.id),
             ('log_date', 'in', [day for day in photos_by_day if day])]).grouped('log_date')
-        targets, skipped = [], []
-        for day, photos in photos_by_day.items():
-            logs = logs_by_day.get(day, self.env['daily.log.sheet'])
-            log = self._pick_log(logs, employee_id)
-            if log:
-                targets.append((log, photos))
-            else:
-                skipped.append((day, photos, logs))
+        targets, skipped = {}, []
+        for day, day_photos in photos_by_day.items():
+            day_logs = logs_by_day.get(day, self.env['daily.log.sheet'])
+            for contractor_id, photos in day_photos.grouped(self._contractor_id).items():
+                logs = self._logs_of_contractor(day_logs, contractor_id)
+                log = self._pick_log(logs, employee_id)
+                if log:
+                    targets[log] = targets.get(log, photos.browse()) | photos
+                else:
+                    skipped.append((day, photos, logs, self._skip_reason(day, day_logs, logs, contractor_id)))
         # 分不出來的排前面（要人處理），再來是當天沒有日誌的；各自照日期
         skipped.sort(key=lambda s: (not s[2], str(s[0] or '')))
-        return targets, skipped
+        return list(targets.items()), skipped
+
+    @api.model
+    def _contractor_id(self, record):
+        """照片、日誌歸屬哪一家營造廠（欄位在公司儀表板模組，沒裝就都當成沒有）。"""
+        return record.sudo().contractor_company_id.id if 'contractor_company_id' in record._fields else False
+
+    def _logs_of_contractor(self, logs, contractor_id):
+        """當天的日誌裡，這一家營造廠的照片可以掛的那幾張（規則 5）。"""
+        if contractor_id:
+            return logs.filtered(lambda log: self._contractor_id(log) == contractor_id)
+        if len(self._project_contractors()) > 1:
+            return logs.filtered(lambda log: not self._contractor_id(log))
+        return logs         # 只有一家營造廠（或都沒填）：不會掛到別家去
+
+    def _project_contractors(self):
+        """工程的營造廠。承包廠商裡可能混著監造公司（真實資料有），公司儀表板有判定就照它的濾掉。"""
+        companies = self.project_id.sudo().contractor_company_ids
+        is_contractor = getattr(self.env['res.users'], '_dash_company_is_contractor', None)
+        return companies.filtered(is_contractor) if is_contractor else companies
+
+    @api.model
+    def _skip_reason(self, day, day_logs, logs, contractor_id):
+        if not day:
+            return '照片沒有拍攝日期'
+        if not day_logs:
+            return '當天沒有日誌'
+        if not logs:
+            if contractor_id:
+                return '照片是「%s」的，當天沒有這家營造廠的日誌' % self.env['res.company'].sudo().browse(contractor_id).name
+            return '工程有好幾家營造廠，照片還沒標是哪一家的（先在照片上補「營造廠」）'
+        return '當天有 %d 張日誌，分不出來（填表人：%s）' % (
+            len(logs), '、'.join(log.employee_id.name or '沒有填' for log in logs))
 
     @api.depends('project_id', 'fallback_filler_id')
     def _compute_preview(self):
@@ -112,7 +148,7 @@ class DailyLogPhotoAttachWizard(models.TransientModel):
             targets, skipped = wizard._plan(wizard.fallback_filler_id.employee_ref)
             wizard.attach_photo_count = sum(len(photos) for _log, photos in targets)
             wizard.attach_log_count = len(targets)
-            wizard.skipped_photo_count = sum(len(photos) for _day, photos, _logs in skipped)
+            wizard.skipped_photo_count = sum(len(photos) for _day, photos, _logs, _reason in skipped)
             wizard.attached_photo_count = len(wizard._attached_photos()) if wizard.project_id else 0
             wizard.skipped_html = wizard._skipped_table(skipped)
 
@@ -121,14 +157,7 @@ class DailyLogPhotoAttachWizard(models.TransientModel):
         if not skipped:
             return False
         rows = []
-        for day, photos, logs in skipped:
-            if not day:
-                reason = '照片沒有拍攝日期'
-            elif not logs:
-                reason = '當天沒有日誌'
-            else:
-                reason = '當天有 %d 張日誌，分不出來（填表人：%s）' % (
-                    len(logs), '、'.join(log.employee_id.name or '沒有填' for log in logs))
+        for day, photos, _logs, reason in skipped:
             rows.append(Markup('<tr><td>%s</td><td class="text-end">%s</td><td>%s</td></tr>')
                         % (day or '', len(photos), reason))
         return Markup(

@@ -416,6 +416,8 @@ class TestBriefingCharts(DashIndicatorCase):
         with self.assertRaises(AccessError):
             mine.with_user(outsider).action_remove()
         self.assertEqual(mine.exists(), mine, '別家公司的拿不掉')
+        rule = self.env.ref('construction_briefing.rule_briefing_chart_company')
+        self.assertNotIn('False', rule.domain_force, '沒有公司的工程不能對每一家都放行（同底版的規則）')
         # 別的工程的圖塞不進這個工程的簡報
         other = self.env[CHART].create({'project_id': self.pb.id, 'dataset': 'defect_state', 'chart_type': 'bar'})
         wizard = self._wizard(self.manager)

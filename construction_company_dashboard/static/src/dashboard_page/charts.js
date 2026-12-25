@@ -190,6 +190,41 @@ export function layoutPieTable(measure, rows, options) {
 
 const pieFont = (size, bold) => `${bold ? "bold " : ""}${size}px sans-serif`;
 
+/**
+ * 圓餅占比文字的位置：貼著自己那一塊的外緣；跟別的字重疊就沿同一個方向往外推，推到出界還疊就不寫（旁邊的表一定有）。
+ * 只往外推、不上下移：移了會跑到隔壁那一塊旁邊，看起來像隔壁的占比。大塊的先放。
+ * items：[{ index, ratio, x, y（圓心）, angle, distance, width, height }] → [{ index, x, y, align }]
+ */
+export function placePieShares(items, bounds, step) {
+    const boxAt = (item, distance) => {
+        const x = item.x + Math.cos(item.angle) * distance;
+        const y = item.y + Math.sin(item.angle) * distance;
+        const align = Math.cos(item.angle) >= 0 ? "left" : "right";
+        const left = align === "left" ? x : x - item.width;
+        return { index: item.index, x, y, align, left, right: left + item.width, top: y - item.height / 2, bottom: y + item.height / 2 };
+    };
+    const placed = [];
+    const overlaps = (box) => placed.some((other) =>
+        box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top);
+    const inside = (box) => box.left >= bounds.left && box.right <= bounds.right && box.top >= bounds.top && box.bottom <= bounds.bottom;
+    for (const item of [...items].sort((first, second) => second.ratio - first.ratio)) {
+        let distance = item.distance;
+        let box = boxAt(item, distance);
+        while (overlaps(box)) {
+            distance += step;
+            box = boxAt(item, distance);
+            if (!inside(box)) {
+                box = null;
+                break;
+            }
+        }
+        if (box) {
+            placed.push(box);
+        }
+    }
+    return placed.map(({ index, x, y, align }) => ({ index, x, y, align }));
+}
+
 /** 圓餅：每一塊旁邊寫占比，右邊畫一張對齊、沒有框線的表（色塊｜名稱｜件數｜占比）。字級、間距由 options 帶進來，下載時跟著放大 */
 const pieTablePlugin = {
     id: "dashPieTable",
@@ -202,18 +237,28 @@ const pieTablePlugin = {
         ctx.textBaseline = "middle";
         ctx.fillStyle = INK_COLOR;
         ctx.font = pieFont(options.shareFontSize, true);
+        const table = options.table;
+        const shares = [];
         chart.getDatasetMeta(0).data.forEach((arc, index) => {
-            if (options.ratio(index) < PIE_SHARE_MIN_RATIO) {
+            const ratio = options.ratio(index);
+            if (ratio < PIE_SHARE_MIN_RATIO) {
                 return;
             }
             const { x, y, startAngle, endAngle, outerRadius } =
                 arc.getProps(["x", "y", "startAngle", "endAngle", "outerRadius"], true);
-            const middle = (startAngle + endAngle) / 2;
-            const distance = outerRadius + options.shareGap;
-            ctx.textAlign = Math.cos(middle) >= 0 ? "left" : "right";
-            ctx.fillText(options.share(index), x + Math.cos(middle) * distance, y + Math.sin(middle) * distance);
+            shares.push({
+                index, ratio, x, y, angle: (startAngle + endAngle) / 2, distance: outerRadius + options.shareGap,
+                width: ctx.measureText(options.share(index)).width, height: options.shareFontSize,
+            });
         });
-        const table = options.table;
+        const bounds = {
+            left: 0, right: table ? chart.width - options.marginRight - table.width : chart.width,
+            top: chartArea.top, bottom: chart.height,
+        };
+        for (const { index, x, y, align } of placePieShares(shares, bounds, options.shareGap / 2)) {
+            ctx.textAlign = align;
+            ctx.fillText(options.share(index), x, y);
+        }
         if (table) {
             const left = chart.width - options.marginRight - table.width;
             const nameX = left + options.swatch + options.swatchGap;

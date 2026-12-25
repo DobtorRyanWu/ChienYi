@@ -9,6 +9,7 @@
             <xpath expr="//group[@name='contract_info']/field[@name='contract_amount_manual']" position="after">
                 <field name="qy_penalty_daily_permille"/>
                 <field name="qy_penalty_cap_percent"/>
+                <div colspan="2" class="text-warning" invisible="qy_penalty_cap_percent">上限是 0：沒有上限，違約金會一直累計。</div>
                 <field name="qy_penalty_clause" placeholder="例如：契約第 17 條第 1 款"/>
             </xpath>
         </field>
@@ -24,7 +25,7 @@
                 <field name="qy_penalty_clause" invisible="qy_penalty_basis != 'contract' or not qy_penalty_clause"/>
                 <div colspan="2" class="text-muted"
                      invisible="qy_penalty_basis != 'contract' or qy_penalty_daily">
-                    要先在「來源」選工程，而且那個工程要有契約金額，才算得出每日違約金。
+                    要先在「來源」選工程，而且那個工程要有契約金額、逾期違約金每日比率不是 0，才算得出每日違約金。
                 </div>
             </xpath>
         </field>

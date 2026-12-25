@@ -102,6 +102,10 @@ def due_state(deadline, today):
     return DUE_LATER, 0
 
 
+# _qy_due_state_vals 算出來的欄位
+DUE_STATE_FIELDS = ('qy_due_bucket', 'qy_overdue_days', 'qy_penalty_total', 'qy_penalty_at_stake')
+
+
 class MailActivity(models.Model):
     _inherit = 'mail.activity'
 
@@ -272,7 +276,13 @@ class MailActivity(models.Model):
             activity.qy_sort_score = (URGENCY_SCORE.get(activity.qy_urgency, 0)
                                       + IMPORTANCE_SCORE.get(activity.qy_importance, 0))
 
-    @api.depends('qy_penalty_basis')
+    def _qy_todo_is_frozen(self):
+        """已完成（封存）的待辦：到期狀況與違約金停在完成那時的數字，工程的契約條款之後再改也不重算。
+        還沒算過的（直接建成已完成的）要先算一次。"""
+        self.ensure_one()
+        return not self.active and bool(self.qy_due_bucket)
+
+    @api.depends('qy_penalty_basis', 'active')
     def _compute_qy_penalty_daily(self):
         """不計違約金 → 0；每日定額 → 留著使用者填的金額。有公式的由加它的模組覆寫這裡算"""
         for activity in self:
@@ -311,10 +321,13 @@ class MailActivity(models.Model):
             'qy_penalty_at_stake': float_round(at_stake, precision_digits=PENALTY_DIGITS),
         }
 
-    @api.depends('date_deadline', 'qy_penalty_daily', 'user_id', 'user_id.tz')
+    @api.depends('date_deadline', 'qy_penalty_daily', 'user_id', 'user_id.tz', 'active')
     def _compute_qy_due_state(self):
         for activity in self:
-            activity.update(activity._qy_due_state_vals())
+            if activity._qy_todo_is_frozen():
+                activity.update({name: activity[name] for name in DUE_STATE_FIELDS})
+            else:
+                activity.update(activity._qy_due_state_vals())
 
     @api.model
     def _qy_todo_refresh_due_state(self):

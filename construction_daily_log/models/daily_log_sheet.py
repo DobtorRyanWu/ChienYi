@@ -779,6 +779,9 @@ class DailyLogSheet(models.Model):
         # 材料列由 DB cascade 刪除，不經 daily.log.material.unlink()，
         # 所以要先記下連結的契約材料，刪完再重算後面日期的累計。
         items = self.material_ids.catalog_item_id
+        # 照片的連結由 DB 清空、不經 write()：依日期掛上的先自己解除，才不會留下「依日期掛上」的記號
+        self.env['supervision.photo'].sudo().with_context(active_test=False).search([
+            ('daily_log_id', 'in', self.ids), ('daily_log_by_date', '=', True)]).write({'daily_log_id': False})
         res = super().unlink()
         self.env['daily.log.material']._recompute_catalog_cumulative(items)
         return res

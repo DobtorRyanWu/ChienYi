@@ -6,7 +6,7 @@
 也不分現場／主管兩階段：排定日的前幾天（公司設定 schedule_remind_days，預設 1）提醒一次。
 
 * 會議、會勘（行事曆，construction_office 選裝）→ 通知權責人。已完成、取消的不提醒；當天已經結束的不提醒。
-* 施工排程（一週一張）→ 通知那個工程的現場人員，和按「確認」時收到自主檢查提醒的同一位負責人。
+* 施工排程（一週一張）→ 通知那個工程的現場人員；有要自主檢查的項目時，再加按「確認」時收到提醒的同一位負責人。
   週起始日前提醒一次，內文列出那一週排了哪些工項、哪些要自主檢查。沒有明細的空排程不提醒；
   草稿照樣提醒（手機首頁的「本週目標」也不分草稿），但內文註明還沒確認。
 * 前一天沒提醒到（當天才排、排程停過）→ 當天早上補一次；過了就不補。
@@ -32,11 +32,12 @@ _logger = logging.getLogger(__name__)
 
 EVENT_MODEL = 'construction.calendar.event'         # construction_office（選裝）
 WEEKLY_MODEL = 'construction.weekly.schedule'
+CLOSED_PROJECT_STATES = ('draft', 'closed', 'terminated')       # 還沒開始、結案、終止的工程，施工排程不提醒（會議、會勘照常）
 SCHEDULE_SOURCES = (
     {'model': EVENT_MODEL, 'project_field': 'project_id', 'date_field': 'start',
      'open_domain': [('event_type', 'in', ('meeting', 'site_visit')), ('state', '=', 'planned')]},
     {'model': WEEKLY_MODEL, 'project_field': 'supervision_project_id', 'date_field': 'week_start',
-     'open_domain': [('line_ids', '!=', False)]},
+     'open_domain': [('line_ids', '!=', False), ('supervision_project_id.state', 'not in', CLOSED_PROJECT_STATES)]},
 )
 WEEKLY_ITEM_LIMIT = 5       # 內文最多列幾個工項名稱（件數另外寫全部）
 WEEKDAY_LABELS = ('一', '二', '三', '四', '五', '六', '日')
@@ -60,7 +61,11 @@ class ConstructionScheduleReminder(models.Model):
             project = record.supervision_project_id
             members = self.env[MEMBER_MODEL].search([('project_id', '=', project.id)]).user_id
             users = members.filtered(lambda u: u._portal_role_level() == PORTAL_LEVEL_FIELD)
-            users |= project._get_activity_user('inspection')
+            if record.line_ids.filtered('need_inspection'):
+                owner = project._get_activity_user('inspection')
+                # 四個負責人都沒填時，它會退回執行排程的人：那個人跟這個工程無關，不通知
+                users |= owner & (project.activity_inspection_user_id | project.activity_default_user_id
+                                  | project.supervision_engineer_id | project.user_id)
         else:
             users = record.responsible_user_id
         return users.filtered(lambda u: u.active and self._reminder_can_read(u, record))
@@ -79,8 +84,7 @@ class ConstructionScheduleReminder(models.Model):
         return text + (' 等' if len(names) > WEEKLY_ITEM_LIMIT else '')
 
     @api.model
-    def _schedule_body(self, record, day, days_left, users):
-        project = record.project_id
+    def _schedule_body(self, project, record, day, days_left, users):
         where = Markup('（%s）') % self._reminder_project_label(project, users) if project else Markup('')
         day_label = self._schedule_day_label(day, days_left)
         if record._name == WEEKLY_MODEL:
@@ -150,7 +154,8 @@ class ConstructionScheduleReminder(models.Model):
         if not users:
             return False        # 沒有人可通知就不記：之後加了成員還來得及提醒
         title = record.week_display if record._name == WEEKLY_MODEL else record.name
-        message = self._reminder_send(record, title, self._schedule_body(record, day, days_left, users), users)
+        message = self._reminder_send(
+            record, title, self._schedule_body(record[source['project_field']], record, day, days_left, users), users)
         self.create({
             'res_model': record._name, 'res_id': record.id, 'stage': STAGE_SCHEDULE, 'deadline': day,
             'notified_on': today, 'partner_ids': [(6, 0, users.partner_id.ids)], 'message_id': message.id})

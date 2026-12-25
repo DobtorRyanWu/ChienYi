@@ -30,7 +30,7 @@ class ResCompany(models.Model):
     schedule_remind_days = fields.Integer(
         string='排定的事提前幾天提醒', compute='_compute_schedule_remind_days', inverse='_inverse_schedule_remind_days',
         help='施工排程開始、會議、會勘的前這麼多天提醒一次；0 是當天早上才提醒。'
-             '會議、會勘通知權責人；施工排程通知該工程的現場人員與自主檢查負責人。')
+             '會議、會勘通知權責人；施工排程通知該工程的現場人員，有要自主檢查的項目時再加自主檢查負責人。')
 
     def _compute_schedule_remind_days(self):
         get_param = self.env['ir.config_parameter'].sudo().get_param
