@@ -270,3 +270,15 @@ class TestUpload(QyDmsCommon, HttpCase):
         self.assertEqual(checksums[0], checksums[1])
         self.assertNotEqual(checksums[0], checksums[2])
         self.assertEqual(checksums[3], self.env['ir.attachment']._compute_checksum(b'aaabbb'))
+
+    def test_same_folder_name_many_times(self):
+        """每家公司各有一個「未分類」；丟掉再開、開同名的最上層資料夾，都不能撞到群組名稱不可重複的限制。"""
+        companies = self.env.company + self.company2 + self.env['res.company'].create({'name': MARK + ' 公司三'})
+        inboxes = [company._qy_dms_get_inbox() for company in companies]
+        self.assertEqual(len({inbox.id for inbox in inboxes}), 3)
+        for _round in range(3):
+            self.env.company._qy_dms_get_inbox().with_user(self.alice).action_qy_trash()
+            self._uploaded('a.txt', b'a')
+        groups = [self.env.company._qy_dms_create_root(MARK + ' 同名').qy_internal_group_id.name
+                  for _number in range(1)] + [companies[1]._qy_dms_create_root(MARK + ' 同名').qy_internal_group_id.name]
+        self.assertEqual(len(set(groups)), 2)

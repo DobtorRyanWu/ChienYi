@@ -94,8 +94,9 @@ class DmsDirectoryActions(models.Model):
                         group.unlink()
                 continue
             vals = {
-                'name': _('內部使用者（%(level)s）：%(name)s') % {
-                    'level': dict(ACCESS_LEVELS)[level], 'name': record.name},
+                # 文件模組規定群組名稱不能重複；資料夾會同名（每家公司都有「未分類」、丟垃圾桶後又開一個），所以帶編號
+                'name': _('內部使用者（%(level)s）：%(name)s #%(id)s') % {
+                    'level': dict(ACCESS_LEVELS)[level], 'name': record.name, 'id': record.id},
                 'perm_create': level == ACCESS_EDIT, 'perm_write': level == ACCESS_EDIT,
                 'perm_unlink': level == ACCESS_EDIT,
                 'group_ids': [(6, 0, internal.ids)],

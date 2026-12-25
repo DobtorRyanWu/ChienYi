@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl.html).
 {
     'name': '文件補強（垃圾桶、請求文件、附件自動歸檔）',
-    'version': '18.0.1.4.0',
+    'version': '18.0.1.4.1',
     'category': 'Productivity/Documents',
     'assets': {
         'web.assets_backend': [
