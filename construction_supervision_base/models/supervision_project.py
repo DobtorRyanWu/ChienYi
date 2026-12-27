@@ -719,10 +719,16 @@ class SupervisionProject(models.Model):
         string='預算使用率 (%)',
         compute='_compute_budget_usage_rate', store=True)
 
-    @api.depends('task_ids.actual_amount')
+    @api.depends('task_ids.actual_amount', 'task_ids.active', 'task_ids.parent_id',
+                 'task_ids.exclude_from_contract_amount')
     def _compute_actual_cost(self):
+        """只加總頂層工項（跟契約金額同一套 _contract_top_tasks）。
+
+        頂層工項的 actual_amount 已遞迴包含所有子孫；18.0.6.21.0 以前把每一層都加，
+        有幾層就重複算幾次（淡五號 19,906,700 變成 57,424,211）。
+        """
         for project in self:
-            project.actual_cost = sum(project.task_ids.mapped('actual_amount'))
+            project.actual_cost = sum(project._contract_top_tasks().mapped('actual_amount'))
 
     @api.depends('budget_amount', 'actual_cost')
     def _compute_budget_usage_rate(self):
