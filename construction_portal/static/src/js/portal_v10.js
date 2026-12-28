@@ -587,7 +587,7 @@
                         type: pending.type || 'image/jpeg',
                     });
                     // 等 addFilesToBatch 定義後再呼叫（function 已 hoist，可直接呼叫）
-                    addFilesToBatch([pendingFile]);
+                    addFilesToBatch([pendingFile], true);
                 }
             }
         } catch (e) { /* 無效就略過 */ }
@@ -605,7 +605,7 @@
         // 拍照回傳（單張）
         batchCameraInput.addEventListener('change', function () {
             if (batchCameraInput.files.length > 0) {
-                addFilesToBatch([batchCameraInput.files[0]]);
+                addFilesToBatch([batchCameraInput.files[0]], true);
                 batchCameraInput.value = '';
             }
         });
@@ -620,7 +620,7 @@
         });
 
         // 將檔案加入批次
-        function addFilesToBatch(files) {
+        function addFilesToBatch(files, fromCamera) {
             var remaining = BATCH_MAX - batchFiles.length;
             if (remaining <= 0) {
                 alert('一次最多上傳 ' + BATCH_MAX + ' 張照片');
@@ -640,28 +640,67 @@
                     item.thumbnail = dataUrl;
                     renderBatchGrid();
                 });
-                // 嘗試從 EXIF 自動填入 GPS（欄位為空才填）
-                tryFillGpsFromExif(file);
+                locateItem(item, fromCamera);
             });
             renderBatchGrid();
+            renderGeoStatus();
         }
 
-        // 從照片 EXIF 讀取 GPS 並自動填入欄位（欄位已有值則不覆寫）
-        function tryFillGpsFromExif(file) {
+        // 每張照片各自找位置，不共用：
+        //   1. 照片檔本身有 EXIF GPS → 不送座標，由伺服器讀（來源才會記成「照片 EXIF」）
+        //   2. 現場剛拍、但手機把 EXIF 位置拿掉了 → 改用手機當下的位置
+        //   3. 從相簿選的照片不代抓（人不一定還在拍照的地方），在畫面上提醒
+        // 緯度／經度欄是使用者自己填的，有填就套用到整批、蓋過上面三種。
+        function locateItem(item, fromCamera) {
+            item.geo = 'pending';
+            item.located = readExifGps(item.file).then(function (gps) {
+                if (gps) { item.geo = 'exif'; return; }
+                if (!fromCamera) { item.geo = 'none'; return; }
+                return currentPosition().then(function (pos) {
+                    item.geo = pos ? 'device' : 'none';
+                    item.position = pos;
+                });
+            }).catch(function () { item.geo = 'none'; }).then(renderGeoStatus);
+        }
+
+        // 手機當下的位置；不支援、非 HTTPS、拒絕或逾時都回 null，不擋上傳
+        function currentPosition() {
+            return new Promise(function (resolve) {
+                if (!navigator.geolocation || !window.isSecureContext) { resolve(null); return; }
+                navigator.geolocation.getCurrentPosition(
+                    function (pos) { resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }); },
+                    function () { resolve(null); },
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+                );
+            });
+        }
+
+        // 上傳前就講清楚幾張沒有位置，不要等傳完才發現
+        function renderGeoStatus() {
+            var statusEl = document.getElementById('gps_status');
             var latInput = document.getElementById('photo_latitude');
             var lngInput = document.getElementById('photo_longitude');
-            if (!latInput || !lngInput) return;
-            if (latInput.value && lngInput.value) return;
-            readExifGps(file).then(function (gps) {
-                if (!gps) return;
-                if (!latInput.value) latInput.value = gps.lat.toFixed(6);
-                if (!lngInput.value) lngInput.value = gps.lng.toFixed(6);
-                var statusEl = document.getElementById('gps_status');
-                if (statusEl) {
-                    statusEl.textContent = '✓ 已從照片 EXIF 讀取';
-                    statusEl.style.color = 'var(--wb-green)';
-                }
-            }).catch(function () { /* 靜默失敗 */ });
+            if (!statusEl || (latInput && lngInput && latInput.value && lngInput.value)) return;
+            var count = function (geo) {
+                return batchFiles.filter(function (item) { return item.geo === geo; }).length;
+            };
+            var missing = count('none');
+            if (!batchFiles.length) {
+                statusEl.textContent = '未定位也可直接上傳';
+                statusEl.style.color = 'var(--wb-t3)';
+            } else if (count('pending')) {
+                statusEl.textContent = '讀取照片位置中...';
+                statusEl.style.color = 'var(--wb-t3)';
+            } else if (!missing) {
+                statusEl.textContent = '✓ ' + batchFiles.length + ' 張照片都有位置';
+                statusEl.style.color = 'var(--wb-green)';
+            } else {
+                statusEl.textContent = missing + ' 張照片沒有位置資料。人在現場可按「抓取目前位置」；' +
+                    (statusEl.getAttribute('data-project-located') === '1'
+                        ? '留空會用工程的座標'
+                        : '這個工程也沒有設座標，留空就不會出現在地圖上');
+                statusEl.style.color = 'var(--wb-amber)';
+            }
         }
 
         // 純 vanilla JS 解析 JPEG EXIF 的 GPS 座標
@@ -687,9 +726,8 @@
                         while (offset < length) {
                             if (view.getUint8(offset) !== 0xFF) { resolve(null); return; }
                             var marker = view.getUint8(offset + 1);
-                            if (marker === 0xE1) {
-                                // APP1 — 檢查 "Exif\0\0"
-                                if (view.getUint32(offset + 4, false) !== 0x45786966) { resolve(null); return; }
+                            // APP1 也可能是 XMP（修圖軟體會放在 Exif 前面），不是 "Exif" 就跳過繼續找
+                            if (marker === 0xE1 && view.getUint32(offset + 4, false) === 0x45786966) {
                                 tiffOffset = offset + 10;
                                 break;
                             }
@@ -862,6 +900,7 @@
         function removeBatchFile(id) {
             batchFiles = batchFiles.filter(function (item) { return item.id !== id; });
             renderBatchGrid();
+            renderGeoStatus();
         }
 
         // 檔案轉 base64
@@ -932,11 +971,18 @@
                     if (progressText) progressText.textContent = (index + 1) + ' / ' + total;
                     if (progressFile) progressFile.textContent = item.file.name;
 
-                    return fileToBase64(item.file).then(function (b64) {
+                    // 位置還在抓就等它（最多 10 秒，抓不到照樣上傳）
+                    return Promise.resolve(item.located).then(function () {
+                        return fileToBase64(item.file);
+                    }).then(function (b64) {
                         var params = {};
                         // 合併 metadata
                         for (var k in metadata) {
                             if (metadata.hasOwnProperty(k)) params[k] = metadata[k];
+                        }
+                        if (!(params.latitude && params.longitude) && item.position) {
+                            params.latitude = item.position.lat.toFixed(6);
+                            params.longitude = item.position.lng.toFixed(6);
                         }
                         params.photo_data = b64;
                         params.filename = item.file.name;

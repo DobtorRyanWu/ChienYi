@@ -419,7 +419,7 @@
                                     id="btn_get_gps">
                                 <i class="fa fa-crosshairs"/> 抓取目前位置
                             </button>
-                            <span id="gps_status" style="font-size: 0.8rem; color: var(--wb-t3); margin-left: 8px;">未定位也可直接上傳</span>
+                            <span id="gps_status" t-att-data-project-located="'1' if project.latitude and project.longitude else '0'" style="font-size: 0.8rem; color: var(--wb-t3); margin-left: 8px;">未定位也可直接上傳</span>
                         </div>
 
                         <!-- 拍攝日期 -->
