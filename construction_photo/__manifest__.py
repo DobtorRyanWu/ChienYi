@@ -54,7 +54,7 @@
     # 3.7.4: 前台三個角色（老闆／主管／現場）的 ORM 寫入權收回（ir.model.access.csv 改 1,0,0,0）。前台頁面一律走 sudo＋controller 守衛寫入，不受影響；營造廠帳號不能再繞過前台直接打 RPC 改資料
     # 3.13.1（2026-12-28，淞源）：手機照片抓不到位置——Odoo 存附件時把大於 1920 的圖縮小、EXIF 整個丟掉，之後才讀 GPS 就讀不到。
     #        縮圖前先取出 GPS、縮完放回檔案（models/ir_attachment.py），所有照片入口都適用。沒有資料庫欄位異動。
-    'version': '18.0.3.13.1',  # 3.13.0（2026-12-09，淞源）：後台「批次上傳照片」多一格「拍攝日期」（預設台灣的今天），補傳以前拍的照片改成當天，整批存成那天台灣時間中午；沒改＝上傳當下，與原本相同。日期換成 shot_at 的規則放在 supervision.photo._shot_at_from_local_date()，手機上傳頁共用（construction_portal 2.48.1）。只有精靈（暫存表）多一個欄位，要 -u。 3.12.0（2026-11-27，角色帳號後台 A2 下載入口）：照片批次下載精靈的勾選清單先過本人的讀取權（selected_photo_ids._origin._filtered_access），傳別人工程的照片 id 進來不會被打包。 3.11.0（2026-11-20 回復原版 5/6）：拍攝日期可以晚於現在。 3.10.0（2026-11-20）：後台照片管理（工程照片兩個選單動作帶 photo_manager_delete）不能刪來自單據（自主檢查、缺失改善、檢試驗、估驗、通報單）的照片，要回那張單據刪；每日照片等照舊可以刪。只擋這條路，單據自己刪照片、刪整張單據、刪整個工程、匯入的內嵌照片移除與刪舊匯入工程的腳本都照舊。 3.9.0（2026-11-12，S4）：工程照片補全域公司規則（security/company_rules.xml；走紀錄所屬工程的公司，子表沿父單；說明在 construction_supervision_base/security/company_rules.xml）。 3.8.0: shot_date 改台灣日期（原本是 UTC 日期，台灣 00:00–07:59 上傳的落到前一天），migration 補空值與改舊公式算錯的（公司儀表板合約 §5.3）
+    'version': '18.0.3.14.0',  # 3.14.0（2026-12-31）：照片管理拆成獨立的應用程式，不再掛在「檔案管理」底下；只動選單，模型、欄位、資料表不變。 3.13.0（2026-12-09，淞源）：後台「批次上傳照片」多一格「拍攝日期」（預設台灣的今天），補傳以前拍的照片改成當天，整批存成那天台灣時間中午；沒改＝上傳當下，與原本相同。日期換成 shot_at 的規則放在 supervision.photo._shot_at_from_local_date()，手機上傳頁共用（construction_portal 2.48.1）。只有精靈（暫存表）多一個欄位，要 -u。 3.12.0（2026-11-27，角色帳號後台 A2 下載入口）：照片批次下載精靈的勾選清單先過本人的讀取權（selected_photo_ids._origin._filtered_access），傳別人工程的照片 id 進來不會被打包。 3.11.0（2026-11-20 回復原版 5/6）：拍攝日期可以晚於現在。 3.10.0（2026-11-20）：後台照片管理（工程照片兩個選單動作帶 photo_manager_delete）不能刪來自單據（自主檢查、缺失改善、檢試驗、估驗、通報單）的照片，要回那張單據刪；每日照片等照舊可以刪。只擋這條路，單據自己刪照片、刪整張單據、刪整個工程、匯入的內嵌照片移除與刪舊匯入工程的腳本都照舊。 3.9.0（2026-11-12，S4）：工程照片補全域公司規則（security/company_rules.xml；走紀錄所屬工程的公司，子表沿父單；說明在 construction_supervision_base/security/company_rules.xml）。 3.8.0: shot_date 改台灣日期（原本是 UTC 日期，台灣 00:00–07:59 上傳的落到前一天），migration 補空值與改舊公式算錯的（公司儀表板合約 §5.3）
     'category': 'Construction/Supervision',
     'summary': '工程照片管理與 GPS 追蹤',
     'description': """
@@ -108,7 +108,7 @@
     ],
     'demo': [],
     'installable': True,
-    'application': False,
+    'application': True,
     'auto_install': False,
     'sequence': 25,
 }

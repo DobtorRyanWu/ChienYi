@@ -2,8 +2,16 @@
 <odoo>
 
     <!-- ===================================================================
-         照片管理選單 (歸屬於 施工執行 > 照片管理)
+         照片管理：獨立的應用程式（2026-12-31 從「檔案管理」拆出來）
          =================================================================== -->
+
+    <!-- 把基礎模組那個「照片管理」選單整個搬到最上層，不另外建一個：
+         掛在它底下的選單（包含別的模組掛的，例如對標標籤）會一起跟著走 -->
+    <record id="construction_supervision_base.menu_photo_management" model="ir.ui.menu">
+        <field name="parent_id" eval="False"/>
+        <field name="web_icon">construction_photo,static/description/icon.png</field>
+        <field name="sequence">16</field>
+    </record>
 
     <!-- 工程照片 -->
     <menuitem id="menu_supervision_photo"
